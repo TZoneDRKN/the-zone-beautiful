@@ -24,6 +24,7 @@ coverage/
 *.vsix
 .vscode-test/
 .vscode/*.log
+packages/vscode-extension/schemas/
 
 # Environment & secrets
 .env

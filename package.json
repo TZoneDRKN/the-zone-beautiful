@@ -11,11 +11,11 @@
     "node": ">=20.0.0"
   },
   "scripts": {
-    "build": "tsc -b tsconfig.json",
+    "build": "node scripts/build-all.mjs",
     "typecheck": "tsc -b tsconfig.json",
     "test": "vitest run",
     "test:e2e": "npm run test:e2e --workspace=@the-zone-beautiful/vscode-extension",
-    "bench": "vitest bench benchmarks/format.bench.ts",
+    "bench": "npx tsx benchmarks/format.bench.ts",
     "audit:release": "node scripts/audit-release.mjs"
   },
   "devDependencies": {
