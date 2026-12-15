@@ -10,7 +10,7 @@
     "tzb": "./dist/cli.js"
   },
   "scripts": {
-    "build": "tsc -p tsconfig.json && node esbuild.config.mjs"
+    "build": "node esbuild.config.mjs"
   },
   "dependencies": {
     "@the-zone-beautiful/core": "*",

@@ -1,0 +1,78 @@
+import { spawnSync } from "node:child_process";
+import { existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join, resolve } from "node:path";
+import { afterEach, describe, expect, it } from "vitest";
+
+const CLI_BIN = resolve(import.meta.dirname, "../dist/cli.js");
+const tempDirs: string[] = [];
+
+function makeTempDir(): string {
+  const dir = mkdtempSync(join(tmpdir(), "tzb-cli-e2e-"));
+  tempDirs.push(dir);
+  return dir;
+}
+
+afterEach(() => {
+  while (tempDirs.length > 0) {
+    rmSync(tempDirs.pop()!, { recursive: true, force: true });
+  }
+});
+
+function runBin(args: string[], cwd: string, input?: string) {
+  return spawnSync(process.execPath, [CLI_BIN, ...args], {
+    cwd,
+    input,
+    encoding: "utf8"
+  });
+}
+
+describe("Bundled CLI process-spawn integration tests", () => {
+  it("reports --version and --help cleanly with exit code 0", () => {
+    const dir = makeTempDir();
+    const ver = runBin(["--version"], dir);
+    expect(ver.status).toBe(0);
+    expect(ver.stdout.trim()).toBe("0.1.0");
+
+    const help = runBin(["--help"], dir);
+    expect(help.status).toBe(0);
+    expect(help.stdout).toContain("Usage: tzone-beautiful");
+  });
+
+  it("executes --init, --check (1 -> --write -> 0), --stdin, CRLF, and PARSE_ERROR (2)", () => {
+    const dir = makeTempDir();
+
+    const init = runBin(["--init"], dir);
+    expect(init.status).toBe(0);
+    expect(existsSync(join(dir, ".tzonebeautiful.json"))).toBe(true);
+
+    const filePath = join(dir, "comp.tsx");
+    writeFileSync(
+      filePath,
+      "export function App() {\r\nreturn <div className={styles.wrapper}>\r\n{props.children}\r\n</div>;\r\n}\r\n",
+      "utf8"
+    );
+
+    const checkDirty = runBin(["--check", "."], dir);
+    expect(checkDirty.status).toBe(1);
+    expect(checkDirty.stdout).toContain("comp.tsx");
+
+    const write = runBin(["--write", "."], dir);
+    expect(write.status).toBe(0);
+    const written = readFileSync(filePath, "utf8");
+    expect(written).toContain("\r\n");
+    expect(written).toContain("<div className={styles.wrapper}>\r\n");
+
+    const checkClean = runBin(["--check", "."], dir);
+    expect(checkClean.status).toBe(0);
+
+    const stdinRun = runBin(["--stdin", "--stdin-filepath", "x.css"], dir, ".a{color:red}");
+    expect(stdinRun.status).toBe(0);
+    expect(stdinRun.stdout).toBe(".a {\n    color: red;\n}\n");
+
+    writeFileSync(join(dir, "bad.ts"), "const broken = ;\n", "utf8");
+    const broken = runBin(["--check", "bad.ts"], dir);
+    expect(broken.status).toBe(2);
+    expect(broken.stderr).toContain("PARSE_ERROR");
+  });
+});
