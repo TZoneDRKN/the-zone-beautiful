@@ -1,0 +1,121 @@
+import { mkdtempSync, rmSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { afterEach, describe, expect, it } from "vitest";
+import {
+  applyLineEdits,
+  ConfigLoader,
+  FormatterRegistry,
+  IgnoreResolver
+} from "@the-zone-beautiful/core";
+import { jsLanguagePlugin } from "@the-zone-beautiful/lang-js";
+import { webLanguagePlugins } from "@the-zone-beautiful/lang-web";
+import { provideRangeEdits } from "../src/providers/rangeFormatter.js";
+import type { VsCodeConfigLike } from "../src/settings.js";
+
+const tempDirs: string[] = [];
+
+function makeTempDir(): string {
+  const dir = mkdtempSync(join(tmpdir(), "tzb-ext-rangefmt-"));
+  tempDirs.push(dir);
+  return dir;
+}
+
+afterEach(() => {
+  while (tempDirs.length > 0) {
+    rmSync(tempDirs.pop()!, { recursive: true, force: true });
+  }
+});
+
+function createRegistry(): FormatterRegistry {
+  const r = new FormatterRegistry();
+  r.register(jsLanguagePlugin);
+  for (const p of webLanguagePlugins) {
+    r.register(p);
+  }
+  return r;
+}
+
+function makeConfig(values: Record<string, unknown> = {}): VsCodeConfigLike {
+  return {
+    get<T>(section: string, def?: T): T | undefined {
+      return section in values ? (values[section] as T) : def;
+    }
+  };
+}
+
+describe("VS Code DocumentRangeFormattingEditProvider core adapter", () => {
+  it("snaps partial JS statement selection, handles isExpressionOnly ({ a: 1 }), and re-indents lines 2..N", async () => {
+    const dir = makeTempDir();
+    const source = [
+      "function demo() {",
+      "    const obj = {a:1,b:2};",
+      "    const untouched=42;",
+      "}",
+      ""
+    ].join("\n");
+
+    const startOffset = source.indexOf("{a:1");
+    const endOffset = startOffset + 4;
+
+    const edits = await provideRangeEdits(
+      {
+        uriScheme: "file",
+        filePath: join(dir, "demo.ts"),
+        workspaceFolderFsPath: dir,
+        languageId: "typescript",
+        text: source
+      },
+      { startOffset, endOffset },
+      {
+        registry: createRegistry(),
+        configLoader: new ConfigLoader(),
+        ignoreResolver: new IgnoreResolver(),
+        workspaceConfig: makeConfig({ enable: true })
+      }
+    );
+
+    expect(edits.length).toBeGreaterThan(0);
+    const applied = applyLineEdits(source, edits);
+    expect(applied).toContain("const obj = { a: 1, b: 2 };");
+    expect(applied).toContain("const untouched=42;");
+  });
+
+  it("formats embedded HTML <script> selection without corrupting surrounding HTML", async () => {
+    const dir = makeTempDir();
+    const source = [
+      "<div>",
+      "    <p>untouched=1</p>",
+      "    <script>",
+      "    const a=1+2",
+      "    </script>",
+      "</div>",
+      ""
+    ].join("\n");
+
+    const startOffset = source.indexOf("a=1");
+    const endOffset = startOffset + 3;
+
+    const edits = await provideRangeEdits(
+      {
+        uriScheme: "file",
+        filePath: join(dir, "page.html"),
+        workspaceFolderFsPath: dir,
+        languageId: "html",
+        text: source
+      },
+      { startOffset, endOffset },
+      {
+        registry: createRegistry(),
+        configLoader: new ConfigLoader(),
+        ignoreResolver: new IgnoreResolver(),
+        workspaceConfig: makeConfig({ enable: true })
+      }
+    );
+
+    expect(edits.length).toBeGreaterThan(0);
+    const applied = applyLineEdits(source, edits);
+    expect(applied).toContain("const a = 1 + 2;");
+    expect(applied).toContain("<p>untouched=1</p>");
+  });
+});
