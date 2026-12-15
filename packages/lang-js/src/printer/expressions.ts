@@ -10,6 +10,8 @@ import {
   verbatim,
   type Doc
 } from "@the-zone-beautiful/core";
+import { printConditionalExpression, tryPrintMethodChain } from "./chains.js";
+import { printDelimitedList, printObjectLike } from "./collections.js";
 import {
   formatStringLiteral,
   printDanglingComments,
@@ -46,6 +48,29 @@ export function printExpressionOrHelper(
   parent?: t.Node,
   key?: string
 ): Doc {
+  if (
+    (node.type === "CallExpression" ||
+      node.type === "OptionalCallExpression" ||
+      node.type === "MemberExpression" ||
+      node.type === "OptionalMemberExpression") &&
+    !(
+      (parent?.type === "CallExpression" ||
+        parent?.type === "OptionalCallExpression" ||
+        parent?.type === "MemberExpression" ||
+        parent?.type === "OptionalMemberExpression") &&
+      (key === "callee" || key === "object")
+    )
+  ) {
+    const chainDoc = tryPrintMethodChain(node, ctx, parent, key);
+    if (chainDoc !== undefined) {
+      return chainDoc;
+    }
+  }
+
+  if (node.type === "ConditionalExpression") {
+    return printConditionalExpression(node, ctx, parent, key);
+  }
+
   const doc = printNodeCore(node, ctx, file);
   if (t.isExpression(node) && needsParens(node, parent, key)) {
     return withComments(node, concat(["(", doc, ")"]), ctx);
@@ -213,29 +238,43 @@ function printNodeCore(node: t.Node, ctx: JsPrintContext, file: t.File): Doc {
     case "CallExpression":
     case "OptionalCallExpression": {
       const opt = node.type === "OptionalCallExpression" && node.optional ? "?." : "";
-      const args = node.arguments.map((a) => ctx.printNode(a, node));
       const typeArgs = node.typeParameters ? ctx.printNode(node.typeParameters, node) : "";
-      return concat([
-        ctx.printNode(node.callee, node, "callee"),
-        opt,
-        typeArgs,
-        "(",
-        join(", ", args),
-        ")"
-      ]);
+      const argsDoc = printDelimitedList(
+        {
+          items: node.arguments,
+          openDelim: "(",
+          closeDelim: ")",
+          openEndOffset: (node.typeParameters?.end ?? node.callee.end ?? 0) + 1,
+          closeStartOffset: (node.end ?? 1) - 1,
+          mode: ctx.config.lineBreaks.callArgs,
+          bracketSpacing: false,
+          trailingCommaCategory: "all",
+          containerNode: node,
+          printItem: (a) => ctx.printNode(a, node)
+        },
+        ctx
+      );
+      return concat([ctx.printNode(node.callee, node, "callee"), opt, typeArgs, argsDoc]);
     }
 
     case "NewExpression": {
-      const args = node.arguments.map((a) => ctx.printNode(a, node));
       const typeArgs = node.typeParameters ? ctx.printNode(node.typeParameters, node) : "";
-      return concat([
-        "new ",
-        ctx.printNode(node.callee, node, "callee"),
-        typeArgs,
-        "(",
-        join(", ", args),
-        ")"
-      ]);
+      const argsDoc = printDelimitedList(
+        {
+          items: node.arguments,
+          openDelim: "(",
+          closeDelim: ")",
+          openEndOffset: (node.typeParameters?.end ?? node.callee.end ?? 0) + 1,
+          closeStartOffset: (node.end ?? 1) - 1,
+          mode: ctx.config.lineBreaks.callArgs,
+          bracketSpacing: false,
+          trailingCommaCategory: "all",
+          containerNode: node,
+          printItem: (a) => ctx.printNode(a, node)
+        },
+        ctx
+      );
+      return concat(["new ", ctx.printNode(node.callee, node, "callee"), typeArgs, argsDoc]);
     }
 
     case "ArrowFunctionExpression": {
@@ -259,7 +298,21 @@ function printNodeCore(node: t.Node, ctx: JsPrintContext, file: t.File): Doc {
       }
 
       const paramDoc = useParens
-        ? concat(["(", join(", ", node.params.map((p) => ctx.printNode(p, node))), ")"])
+        ? printDelimitedList(
+            {
+              items: node.params,
+              openDelim: "(",
+              closeDelim: ")",
+              openEndOffset: (node.typeParameters?.end ?? node.start ?? 0) + 1,
+              closeStartOffset: node.returnType?.start ?? node.body.start ?? (node.end ?? 0),
+              mode: ctx.config.lineBreaks.functionParams,
+              bracketSpacing: false,
+              trailingCommaCategory: "all",
+              containerNode: node,
+              printItem: (p) => ctx.printNode(p, node)
+            },
+            ctx
+          )
         : ctx.printNode(node.params[0]!, node);
 
       const retType = node.returnType ? ctx.printNode(node.returnType, node) : "";
@@ -334,25 +387,27 @@ function printNodeCore(node: t.Node, ctx: JsPrintContext, file: t.File): Doc {
     }
 
     case "ArrayExpression":
-    case "ArrayPattern": {
-      const dangling = printDanglingComments(node, ctx, { inline: true });
-      if (node.elements.length === 0) {
-        return dangling.length > 0 ? concat(["[", ...dangling, "]"]) : "[]";
-      }
-      const elems = node.elements.map((el) => (el ? ctx.printNode(el, node) : ""));
-      return group(["[", indent([softline, join([",", line], elems)]), softline, "]"]);
-    }
+    case "ArrayPattern":
+      return printDelimitedList<t.Node>(
+        {
+          items: node.elements,
+          openDelim: "[",
+          closeDelim: "]",
+          openEndOffset: (node.start ?? 0) + 1,
+          closeStartOffset: (node.end ?? 1) - 1,
+          mode: ctx.config.lineBreaks.arrayLiteral,
+          bracketSpacing: false,
+          trailingCommaCategory: "es5",
+          containerNode: node,
+          canHaveTrailingComma: (el) => el.type !== "RestElement",
+          printItem: (el) => ctx.printNode(el, node)
+        },
+        ctx
+      );
 
     case "ObjectExpression":
-    case "ObjectPattern": {
-      const dangling = printDanglingComments(node, ctx, { inline: true });
-      if (node.properties.length === 0) {
-        return dangling.length > 0 ? concat(["{", ...dangling, "}"]) : "{}";
-      }
-      const pad = ctx.config.bracketSpacing ? " " : "";
-      const props = node.properties.map((p) => ctx.printNode(p, node));
-      return group(["{", pad, indent([softline, join([",", line], props)]), softline, pad, "}"]);
-    }
+    case "ObjectPattern":
+      return printObjectLike(node, ctx);
 
     case "ObjectProperty": {
       if (node.shorthand && !node.computed && node.key.type === "Identifier" && node.value.type === "Identifier" && node.key.name === node.value.name) {

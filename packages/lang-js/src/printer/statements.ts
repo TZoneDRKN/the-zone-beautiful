@@ -11,6 +11,7 @@ import {
   type Doc
 } from "@the-zone-beautiful/core";
 import { collectIgnoreRanges, isNodeIgnored } from "../ignore.js";
+import { printDelimitedList } from "./collections.js";
 import {
   extractFirstDocChar,
   formatStringLiteral,
@@ -358,14 +359,29 @@ function printBodyWithBraces(body: t.Statement, ctx: JsPrintContext): Doc {
 function printFunctionParamsDoc(
   params: readonly (t.Identifier | t.Pattern | t.RestElement | t.TSParameterProperty)[],
   ctx: JsPrintContext,
-  parent: t.Node
+  parent: t.FunctionDeclaration | t.FunctionExpression
 ): Doc {
   if (params.length === 0) {
     const dangling = printDanglingComments(parent, ctx, { inline: true });
     return dangling.length > 0 ? ["(", ...dangling, ")"] : "()";
   }
-  const paramDocs = params.map((p) => ctx.printNode(p, parent));
-  return group(["(", indent([softline, join([",", line], paramDocs)]), softline, ")"]);
+  const openEnd = (parent.typeParameters?.end ?? parent.id?.end ?? parent.start ?? 0) + 1;
+  const closeStart = parent.returnType?.start ?? parent.body.start ?? parent.end ?? openEnd;
+  return printDelimitedList(
+    {
+      items: params,
+      openDelim: "(",
+      closeDelim: ")",
+      openEndOffset: openEnd,
+      closeStartOffset: closeStart,
+      mode: ctx.config.lineBreaks.functionParams,
+      bracketSpacing: false,
+      trailingCommaCategory: "all",
+      containerNode: parent,
+      printItem: (p) => ctx.printNode(p, parent)
+    },
+    ctx
+  );
 }
 
 function printSingleStatement(stmt: t.Statement, ctx: JsPrintContext): Doc {
@@ -560,15 +576,38 @@ function printSingleStatement(stmt: t.Statement, ctx: JsPrintContext): Doc {
         for (const d of defaults) segs.push(d.local.name);
         for (const n of namespaces) segs.push(`* as ${n.local.name}`);
         if (named.length > 0) {
-          const pad = ctx.config.bracketSpacing ? " " : "";
-          const specDocs = named.map((s) => {
-            const typePrefix = s.importKind === "type" ? "type " : "";
-            const impName = s.imported.type === "Identifier" ? s.imported.name : JSON.stringify(s.imported.value);
-            return impName === s.local.name
-              ? `${typePrefix}${impName}`
-              : `${typePrefix}${impName} as ${s.local.name}`;
-          });
-          segs.push(group(["{", pad, indent([softline, join([",", line], specDocs)]), softline, pad, "}"]));
+          const openStart = ctx.source.indexOf("{", stmt.start ?? 0);
+          const closeEnd = ctx.source.indexOf("}", named[named.length - 1]!.end ?? openStart);
+          segs.push(
+            printDelimitedList(
+              {
+                items: named,
+                openDelim: "{",
+                closeDelim: "}",
+                openEndOffset: openStart >= 0 ? openStart + 1 : (stmt.start ?? 0),
+                closeStartOffset: closeEnd >= 0 ? closeEnd : (stmt.source.start ?? stmt.end ?? 0),
+                mode: ctx.config.lineBreaks.imports,
+                bracketSpacing: ctx.config.bracketSpacing,
+                trailingCommaCategory: "es5",
+                containerNode: stmt,
+                printItem: (s) => {
+                  const typePrefix = s.importKind === "type" ? "type " : "";
+                  const impName =
+                    s.imported.type === "Identifier"
+                      ? s.imported.name
+                      : JSON.stringify(s.imported.value);
+                  return withComments(
+                    s,
+                    impName === s.local.name
+                      ? `${typePrefix}${impName}`
+                      : `${typePrefix}${impName} as ${s.local.name}`,
+                    ctx
+                  );
+                }
+              },
+              ctx
+            )
+          );
         }
         parts.push(join(", ", segs), " from ");
       }
@@ -590,16 +629,36 @@ function printSingleStatement(stmt: t.Statement, ctx: JsPrintContext): Doc {
         parts.push(ctx.printNode(stmt.declaration, stmt));
         return concat(parts);
       }
-      const pad = ctx.config.bracketSpacing ? " " : "";
-      const specDocs = stmt.specifiers.map((s) => {
-        if (s.type === "ExportSpecifier") {
-          const local = s.local.name;
-          const exported = s.exported.type === "Identifier" ? s.exported.name : JSON.stringify(s.exported.value);
-          return local === exported ? local : `${local} as ${exported}`;
-        }
-        return `* as ${s.exported.name}`;
-      });
-      parts.push(group(["{", pad, indent([softline, join([",", line], specDocs)]), softline, pad, "}"]));
+      const openStart = ctx.source.indexOf("{", stmt.start ?? 0);
+      const lastSpec = stmt.specifiers[stmt.specifiers.length - 1];
+      const closeEnd = lastSpec
+        ? ctx.source.indexOf("}", lastSpec.end ?? openStart)
+        : openStart + 1;
+      parts.push(
+        printDelimitedList(
+          {
+            items: stmt.specifiers,
+            openDelim: "{",
+            closeDelim: "}",
+            openEndOffset: openStart >= 0 ? openStart + 1 : (stmt.start ?? 0),
+            closeStartOffset: closeEnd >= 0 ? closeEnd : (stmt.end ?? 0),
+            mode: ctx.config.lineBreaks.imports,
+            bracketSpacing: ctx.config.bracketSpacing,
+            trailingCommaCategory: "es5",
+            containerNode: stmt,
+            printItem: (s) => {
+              if (s.type === "ExportSpecifier") {
+                const local = s.local.name;
+                const exported =
+                  s.exported.type === "Identifier" ? s.exported.name : JSON.stringify(s.exported.value);
+                return withComments(s, local === exported ? local : `${local} as ${exported}`, ctx);
+              }
+              return `* as ${s.exported.name}`;
+            }
+          },
+          ctx
+        )
+      );
       if (stmt.source) {
         parts.push(
           " from ",

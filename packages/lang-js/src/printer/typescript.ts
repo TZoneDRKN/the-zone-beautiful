@@ -16,6 +16,7 @@ import {
   withComments,
   type JsPrintContext
 } from "./context.js";
+import { printDelimitedList } from "./collections.js";
 import { printBlockOpen, printStatementSequence } from "./statements.js";
 
 function printTsTypeMembers(
@@ -194,12 +195,21 @@ export function printTypeScriptNode(node: t.Node, ctx: JsPrintContext): Doc | un
       return join(" & ", node.types.map((m) => ctx.printNode(m, node)));
 
     case "TSTupleType":
-      return group([
-        "[",
-        indent([softline, join([",", line], node.elementTypes.map((e) => ctx.printNode(e, node)))]),
-        softline,
-        "]"
-      ]);
+      return printDelimitedList(
+        {
+          items: node.elementTypes,
+          openDelim: "[",
+          closeDelim: "]",
+          openEndOffset: (node.start ?? 0) + 1,
+          closeStartOffset: (node.end ?? 1) - 1,
+          mode: ctx.config.lineBreaks.arrayLiteral,
+          bracketSpacing: false,
+          trailingCommaCategory: "all",
+          containerNode: node,
+          printItem: (e) => ctx.printNode(e, node)
+        },
+        ctx
+      );
 
     case "TSNamedTupleMember":
       return concat([
