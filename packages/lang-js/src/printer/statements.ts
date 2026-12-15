@@ -635,11 +635,11 @@ function printSingleStatement(stmt: t.Statement, ctx: JsPrintContext): Doc {
 
     case "ExportNamedDeclaration": {
       const parts: Doc[] = ["export "];
-      if (stmt.exportKind === "type") parts.push("type ");
       if (stmt.declaration) {
         parts.push(ctx.printNode(stmt.declaration, stmt));
         return concat(parts);
       }
+      if (stmt.exportKind === "type") parts.push("type ");
       const openStart = ctx.source.indexOf("{", stmt.start ?? 0);
       const lastSpec = stmt.specifiers[stmt.specifiers.length - 1];
       const closeEnd = lastSpec
