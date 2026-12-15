@@ -1,1 +1,16 @@
 export const CORE_VERSION = "0.1.0";
+
+export * from "./doc/types.js";
+export * from "./doc/builders.js";
+export * from "./doc/preserve.js";
+export * from "./doc/printer.js";
+
+export * from "./config/types.js";
+export * from "./config/defaults.js";
+export * from "./config/validator.js";
+export * from "./config/loader.js";
+export * from "./config/ignore.js";
+
+export * from "./plugin/types.js";
+export * from "./plugin/registry.js";
+export * from "./plugin/formatter.js";
