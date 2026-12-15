@@ -1,0 +1,301 @@
+{
+  "name": "the-zone-beautiful",
+  "displayName": "The Zone Beautiful",
+  "description": "Independent, Prettier-free multi-language code formatter preserving intentional manual line breaks.",
+  "version": "0.1.0",
+  "publisher": "TZoneDRKN",
+  "license": "MIT",
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/TZoneDRKN/the-zone-beautiful"
+  },
+  "icon": "assets/icon.png",
+  "engines": {
+    "vscode": "^1.85.0"
+  },
+  "categories": [
+    "Formatters"
+  ],
+  "keywords": [
+    "formatter",
+    "javascript",
+    "typescript",
+    "jsx",
+    "tsx",
+    "html",
+    "css",
+    "scss"
+  ],
+  "main": "./dist/extension.js",
+  "activationEvents": [
+    "onLanguage:javascript",
+    "onLanguage:javascriptreact",
+    "onLanguage:typescript",
+    "onLanguage:typescriptreact",
+    "onLanguage:html",
+    "onLanguage:css",
+    "onLanguage:scss",
+    "onCommand:theZoneBeautiful.formatDocument",
+    "onCommand:theZoneBeautiful.setDefaultFormatter",
+    "onCommand:theZoneBeautiful.createConfigFile",
+    "onCommand:theZoneBeautiful.showOutput"
+  ],
+  "contributes": {
+    "commands": [
+      {
+        "command": "theZoneBeautiful.formatDocument",
+        "title": "The Zone Beautiful: Format Document"
+      },
+      {
+        "command": "theZoneBeautiful.setDefaultFormatter",
+        "title": "The Zone Beautiful: Set as Default Formatter"
+      },
+      {
+        "command": "theZoneBeautiful.createConfigFile",
+        "title": "The Zone Beautiful: Create Configuration File"
+      },
+      {
+        "command": "theZoneBeautiful.showOutput",
+        "title": "The Zone Beautiful: Show Output"
+      }
+    ],
+    "jsonValidation": [
+      {
+        "fileMatch": [
+          ".tzonebeautiful.json",
+          ".tzonebeautiful.jsonc"
+        ],
+        "url": "./schemas/tzonebeautiful.schema.json"
+      }
+    ],
+    "configuration": {
+      "title": "The Zone Beautiful",
+      "properties": {
+        "theZoneBeautiful.enable": {
+          "type": "boolean",
+          "default": true,
+          "description": "Enable or disable formatting by The Zone Beautiful."
+        },
+        "theZoneBeautiful.debugLogs": {
+          "type": "boolean",
+          "default": false,
+          "description": "Emit detailed debug diagnostics to The Zone Beautiful OutputChannel."
+        },
+        "theZoneBeautiful.configPath": {
+          "type": "string",
+          "default": "",
+          "description": "Explicit path to .tzonebeautiful.json or .tzonebeautiful.jsonc (highest priority)."
+        },
+        "theZoneBeautiful.ignorePath": {
+          "type": "string",
+          "default": "",
+          "description": "Explicit path to a .tzonebeautifulignore file."
+        },
+        "theZoneBeautiful.tabWidth": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 16,
+          "default": 4,
+          "description": "Spaces per indentation level."
+        },
+        "theZoneBeautiful.useTabs": {
+          "type": "boolean",
+          "default": false,
+          "description": "Indent lines with tabs instead of spaces."
+        },
+        "theZoneBeautiful.printWidth": {
+          "type": "integer",
+          "minimum": 40,
+          "maximum": 300,
+          "default": 100,
+          "description": "Preferred line length before wrapping groups."
+        },
+        "theZoneBeautiful.endOfLine": {
+          "type": "string",
+          "enum": ["auto", "lf", "crlf"],
+          "default": "auto",
+          "description": "Line ending style."
+        },
+        "theZoneBeautiful.quotes": {
+          "type": "string",
+          "enum": ["double", "single", "preserve"],
+          "default": "double",
+          "description": "Quote style for strings and HTML attributes."
+        },
+        "theZoneBeautiful.jsxQuotes": {
+          "type": "string",
+          "enum": ["double", "single", "preserve"],
+          "default": "double",
+          "description": "Quote style for JSX attributes."
+        },
+        "theZoneBeautiful.semicolons": {
+          "type": "string",
+          "enum": ["insert", "remove", "preserve"],
+          "default": "insert",
+          "description": "Semicolon handling in JS/TS statements."
+        },
+        "theZoneBeautiful.trailingComma": {
+          "type": "string",
+          "enum": ["all", "es5", "none", "preserve"],
+          "default": "es5",
+          "description": "Trailing comma strategy for multi-line structures."
+        },
+        "theZoneBeautiful.bracketSpacing": {
+          "type": "boolean",
+          "default": true,
+          "description": "Print spaces inside object literal braces."
+        },
+        "theZoneBeautiful.bracketSameLine": {
+          "type": "boolean",
+          "default": false,
+          "description": "Put closing > of multi-line JSX/HTML opening tags on the last attribute line."
+        },
+        "theZoneBeautiful.singleAttributePerLine": {
+          "type": "boolean",
+          "default": false,
+          "description": "Enforce one attribute per line in multi-line JSX/HTML elements."
+        },
+        "theZoneBeautiful.arrowParens": {
+          "type": "string",
+          "enum": ["always", "avoid", "preserve"],
+          "default": "always",
+          "description": "Parentheses around single arrow function parameters."
+        },
+        "theZoneBeautiful.placeOpenBraceOnNewLine": {
+          "type": "boolean",
+          "default": false,
+          "description": "Place opening braces on a new line (Allman style)."
+        },
+        "theZoneBeautiful.alignObjectProperties": {
+          "type": "string",
+          "enum": ["none", "colon", "value"],
+          "default": "none",
+          "description": "Align contiguous single-line object literal properties."
+        },
+        "theZoneBeautiful.returnParentheses": {
+          "type": "string",
+          "enum": ["auto", "always", "omit-single-root"],
+          "default": "auto",
+          "description": "Parentheses around JSX return expressions."
+        },
+        "theZoneBeautiful.htmlWhitespaceSensitivity": {
+          "type": "string",
+          "enum": ["css", "strict", "ignore"],
+          "default": "css",
+          "description": "Whitespace sensitivity in HTML formatting."
+        },
+        "theZoneBeautiful.maxBlankLines": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 5,
+          "default": 1,
+          "description": "Maximum consecutive blank lines to keep."
+        },
+        "theZoneBeautiful.preserveEdgeBlankLines": {
+          "type": "boolean",
+          "default": false,
+          "description": "Preserve edge blank lines inside blocks and containers."
+        },
+        "theZoneBeautiful.trimTrailingWhitespace": {
+          "type": "boolean",
+          "default": true,
+          "description": "Trim trailing whitespace on non-verbatim lines."
+        },
+        "theZoneBeautiful.insertFinalNewline": {
+          "type": "boolean",
+          "default": true,
+          "description": "Ensure formatted files end with a trailing newline."
+        },
+        "theZoneBeautiful.lineBreaks.jsxElement": {
+          "type": "string",
+          "enum": ["preserve", "collapse", "expand"],
+          "default": "preserve",
+          "description": "Line break mode for JSX element bodies."
+        },
+        "theZoneBeautiful.lineBreaks.jsxAttributes": {
+          "type": "string",
+          "enum": ["preserve", "collapse", "expand"],
+          "default": "preserve",
+          "description": "Line break mode for JSX attributes."
+        },
+        "theZoneBeautiful.lineBreaks.objectLiteral": {
+          "type": "string",
+          "enum": ["preserve", "collapse", "expand"],
+          "default": "preserve",
+          "description": "Line break mode for object literals."
+        },
+        "theZoneBeautiful.lineBreaks.arrayLiteral": {
+          "type": "string",
+          "enum": ["preserve", "collapse", "expand"],
+          "default": "preserve",
+          "description": "Line break mode for array literals."
+        },
+        "theZoneBeautiful.lineBreaks.functionParams": {
+          "type": "string",
+          "enum": ["preserve", "collapse", "expand"],
+          "default": "preserve",
+          "description": "Line break mode for function parameters."
+        },
+        "theZoneBeautiful.lineBreaks.callArgs": {
+          "type": "string",
+          "enum": ["preserve", "collapse", "expand"],
+          "default": "preserve",
+          "description": "Line break mode for call arguments."
+        },
+        "theZoneBeautiful.lineBreaks.methodChains": {
+          "type": "string",
+          "enum": ["preserve", "collapse", "expand"],
+          "default": "preserve",
+          "description": "Line break mode for chained member calls."
+        },
+        "theZoneBeautiful.lineBreaks.imports": {
+          "type": "string",
+          "enum": ["preserve", "collapse", "expand"],
+          "default": "preserve",
+          "description": "Line break mode for import/export specifiers."
+        },
+        "theZoneBeautiful.lineBreaks.ternary": {
+          "type": "string",
+          "enum": ["preserve", "collapse", "expand"],
+          "default": "preserve",
+          "description": "Line break mode for conditional expressions."
+        },
+        "theZoneBeautiful.lineBreaks.htmlElements": {
+          "type": "string",
+          "enum": ["preserve", "collapse", "expand"],
+          "default": "preserve",
+          "description": "Line break mode for HTML elements."
+        },
+        "theZoneBeautiful.lineBreaks.htmlAttributes": {
+          "type": "string",
+          "enum": ["preserve", "collapse", "expand"],
+          "default": "preserve",
+          "description": "Line break mode for HTML attributes."
+        },
+        "theZoneBeautiful.lineBreaks.cssRules": {
+          "type": "string",
+          "enum": ["preserve", "collapse", "expand"],
+          "default": "preserve",
+          "description": "Line break mode for CSS/SCSS selectors and rule values."
+        }
+      }
+    }
+  },
+  "scripts": {
+    "build": "node esbuild.config.mjs",
+    "test:e2e": "node ./dist/test/e2e/runTest.js"
+  },
+  "dependencies": {
+    "@the-zone-beautiful/core": "*",
+    "@the-zone-beautiful/lang-js": "*",
+    "@the-zone-beautiful/lang-web": "*"
+  },
+  "devDependencies": {
+    "@types/mocha": "^10.0.10",
+    "@types/vscode": "^1.85.0",
+    "@vscode/test-electron": "^2.4.1",
+    "@vscode/vsce": "^3.2.1",
+    "esbuild": "^0.24.2",
+    "mocha": "^10.8.2"
+  }
+}
