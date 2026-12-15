@@ -14,3 +14,5 @@ export * from "./config/ignore.js";
 export * from "./plugin/types.js";
 export * from "./plugin/registry.js";
 export * from "./plugin/formatter.js";
+
+export * from "./diff/textEdits.js";
