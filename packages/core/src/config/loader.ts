@@ -1,0 +1,194 @@
+import { existsSync, readFileSync, statSync } from "node:fs";
+import { dirname, isAbsolute, join, relative, resolve } from "node:path";
+import jsoncParser, { type ParseError } from "jsonc-parser";
+import picomatch from "picomatch";
+import { BUILT_IN_DEFAULTS, DEFAULT_LINE_BREAKS } from "./defaults.js";
+import type {
+  ConfigOverrideOptions,
+  EditorFormattingFallback,
+  ResolvedConfig,
+  ZoneBeautifulConfig
+} from "./types.js";
+import { ConfigValidationError, validateConfig, validatePartialFormattingOptions } from "./validator.js";
+
+const CONFIG_FILENAMES = [".tzonebeautiful.json", ".tzonebeautiful.jsonc"] as const;
+
+interface CachedConfigEntry {
+  readonly mtimeMs: number;
+  readonly parsed: Partial<ZoneBeautifulConfig>;
+}
+
+export interface ResolveConfigOptions {
+  readonly filePath?: string | undefined;
+  readonly workspaceRoot?: string | undefined;
+  readonly explicitConfigPath?: string | undefined;
+  readonly editorFormatting?: EditorFormattingFallback | undefined;
+}
+
+export interface ResolveConfigResult {
+  readonly config: ResolvedConfig;
+  readonly source: "explicit" | "project" | "editor" | "defaults";
+  readonly configFilePath?: string;
+}
+
+function toPosixPath(p: string): string {
+  return p.replaceAll("\\", "/");
+}
+
+function mergeConfig(base: ResolvedConfig, patch: ConfigOverrideOptions): ResolvedConfig {
+  return {
+    ...base,
+    ...patch,
+    lineBreaks: {
+      ...base.lineBreaks,
+      ...(patch.lineBreaks ?? {})
+    }
+  };
+}
+
+function isWithinOrEqual(dir: string, root: string): boolean {
+  const rel = relative(resolve(root), resolve(dir));
+  return rel === "" || (!rel.startsWith("..") && !isAbsolute(rel));
+}
+
+function findNearestConfigFile(startDir: string, workspaceRoot?: string): string | undefined {
+  let current = resolve(startDir);
+  const boundary = workspaceRoot !== undefined ? resolve(workspaceRoot) : undefined;
+
+  while (true) {
+    if (boundary !== undefined && !isWithinOrEqual(current, boundary)) {
+      return undefined;
+    }
+    for (const filename of CONFIG_FILENAMES) {
+      const candidate = join(current, filename);
+      if (existsSync(candidate)) {
+        return candidate;
+      }
+    }
+    if (boundary !== undefined && current === boundary) {
+      return undefined;
+    }
+    const parent = dirname(current);
+    if (parent === current) {
+      return undefined;
+    }
+    current = parent;
+  }
+}
+
+export class ConfigLoader {
+  private readonly cache = new Map<string, CachedConfigEntry>();
+
+  invalidateCache(filePath?: string): void {
+    if (filePath === undefined) {
+      this.cache.clear();
+      return;
+    }
+    const normalized = resolve(filePath);
+    this.cache.delete(normalized);
+  }
+
+  private loadConfigFile(configPath: string): Partial<ZoneBeautifulConfig> {
+    const absPath = resolve(configPath);
+    let stats: ReturnType<typeof statSync>;
+    try {
+      stats = statSync(absPath);
+    } catch (err) {
+      throw new ConfigValidationError(
+        `Unable to read configuration file "${absPath}": ${(err as Error).message}`
+      );
+    }
+
+    const cached = this.cache.get(absPath);
+    if (cached && cached.mtimeMs === stats.mtimeMs) {
+      return cached.parsed;
+    }
+
+    const rawText = readFileSync(absPath, "utf8");
+    const parseErrors: ParseError[] = [];
+    const parsedJson: unknown = jsoncParser.parse(rawText, parseErrors, {
+      allowTrailingComma: true,
+      disallowComments: false
+    });
+    if (parseErrors.length > 0) {
+      const firstErr = parseErrors[0]!;
+      throw new ConfigValidationError(
+        `Malformed JSON/JSONC in "${absPath}" at offset ${firstErr.offset}.`
+      );
+    }
+
+    const validated = validateConfig(parsedJson);
+    this.cache.set(absPath, { mtimeMs: stats.mtimeMs, parsed: validated });
+    return validated;
+  }
+
+  async resolveConfig(opts: ResolveConfigOptions): Promise<ResolveConfigResult> {
+    const filePath = opts.filePath;
+    let selectedConfigPath: string | undefined;
+    let source: ResolveConfigResult["source"] = "defaults";
+
+    if (opts.explicitConfigPath !== undefined && opts.explicitConfigPath.length > 0) {
+      selectedConfigPath = resolve(opts.explicitConfigPath);
+      source = "explicit";
+    } else if (filePath !== undefined && filePath.length > 0) {
+      const discovered = findNearestConfigFile(dirname(resolve(filePath)), opts.workspaceRoot);
+      if (discovered !== undefined) {
+        selectedConfigPath = discovered;
+        source = "project";
+      }
+    }
+
+    if (selectedConfigPath !== undefined) {
+      const projectCfg = this.loadConfigFile(selectedConfigPath);
+      const { overrides, ...topLevel } = projectCfg;
+      let resolved: ResolvedConfig = mergeConfig(
+        { ...BUILT_IN_DEFAULTS, lineBreaks: { ...DEFAULT_LINE_BREAKS } },
+        topLevel
+      );
+
+      if (overrides && overrides.length > 0 && filePath !== undefined) {
+        const configDir = dirname(selectedConfigPath);
+        const relPath = toPosixPath(relative(configDir, resolve(filePath)));
+        for (const rule of overrides) {
+          const matched = rule.files.some((pattern) => {
+            const matcher = picomatch(pattern, {
+              matchBase: !pattern.includes("/"),
+              dot: true
+            });
+            return matcher(relPath);
+          });
+          if (matched) {
+            resolved = mergeConfig(resolved, rule.options);
+          }
+        }
+      }
+
+      return {
+        config: resolved,
+        source,
+        configFilePath: selectedConfigPath
+      };
+    }
+
+    if (opts.editorFormatting !== undefined) {
+      const validatedEditor = validatePartialFormattingOptions(
+        opts.editorFormatting,
+        "theZoneBeautiful"
+      );
+      const hasAnyEditorKeys = Object.keys(validatedEditor).length > 0;
+      const resolved = mergeConfig(
+        { ...BUILT_IN_DEFAULTS, lineBreaks: { ...DEFAULT_LINE_BREAKS } },
+        validatedEditor
+      );
+      return {
+        config: resolved,
+        source: hasAnyEditorKeys ? "editor" : "defaults"
+      };
+    }
+
+    return {
+      config: { ...BUILT_IN_DEFAULTS, lineBreaks: { ...DEFAULT_LINE_BREAKS } },
+      source: "defaults"
+    };
+  }
+}
