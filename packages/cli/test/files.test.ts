@@ -1,0 +1,78 @@
+import { mkdtempSync, mkdirSync, rmSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join, resolve } from "node:path";
+import { afterEach, describe, expect, it } from "vitest";
+import { FormatterRegistry, IgnoreResolver } from "@the-zone-beautiful/core";
+import { jsLanguagePlugin } from "@the-zone-beautiful/lang-js";
+import { webLanguagePlugins } from "@the-zone-beautiful/lang-web";
+import { discoverTargetFiles } from "../src/files.js";
+
+const tempDirs: string[] = [];
+
+function makeTempDir(): string {
+  const dir = mkdtempSync(join(tmpdir(), "tzb-files-test-"));
+  tempDirs.push(dir);
+  return dir;
+}
+
+afterEach(() => {
+  while (tempDirs.length > 0) {
+    rmSync(tempDirs.pop()!, { recursive: true, force: true });
+  }
+});
+
+function createRegistry(): FormatterRegistry {
+  const registry = new FormatterRegistry();
+  registry.register(jsLanguagePlugin);
+  for (const plugin of webLanguagePlugins) {
+    registry.register(plugin);
+  }
+  return registry;
+}
+
+describe("CLI file discovery & nested ignore resolution", () => {
+  it("expands directory/glob inputs, normalizes Windows slashes, and filters V1 extensions + ignores", async () => {
+    const dir = makeTempDir();
+    mkdirSync(join(dir, "src", "nested"), { recursive: true });
+    mkdirSync(join(dir, "node_modules", "pkg"), { recursive: true });
+    mkdirSync(join(dir, ".git"), { recursive: true });
+
+    writeFileSync(join(dir, ".gitignore"), "src/gitignored.ts\n", "utf8");
+    writeFileSync(join(dir, ".tzonebeautifulignore"), "*.gen.tsx\n", "utf8");
+    writeFileSync(join(dir, "src", ".tzonebeautifulignore"), "nested/secret.css\n", "utf8");
+
+    writeFileSync(join(dir, "src", "app.tsx"), "const x = 1;\n", "utf8");
+    writeFileSync(join(dir, "src", "gitignored.ts"), "const g = 1;\n", "utf8");
+    writeFileSync(join(dir, "src", "auto.gen.tsx"), "const a = 1;\n", "utf8");
+    writeFileSync(join(dir, "src", "nested", "theme.scss"), "$a: 1;\n", "utf8");
+    writeFileSync(join(dir, "src", "nested", "secret.css"), ".x{}\n", "utf8");
+    writeFileSync(join(dir, "README.md"), "# ignore md in globs\n", "utf8");
+    writeFileSync(join(dir, "node_modules", "pkg", "index.js"), "export {};\n", "utf8");
+    writeFileSync(join(dir, ".git", "hook.js"), "console.log(1);\n", "utf8");
+
+    const registry = createRegistry();
+    const ignoreResolver = new IgnoreResolver();
+
+    const byDot = await discoverTargetFiles(["."], dir, registry, ignoreResolver);
+    expect(byDot.unsupportedExplicit).toEqual([]);
+    expect(byDot.files).toEqual([
+      resolve(dir, "src", "app.tsx"),
+      resolve(dir, "src", "nested", "theme.scss")
+    ]);
+
+    // Windows backslash input normalization
+    const byWinGlob = await discoverTargetFiles(["src\\**\\*.tsx"], dir, registry, ignoreResolver);
+    expect(byWinGlob.files).toEqual([resolve(dir, "src", "app.tsx")]);
+  });
+
+  it("reports explicit unsupported files in unsupportedExplicit", async () => {
+    const dir = makeTempDir();
+    writeFileSync(join(dir, "README.md"), "# hi\n", "utf8");
+    const registry = createRegistry();
+    const ignoreResolver = new IgnoreResolver();
+
+    const res = await discoverTargetFiles(["README.md"], dir, registry, ignoreResolver);
+    expect(res.files).toEqual([]);
+    expect(res.unsupportedExplicit).toEqual([resolve(dir, "README.md")]);
+  });
+});
