@@ -6,8 +6,6 @@ import {
   type LanguageId,
   type LineEdit
 } from "@the-zone-beautiful/core";
-import { jsLanguagePlugin } from "@the-zone-beautiful/lang-js";
-import { webLanguagePlugins } from "@the-zone-beautiful/lang-web";
 import {
   applyDefaultFormatterSettings,
   createWorkspaceConfigFile,
@@ -63,10 +61,22 @@ let activeDiagnostics: DiagnosticsController | undefined;
 
 export async function activate(context: vscode.ExtensionContext): Promise<void> {
   const registry = new FormatterRegistry();
-  registry.register(jsLanguagePlugin);
-  for (const plugin of webLanguagePlugins) {
-    registry.register(plugin);
-  }
+  let pluginsPromise: Promise<void> | undefined;
+  const ensurePluginsRegistered = async (): Promise<void> => {
+    if (!pluginsPromise) {
+      pluginsPromise = (async () => {
+        const [{ jsLanguagePlugin }, { webLanguagePlugins }] = await Promise.all([
+          import("@the-zone-beautiful/lang-js"),
+          import("@the-zone-beautiful/lang-web")
+        ]);
+        registry.register(jsLanguagePlugin);
+        for (const plugin of webLanguagePlugins) {
+          registry.register(plugin);
+        }
+      })();
+    }
+    await pluginsPromise;
+  };
 
   const configLoader = new ConfigLoader();
   const ignoreResolver = new IgnoreResolver();
@@ -90,6 +100,7 @@ export async function activate(context: vscode.ExtensionContext): Promise<void> 
       if (!adapter) {
         return [];
       }
+      await ensurePluginsRegistered();
       const edits = await provideDocumentEdits(adapter, {
         registry,
         configLoader,
@@ -107,6 +118,7 @@ export async function activate(context: vscode.ExtensionContext): Promise<void> 
       if (!adapter) {
         return [];
       }
+      await ensurePluginsRegistered();
       const startOffset = document.offsetAt(range.start);
       const endOffset = document.offsetAt(range.end);
       const edits = await provideRangeEdits(

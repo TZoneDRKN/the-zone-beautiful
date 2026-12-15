@@ -91,17 +91,38 @@ export function detectFullHtmlDocument(source: string): boolean {
       continue;
     }
 
-    const sliceAfterLt = source.slice(lt + 1, lt + 16).toLowerCase();
-    if (/^!doctype[\s>]/.test(sliceAfterLt)) {
-      return true;
+    const nextChar = source.charCodeAt(lt + 1);
+    if (nextChar === 47) {
+      // Closing tag '</...>'
+      const gt = source.indexOf(">", lt + 2);
+      i = gt === -1 ? len : gt + 1;
+      continue;
     }
 
-    if (/^(html|head|body)([\s/>]|$)/.test(sliceAfterLt)) {
-      return true;
+    let rawTag: string | undefined;
+    if (nextChar === 33 /* ! */) {
+      const sliceAfterLt = source.slice(lt + 1, lt + 10).toLowerCase();
+      if (/^!doctype[\s>]/.test(sliceAfterLt)) {
+        return true;
+      }
+    } else if (
+      nextChar === 104 /* h */ ||
+      nextChar === 72 /* H */ ||
+      nextChar === 98 /* b */ ||
+      nextChar === 66 /* B */ ||
+      nextChar === 115 /* s */ ||
+      nextChar === 83 /* S */
+    ) {
+      const sliceAfterLt = source.slice(lt + 1, lt + 10).toLowerCase();
+      if (/^(html|head|body)([\s/>]|$)/.test(sliceAfterLt)) {
+        return true;
+      }
+      const rawMatch = /^(script|style)(?=[\s/>])/.exec(sliceAfterLt);
+      if (rawMatch) {
+        rawTag = rawMatch[1];
+      }
     }
 
-    // Check raw-text <script> or <style> tags to skip their inner bodies safely
-    const rawMatch = /^(script|style)(?=[\s/>])/.exec(sliceAfterLt);
     let pos = lt + 1;
     let inSingle = false;
     let inDouble = false;
@@ -122,8 +143,8 @@ export function detectFullHtmlDocument(source: string): boolean {
       pos++;
     }
 
-    if (rawMatch) {
-      const closePattern = new RegExp(`</${rawMatch[1]}\\s*>`, "i");
+    if (rawTag) {
+      const closePattern = new RegExp(`</${rawTag}\\s*>`, "i");
       const closeMatch = closePattern.exec(source.slice(pos));
       if (!closeMatch) {
         return false;

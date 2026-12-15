@@ -1,4 +1,10 @@
 import type { DefaultTreeAdapterMap } from "parse5";
+import type {
+  Doc,
+  FormatContext,
+  FormatResult,
+  LanguageId
+} from "@the-zone-beautiful/core";
 import {
   concat,
   hardline,
@@ -9,10 +15,7 @@ import {
   line,
   preserveGroup,
   softline,
-  verbatim,
-  type Doc,
-  type FormatContext,
-  type LanguageId
+  verbatim
 } from "@the-zone-beautiful/core";
 import { formatHtmlAttribute, escapeHtmlText } from "./entities.js";
 import {
@@ -81,7 +84,17 @@ const SKIPPED_SCRIPT_TYPES = new Set([
 ]);
 
 function isWhitespaceOnlyText(node: HtmlChildNode): node is HtmlTextNode {
-  return node.nodeName === "#text" && /^[\t \r\n]*$/.test((node as HtmlTextNode).value);
+  if (node.nodeName !== "#text") {
+    return false;
+  }
+  const value = (node as HtmlTextNode).value;
+  for (let i = 0; i < value.length; i++) {
+    const ch = value.charCodeAt(i);
+    if (ch !== 32 && ch !== 9 && ch !== 10 && ch !== 13) {
+      return false;
+    }
+  }
+  return true;
 }
 
 function getAttrValue(el: HtmlElement, name: string): string | undefined {
@@ -154,12 +167,22 @@ function printOpeningTag(el: HtmlElement, ctx: FormatContext): Doc {
 
   // Measure attribute breaks strictly across attributes (excluding `>`)
   let hasAttrBreak = false;
+  const startTagLoc = el.sourceCodeLocation?.startTag;
   const attrLocMap = el.sourceCodeLocation?.attrs;
-  if (attrLocMap) {
-    const offsets = Object.values(attrLocMap).sort((a, b) => a.startOffset - b.startOffset);
-    if (offsets.length > 0 && el.sourceCodeLocation?.startTag) {
-      const nameEnd = el.sourceCodeLocation.startTag.startOffset + 1 + tagName.length;
-      const lastAttrEnd = offsets[offsets.length - 1]!.endOffset;
+  if (
+    startTagLoc &&
+    attrLocMap &&
+    hasLineBreakBetween(ctx.source, startTagLoc.startOffset, startTagLoc.endOffset)
+  ) {
+    let lastAttrEnd = -1;
+    for (const key in attrLocMap) {
+      const endOff = attrLocMap[key]!.endOffset;
+      if (endOff > lastAttrEnd) {
+        lastAttrEnd = endOff;
+      }
+    }
+    if (lastAttrEnd !== -1) {
+      const nameEnd = startTagLoc.startOffset + 1 + tagName.length;
       hasAttrBreak = hasLineBreakBetween(ctx.source, nameEnd, lastAttrEnd);
     }
   }
@@ -173,13 +196,13 @@ function printOpeningTag(el: HtmlElement, ctx: FormatContext): Doc {
   ]);
 }
 
-function printTextNode(node: HtmlTextNode): string {
+function printTextNode(node: HtmlTextNode, trimEdges: boolean): string {
   const text = node.value;
   if (!/[\r\n]/.test(text)) {
-    return escapeHtmlText(text);
+    return escapeHtmlText(trimEdges ? text.trim() : text);
   }
-  const hasLeadingSpace = /^[ \t\r\n]/.test(text);
-  const hasTrailingSpace = /[ \t\r\n]$/.test(text);
+  const hasLeadingSpace = !trimEdges && /^[ \t\r\n]/.test(text);
+  const hasTrailingSpace = !trimEdges && /[ \t\r\n]$/.test(text);
   const collapsed = text.replace(/[\t \r\n]+/g, " ").trim();
   if (collapsed.length === 0) {
     return "";
@@ -194,14 +217,116 @@ export async function printHtmlToDoc(
 ): Promise<{ doc: Doc; printedCommentCount: number }> {
   let printedCommentCount = 0;
 
-  const printNodeList = async (
+  // Pre-resolve embedded <script> and <style> blocks sequentially so AST-to-Doc
+  // traversal stays synchronous without per-element Promise allocations.
+  interface EmbeddedTask {
+    readonly el: HtmlElement;
+    readonly targetLang: LanguageId;
+    readonly rawBody: string;
+    readonly depth: number;
+    readonly bodyStart: number;
+  }
+
+  const embeddedTasks: EmbeddedTask[] = [];
+  const collectEmbedded = (nodes: readonly HtmlChildNode[], depth: number): void => {
+    let skipNext = false;
+    let i = 0;
+    while (i < nodes.length) {
+      const node = nodes[i]!;
+      if (node.nodeName === "#comment" && isHtmlIgnoreStart((node as HtmlCommentNode).data)) {
+        let endIdx = -1;
+        for (let j = i + 1; j < nodes.length; j++) {
+          const cand = nodes[j]!;
+          if (cand.nodeName === "#comment" && isHtmlIgnoreEnd((cand as HtmlCommentNode).data)) {
+            endIdx = j;
+            break;
+          }
+        }
+        if (endIdx !== -1) {
+          i = endIdx + 1;
+          continue;
+        }
+      }
+      if (isWhitespaceOnlyText(node)) {
+        i++;
+        continue;
+      }
+      if (node.nodeName === "#comment") {
+        if (isHtmlIgnoreComment((node as HtmlCommentNode).data)) {
+          skipNext = true;
+        }
+        i++;
+        continue;
+      }
+      if ("tagName" in node) {
+        if (skipNext) {
+          skipNext = false;
+          i++;
+          continue;
+        }
+        const el = node as HtmlElement;
+        const tagLower = el.tagName.toLowerCase();
+        const loc = el.sourceCodeLocation;
+        if (!loc && (tagLower === "html" || tagLower === "head" || tagLower === "body")) {
+          collectEmbedded(el.childNodes, depth);
+          i++;
+          continue;
+        }
+        if (tagLower === "script" || tagLower === "style") {
+          const bodyStart = loc?.startTag?.endOffset;
+          const bodyEnd = loc?.endTag?.startOffset;
+          if (bodyStart !== undefined && bodyEnd !== undefined && bodyEnd >= bodyStart) {
+            const rawBody = ctx.source.slice(bodyStart, bodyEnd);
+            if (rawBody.trim().length > 0) {
+              const targetLang =
+                tagLower === "script"
+                  ? resolveEmbeddedScriptLanguage(el)
+                  : resolveEmbeddedStyleLanguage(el);
+              if (targetLang) {
+                embeddedTasks.push({ el, targetLang, rawBody, depth, bodyStart });
+              }
+            }
+          }
+          i++;
+          continue;
+        }
+        const tpl = (el as unknown as { content?: HtmlDocumentFragment }).content;
+        const children = tpl ? tpl.childNodes : el.childNodes;
+        if (children.length > 0 && !RAW_PRESERVE_TAGS.has(tagLower)) {
+          collectEmbedded(children, depth + 1);
+        }
+      }
+      i++;
+    }
+  };
+
+  const rootChildren = (parsed.root as HtmlDocument | HtmlDocumentFragment).childNodes;
+  collectEmbedded(rootChildren, 0);
+
+  const resolvedEmbedded = new Map<
+    HtmlElement,
+    { readonly targetLang: LanguageId; readonly rawBody: string; readonly res: FormatResult }
+  >();
+  for (const task of embeddedTasks) {
+    const res = await ctx.formatEmbedded(task.targetLang, task.rawBody, {
+      baseIndentLevel: task.depth + 1,
+      rangeOffset: task.bodyStart
+    });
+    resolvedEmbedded.set(task.el, {
+      targetLang: task.targetLang,
+      rawBody: task.rawBody,
+      res
+    });
+  }
+
+  const printNodeList = (
     nodes: readonly HtmlChildNode[],
     opts: {
       readonly depth: number;
       readonly parentWillBreak: boolean;
       readonly isRoot?: boolean | undefined;
     }
-  ): Promise<Doc[]> => {
+  ): Doc[] => {
     const out: Doc[] = [];
     let skipNextElement = false;
     let prevSignificant: HtmlChildNode | undefined;
@@ -244,7 +369,8 @@ export async function printHtmlToDoc(
       }
 
       if (isWhitespaceOnlyText(node)) {
-        const hasNewline = /[\r\n]/.test(node.value);
+        const val = node.value;
+        const hasNewline = val.indexOf("\n") !== -1 || val.indexOf("\r") !== -1;
         if (!hasNewline && !opts.parentWillBreak && ctx.config.htmlWhitespaceSensitivity !== "ignore") {
           // Preserve single significant space between inline siblings
           const prevEl = prevSignificant && "tagName" in prevSignificant ? (prevSignificant as HtmlElement) : undefined;
@@ -263,8 +389,13 @@ export async function printHtmlToDoc(
           ) {
             out.push(" ");
           }
-        } else if (opts.parentWillBreak && prevSignificant) {
-          const nlCount = (node.value.match(/\n/g) ?? []).length;
+        } else if (opts.parentWillBreak && prevSignificant && hasNewline) {
+          let nlCount = 0;
+          for (let k = 0; k < val.length; k++) {
+            if (val.charCodeAt(k) === 10) {
+              nlCount++;
+            }
+          }
           if (nlCount >= 2) {
             let hasNext = false;
             for (let j = i + 1; j < nodes.length; j++) {
@@ -322,14 +453,14 @@ export async function printHtmlToDoc(
       }
 
       if (node.nodeName === "#text" && "value" in node) {
-        out.push(printTextNode(node as HtmlTextNode));
+        out.push(printTextNode(node as HtmlTextNode, opts.parentWillBreak));
         prevSignificant = node;
         i++;
         continue;
       }
 
       if ("tagName" in node) {
-        out.push(await printElement(node as HtmlElement, opts.depth));
+        out.push(printElement(node as HtmlElement, opts.depth));
         prevSignificant = node;
         i++;
         continue;
@@ -341,13 +472,13 @@ export async function printHtmlToDoc(
     return out;
   };
 
-  const printElement = async (el: HtmlElement, depth: number): Promise<Doc> => {
+  const printElement = (el: HtmlElement, depth: number): Doc => {
     const tagLower = el.tagName.toLowerCase();
     const loc = el.sourceCodeLocation;
 
     // Synthetic html/head/body nodes generated by parse5 when omitted from source
     if (!loc && (tagLower === "html" || tagLower === "head" || tagLower === "body")) {
-      const childDocs = await printNodeList(el.childNodes, {
+      const childDocs = printNodeList(el.childNodes, {
         depth,
         parentWillBreak: true
       });
@@ -376,20 +507,12 @@ export async function printHtmlToDoc(
           return concat([openingDoc, `</${el.tagName}>`]);
         }
 
-        const targetLang =
-          tagLower === "script"
-            ? resolveEmbeddedScriptLanguage(el)
-            : resolveEmbeddedStyleLanguage(el);
-
-        if (!targetLang) {
+        const pre = resolvedEmbedded.get(el);
+        if (!pre) {
           return concat([openingDoc, verbatim(rawBody), `</${el.tagName}>`]);
         }
 
-        const embeddedRes = await ctx.formatEmbedded(targetLang, rawBody, {
-          baseIndentLevel: depth + 1,
-          rangeOffset: bodyStart
-        });
-
+        const { targetLang, res: embeddedRes } = pre;
         if (!embeddedRes.ok) {
           ctx.warnings.push({
             code: "EMBEDDED_PARSE_FALLBACK",
@@ -427,12 +550,21 @@ export async function printHtmlToDoc(
     }
 
     const sensitivity = ctx.config.htmlWhitespaceSensitivity;
-    const hasInlineElementChild = children.some(
-      (c) => "tagName" in c && INLINE_TAGS.has((c as HtmlElement).tagName.toLowerCase())
-    );
-    const hasInlineTextChild = children.some(
-      (c) => c.nodeName === "#text" && !isWhitespaceOnlyText(c)
-    );
+    let hasInlineElementChild = false;
+    let hasInlineTextChild = false;
+    for (let k = 0; k < children.length; k++) {
+      const c = children[k]!;
+      if (!hasInlineElementChild && "tagName" in c) {
+        if (INLINE_TAGS.has((c as HtmlElement).tagName.toLowerCase())) {
+          hasInlineElementChild = true;
+        }
+      } else if (!hasInlineTextChild && c.nodeName === "#text" && !isWhitespaceOnlyText(c)) {
+        hasInlineTextChild = true;
+      }
+      if (hasInlineElementChild && hasInlineTextChild) {
+        break;
+      }
+    }
 
     const hasSourceBreak =
       loc?.startTag !== undefined &&
@@ -457,7 +589,7 @@ export async function printHtmlToDoc(
         (ctx.config.lineBreaks.htmlElements === "preserve" && hasSourceBreak);
     }
 
-    const childDocs = await printNodeList(children, {
+    const childDocs = printNodeList(children, {
       depth: depth + 1,
       parentWillBreak: shouldBreak
     });
@@ -490,8 +622,7 @@ export async function printHtmlToDoc(
     ]);
   };
 
-  const rootChildren = (parsed.root as HtmlDocument | HtmlDocumentFragment).childNodes;
-  const rootDocs = await printNodeList(rootChildren, {
+  const rootDocs = printNodeList(rootChildren, {
     depth: 0,
     parentWillBreak: true,
     isRoot: true

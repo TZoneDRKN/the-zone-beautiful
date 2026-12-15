@@ -69,13 +69,15 @@ function buildPlugins(
 function createParserOptions(
   languageId: LanguageId,
   filePath: string | undefined,
-  legacyDecorators: boolean
+  legacyDecorators: boolean,
+  collectRanges = true,
+  collectTokens = true
 ): ParserOptions {
   return {
     sourceType: isForcedModulePath(filePath) ? "module" : "unambiguous",
     errorRecovery: false,
-    ranges: true,
-    tokens: true,
+    ranges: collectRanges,
+    tokens: collectTokens,
     attachComment: false,
     createParenthesizedExpressions: false,
     allowReturnOutsideFunction: false,
@@ -95,11 +97,17 @@ export function parseJsSource(
   source: string,
   languageId: LanguageId,
   filePath?: string,
-  forceLegacyDecorators?: boolean
+  forceLegacyDecorators?: boolean,
+  options?: { readonly collectTokens?: boolean | undefined }
 ): JsParsedAst {
+  const collectRanges = options?.collectTokens ?? true;
+  const collectTokens = collectRanges;
   if (forceLegacyDecorators) {
     try {
-      const file = parse(source, createParserOptions(languageId, filePath, true));
+      const file = parse(
+        source,
+        createParserOptions(languageId, filePath, true, collectRanges, collectTokens)
+      );
       return { file, usedLegacyDecorators: true };
     } catch (err) {
       throw toJsSyntaxError(err);
@@ -107,12 +115,18 @@ export function parseJsSource(
   }
 
   try {
-    const file = parse(source, createParserOptions(languageId, filePath, false));
+    const file = parse(
+      source,
+      createParserOptions(languageId, filePath, false, collectRanges, collectTokens)
+    );
     return { file, usedLegacyDecorators: false };
   } catch (primaryErr) {
     if (source.includes("@")) {
       try {
-        const file = parse(source, createParserOptions(languageId, filePath, true));
+        const file = parse(
+          source,
+          createParserOptions(languageId, filePath, true, collectRanges, collectTokens)
+        );
         return { file, usedLegacyDecorators: true };
       } catch {
         // Fall through to report the primary syntax error

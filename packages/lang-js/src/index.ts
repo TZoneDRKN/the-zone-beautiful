@@ -51,7 +51,9 @@ export const jsLanguagePlugin: LanguagePlugin<JsPluginParsedAst> = {
   },
 
   verifyReparse(formatted, ctx) {
-    const { file } = parseJsSource(formatted, ctx.languageId, ctx.filePath);
+    const { file } = parseJsSource(formatted, ctx.languageId, ctx.filePath, undefined, {
+      collectTokens: false
+    });
     return { commentCount: (file.comments ?? []).length };
   },
 

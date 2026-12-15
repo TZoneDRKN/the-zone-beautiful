@@ -590,7 +590,25 @@ function finalizePieces(
   const lines: LineEntry[] = [{ text: "", hasVerbatim: false, endsWithVerbatim: false }];
 
   for (const piece of pieces) {
-    const normalized = piece.text.replace(/\r\n|\r|\n/g, "\n");
+    const text = piece.text;
+    if (text.indexOf("\n") === -1 && text.indexOf("\r") === -1) {
+      const current = lines[lines.length - 1]!;
+      if (text.length > 0) {
+        current.text += text;
+        if (piece.verbatim) {
+          current.hasVerbatim = true;
+          current.endsWithVerbatim = true;
+        } else {
+          current.endsWithVerbatim = false;
+        }
+      } else if (piece.verbatim) {
+        current.hasVerbatim = true;
+        current.endsWithVerbatim = true;
+      }
+      continue;
+    }
+
+    const normalized = text.replace(/\r\n|\r|\n/g, "\n");
     const split = normalized.split("\n");
     for (let i = 0; i < split.length; i++) {
       const part = split[i]!;
@@ -616,8 +634,11 @@ function finalizePieces(
   // Trim trailing whitespace on non-verbatim line tails
   if (options.trimTrailingWhitespace) {
     for (const entry of lines) {
-      if (!entry.endsWithVerbatim) {
-        entry.text = entry.text.replace(/[ \t]+$/g, "");
+      if (!entry.endsWithVerbatim && entry.text.length > 0) {
+        const last = entry.text.charCodeAt(entry.text.length - 1);
+        if (last === 32 || last === 9) {
+          entry.text = entry.text.replace(/[ \t]+$/g, "");
+        }
       }
     }
   }

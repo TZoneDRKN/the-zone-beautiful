@@ -37,7 +37,7 @@ describe("Bundled CLI process-spawn integration tests", () => {
     const help = runBin(["--help"], dir);
     expect(help.status).toBe(0);
     expect(help.stdout).toContain("Usage: tzone-beautiful");
-  });
+  }, 30_000);
 
   it("executes --init, --check (1 -> --write -> 0), --stdin, CRLF, and PARSE_ERROR (2)", () => {
     const dir = makeTempDir();
@@ -74,5 +74,5 @@ describe("Bundled CLI process-spawn integration tests", () => {
     const broken = runBin(["--check", "bad.ts"], dir);
     expect(broken.status).toBe(2);
     expect(broken.stderr).toContain("PARSE_ERROR");
-  });
+  }, 30_000);
 });

@@ -14,8 +14,8 @@
     "build": "node scripts/build-all.mjs",
     "typecheck": "tsc -b tsconfig.json",
     "test": "vitest run",
-    "test:e2e": "npm run test:e2e --workspace=@the-zone-beautiful/vscode-extension",
-    "bench": "npx tsx benchmarks/format.bench.ts",
+    "test:e2e": "npm run test:e2e --workspace=packages/vscode-extension",
+    "bench": "node scripts/run-bench.mjs",
     "audit:release": "node scripts/audit-release.mjs"
   },
   "devDependencies": {

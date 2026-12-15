@@ -10,13 +10,12 @@ export function hasLineBreakBetween(
   if (startOffset < 0 || endOffset <= startOffset || endOffset > source.length) {
     return false;
   }
-  for (let i = startOffset; i < endOffset; i++) {
-    const ch = source.charCodeAt(i);
-    if (ch === 10 || ch === 13) {
-      return true;
-    }
+  const lf = source.indexOf("\n", startOffset);
+  if (lf !== -1 && lf < endOffset) {
+    return true;
   }
-  return false;
+  const cr = source.indexOf("\r", startOffset);
+  return cr !== -1 && cr < endOffset;
 }
 
 /** Emits a hardline when source breaks should be preserved or expanded, else fallbackDoc. */
