@@ -4,7 +4,8 @@ import { CommentTracker, type CommentAttachmentMap } from "../comments.js";
 import type { AttachedComment } from "../parser.js";
 import { withComments, type JsPrintContext } from "./context.js";
 import { printExpressionOrHelper } from "./expressions.js";
-import { printProgram } from "./statements.js";
+import { printJsxNode } from "./jsx.js";
+import { printProgram, printStatementNode } from "./statements.js";
 import { printTypeScriptNode } from "./typescript.js";
 
 export interface PrintAstInput {
@@ -31,6 +32,16 @@ export function printAstToDoc(
     const tsDoc = printTypeScriptNode(node, ctx);
     if (tsDoc !== undefined) {
       return withComments(node, tsDoc, ctx);
+    }
+
+    const jsxDoc = printJsxNode(node, ctx);
+    if (jsxDoc !== undefined) {
+      return withComments(node, jsxDoc, ctx);
+    }
+
+    const stmtDoc = printStatementNode(node, ctx);
+    if (stmtDoc !== undefined) {
+      return withComments(node, stmtDoc, ctx);
     }
 
     return printExpressionOrHelper(node, ctx, parsed.file, parent, key);

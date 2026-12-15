@@ -12,6 +12,7 @@ import {
 } from "@the-zone-beautiful/core";
 import { collectIgnoreRanges, isNodeIgnored } from "../ignore.js";
 import { printDelimitedList } from "./collections.js";
+import { printJsxReturn } from "./jsx.js";
 import {
   extractFirstDocChar,
   formatStringLiteral,
@@ -384,6 +385,13 @@ function printFunctionParamsDoc(
   );
 }
 
+export function printStatementNode(node: t.Node, ctx: JsPrintContext): Doc | undefined {
+  if (!t.isStatement(node)) {
+    return undefined;
+  }
+  return printSingleStatement(node, ctx);
+}
+
 function printSingleStatement(stmt: t.Statement, ctx: JsPrintContext): Doc {
   const semi = statementNeedsSemicolon(stmt, ctx) ? ";" : "";
 
@@ -407,6 +415,9 @@ function printSingleStatement(stmt: t.Statement, ctx: JsPrintContext): Doc {
           return concat(["return ", ...dangling, semi]);
         }
         return concat(["return", semi]);
+      }
+      if (stmt.argument.type === "JSXElement" || stmt.argument.type === "JSXFragment") {
+        return printJsxReturn(stmt, stmt.argument, semi, ctx);
       }
       return concat(["return ", ctx.printNode(stmt.argument, stmt, "argument"), semi]);
     }
