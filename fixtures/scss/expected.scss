@@ -1,0 +1,12 @@
+@use "sass:math";
+$palette: (
+    primary: #09f,
+    secondary: #555
+);
+// theme rule
+.card {
+    color: red;
+    &:hover {
+        opacity: 0.8;
+    }
+}

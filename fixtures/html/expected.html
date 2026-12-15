@@ -1,0 +1,41 @@
+<!DOCTYPE html>
+<html lang="en">
+    <head>
+        <meta charset="UTF-8">
+        <title>Demo</title>
+        <style>
+            .card {
+                color: #111;
+                margin: 0;
+            }
+        </style>
+        <style lang="scss">
+            $accent: #09f;
+            .btn {
+                color: $accent;
+                &:hover {
+                    opacity: 0.9;
+                }
+            }
+        </style>
+    </head>
+    <body>
+        <!-- layout section -->
+        <div class="wrapper" id="main">
+            <input type="text" disabled>
+        </div>
+        <script>
+            const greeting = "hello";
+            function greet(name) {
+                return greeting + " " + name;
+            }
+        </script>
+        <script lang="ts">
+            interface User { id: number; name: string; }
+            const user: User = {
+                id: 1,
+                name: "Ada",
+            };
+        </script>
+    </body>
+</html>
