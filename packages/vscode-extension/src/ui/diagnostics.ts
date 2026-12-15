@@ -14,7 +14,7 @@ export interface OutputChannelLike {
 
 export interface StatusBarItemLike {
   text: string;
-  tooltip: string | undefined;
+  tooltip: string | { readonly value: string } | undefined;
   show(): void;
   hide(): void;
   dispose(): void;

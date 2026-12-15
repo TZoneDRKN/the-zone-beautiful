@@ -1,0 +1,240 @@
+import * as vscode from "vscode";
+import {
+  ConfigLoader,
+  FormatterRegistry,
+  IgnoreResolver,
+  type LanguageId,
+  type LineEdit
+} from "@the-zone-beautiful/core";
+import { jsLanguagePlugin } from "@the-zone-beautiful/lang-js";
+import { webLanguagePlugins } from "@the-zone-beautiful/lang-web";
+import {
+  applyDefaultFormatterSettings,
+  createWorkspaceConfigFile,
+  V1_FORMATTER_LANGUAGES
+} from "./commands.js";
+import { provideDocumentEdits, type DocumentAdapter } from "./providers/documentFormatter.js";
+import { provideRangeEdits } from "./providers/rangeFormatter.js";
+import type { VsCodeConfigLike } from "./settings.js";
+import { DiagnosticsController } from "./ui/diagnostics.js";
+
+function getExtensionVersion(): string {
+  return typeof __EXT_VERSION__ !== "undefined" ? __EXT_VERSION__ : "0.0.0-dev";
+}
+
+function getWorkspaceConfig(uri?: vscode.Uri): VsCodeConfigLike {
+  const cfg = vscode.workspace.getConfiguration("theZoneBeautiful", uri);
+  return {
+    get<T>(section: string, defaultValue?: T): T | undefined {
+      return defaultValue !== undefined ? cfg.get<T>(section, defaultValue) : cfg.get<T>(section);
+    },
+    inspect<T>(section: string) {
+      return cfg.inspect<T>(section);
+    }
+  };
+}
+
+function toDocumentAdapter(document: vscode.TextDocument): DocumentAdapter | undefined {
+  const lang = document.languageId as LanguageId;
+  if (!V1_FORMATTER_LANGUAGES.includes(lang)) {
+    return undefined;
+  }
+  const folder = vscode.workspace.getWorkspaceFolder(document.uri);
+  return {
+    uriScheme: document.uri.scheme,
+    ...(document.uri.scheme === "file" ? { filePath: document.uri.fsPath } : {}),
+    ...(folder ? { workspaceFolderFsPath: folder.uri.fsPath } : {}),
+    languageId: lang,
+    text: document.getText()
+  };
+}
+
+function toVsCodeTextEdits(edits: readonly LineEdit[]): vscode.TextEdit[] {
+  return edits.map(
+    (e) =>
+      new vscode.TextEdit(
+        new vscode.Range(e.startLine, e.startChar, e.endLine, e.endChar),
+        e.newText
+      )
+  );
+}
+
+let activeDiagnostics: DiagnosticsController | undefined;
+
+export async function activate(context: vscode.ExtensionContext): Promise<void> {
+  const registry = new FormatterRegistry();
+  registry.register(jsLanguagePlugin);
+  for (const plugin of webLanguagePlugins) {
+    registry.register(plugin);
+  }
+
+  const configLoader = new ConfigLoader();
+  const ignoreResolver = new IgnoreResolver();
+
+  const outputChannel = vscode.window.createOutputChannel("The Zone Beautiful");
+  const statusBar = vscode.window.createStatusBarItem(vscode.StatusBarAlignment.Right, 100);
+  const diagnostics = new DiagnosticsController(outputChannel, statusBar, () => {
+    const uri = vscode.window.activeTextEditor?.document.uri;
+    return vscode.workspace.getConfiguration("theZoneBeautiful", uri).get<boolean>("debugLogs", false);
+  });
+  activeDiagnostics = diagnostics;
+  diagnostics.logInfo(`The Zone Beautiful activated (v${getExtensionVersion()}).`);
+
+  const docSelector: vscode.DocumentFilter[] = V1_FORMATTER_LANGUAGES.map((language) => ({
+    language
+  }));
+
+  const docFormatter = vscode.languages.registerDocumentFormattingEditProvider(docSelector, {
+    async provideDocumentFormattingEdits(document) {
+      const adapter = toDocumentAdapter(document);
+      if (!adapter) {
+        return [];
+      }
+      const edits = await provideDocumentEdits(adapter, {
+        registry,
+        configLoader,
+        ignoreResolver,
+        workspaceConfig: getWorkspaceConfig(document.uri),
+        diagnostics
+      });
+      return toVsCodeTextEdits(edits);
+    }
+  });
+
+  const rangeFormatter = vscode.languages.registerDocumentRangeFormattingEditProvider(docSelector, {
+    async provideDocumentRangeFormattingEdits(document, range) {
+      const adapter = toDocumentAdapter(document);
+      if (!adapter) {
+        return [];
+      }
+      const startOffset = document.offsetAt(range.start);
+      const endOffset = document.offsetAt(range.end);
+      const edits = await provideRangeEdits(
+        adapter,
+        { startOffset, endOffset },
+        {
+          registry,
+          configLoader,
+          ignoreResolver,
+          workspaceConfig: getWorkspaceConfig(document.uri),
+          diagnostics
+        }
+      );
+      return toVsCodeTextEdits(edits);
+    }
+  });
+
+  const formatDocCmd = vscode.commands.registerCommand(
+    "theZoneBeautiful.formatDocument",
+    async () => {
+      if (!vscode.window.activeTextEditor) {
+        return;
+      }
+      await vscode.commands.executeCommand("editor.action.formatDocument");
+    }
+  );
+
+  const setDefaultCmd = vscode.commands.registerCommand(
+    "theZoneBeautiful.setDefaultFormatter",
+    async () => {
+      const choice = await vscode.window.showQuickPick(
+        [
+          { label: "Workspace Settings", target: "workspace" as const },
+          { label: "Global User Settings", target: "global" as const }
+        ],
+        { placeHolder: "Where should The Zone Beautiful be set as the default formatter?" }
+      );
+      if (!choice) {
+        return;
+      }
+
+      const rootConfig = vscode.workspace.getConfiguration();
+      await applyDefaultFormatterSettings(choice.target, async (section, value, isGlobal) => {
+        const current = rootConfig.get<Record<string, unknown>>(section) ?? {};
+        await rootConfig.update(
+          section,
+          { ...current, ...(value as Record<string, unknown>) },
+          isGlobal ? vscode.ConfigurationTarget.Global : vscode.ConfigurationTarget.Workspace
+        );
+      });
+      vscode.window.showInformationMessage(
+        `The Zone Beautiful set as default formatter (${choice.label}).`
+      );
+    }
+  );
+
+  const createConfigCmd = vscode.commands.registerCommand(
+    "theZoneBeautiful.createConfigFile",
+    async () => {
+      const activeUri = vscode.window.activeTextEditor?.document.uri;
+      const folder =
+        (activeUri ? vscode.workspace.getWorkspaceFolder(activeUri) : undefined) ??
+        vscode.workspace.workspaceFolders?.[0];
+      if (!folder) {
+        vscode.window.showWarningMessage(
+          "Open a workspace folder before creating .tzonebeautiful.json."
+        );
+        return;
+      }
+
+      const res = await createWorkspaceConfigFile(folder.uri.fsPath, async (existingPath) => {
+        const pick = await vscode.window.showWarningMessage(
+          `${existingPath} already exists. Overwrite it?`,
+          { modal: true },
+          "Overwrite"
+        );
+        return pick === "Overwrite";
+      });
+
+      if (res.written) {
+        configLoader.invalidateCache(res.path);
+        const doc = await vscode.workspace.openTextDocument(res.path);
+        await vscode.window.showTextDocument(doc);
+      }
+    }
+  );
+
+  const showOutputCmd = vscode.commands.registerCommand("theZoneBeautiful.showOutput", () => {
+    diagnostics.showOutput();
+  });
+
+  const configWatcher = vscode.workspace.createFileSystemWatcher("**/.tzonebeautiful.{json,jsonc}");
+  configWatcher.onDidCreate((uri) => configLoader.invalidateCache(uri.fsPath));
+  configWatcher.onDidChange((uri) => configLoader.invalidateCache(uri.fsPath));
+  configWatcher.onDidDelete((uri) => configLoader.invalidateCache(uri.fsPath));
+
+  const ignoreWatcher = vscode.workspace.createFileSystemWatcher("**/.tzonebeautifulignore");
+  ignoreWatcher.onDidCreate((uri) => ignoreResolver.invalidateCache(uri.fsPath));
+  ignoreWatcher.onDidChange((uri) => ignoreResolver.invalidateCache(uri.fsPath));
+  ignoreWatcher.onDidDelete((uri) => ignoreResolver.invalidateCache(uri.fsPath));
+
+  const onConfigChange = vscode.workspace.onDidChangeConfiguration((event) => {
+    if (event.affectsConfiguration("theZoneBeautiful")) {
+      configLoader.invalidateCache();
+      ignoreResolver.invalidateCache();
+    }
+  });
+
+  const onEditorChange = vscode.window.onDidChangeActiveTextEditor(() => {
+    diagnostics.clearStatus();
+  });
+
+  context.subscriptions.push(
+    diagnostics,
+    docFormatter,
+    rangeFormatter,
+    formatDocCmd,
+    setDefaultCmd,
+    createConfigCmd,
+    showOutputCmd,
+    configWatcher,
+    ignoreWatcher,
+    onConfigChange,
+    onEditorChange
+  );
+}
+
+export function deactivate(): void {
+  activeDiagnostics?.dispose();
+  activeDiagnostics = undefined;
+}

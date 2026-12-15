@@ -80,7 +80,7 @@ export async function provideRangeEdits(
 
   const dummyCtx: FormatContext = {
     source: doc.text,
-    filePath: doc.filePath,
+    ...(doc.filePath !== undefined ? { filePath: doc.filePath } : {}),
     languageId: doc.languageId,
     config: resolved.config,
     warnings: [],
