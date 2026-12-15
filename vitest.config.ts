@@ -4,7 +4,8 @@ import { defineConfig } from "vitest/config";
 export default defineConfig({
   resolve: {
     alias: {
-      "@the-zone-beautiful/core": resolve(import.meta.dirname, "packages/core/src/index.ts")
+      "@the-zone-beautiful/core": resolve(import.meta.dirname, "packages/core/src/index.ts"),
+      "@the-zone-beautiful/lang-js": resolve(import.meta.dirname, "packages/lang-js/src/index.ts")
     }
   },
   test: {
