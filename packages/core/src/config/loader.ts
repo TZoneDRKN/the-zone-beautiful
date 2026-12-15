@@ -1,6 +1,10 @@
 import { existsSync, readFileSync, statSync } from "node:fs";
 import { dirname, isAbsolute, join, relative, resolve } from "node:path";
-import jsoncParser, { type ParseError } from "jsonc-parser";
+import * as jsoncModule from "jsonc-parser";
+import type { ParseError } from "jsonc-parser";
+const parseJsonc =
+  jsoncModule.parse ??
+  (jsoncModule as unknown as { default: typeof jsoncModule }).default.parse;
 import picomatch from "picomatch";
 import { BUILT_IN_DEFAULTS, DEFAULT_LINE_BREAKS } from "./defaults.js";
 import type {
@@ -106,7 +110,7 @@ export class ConfigLoader {
 
     const rawText = readFileSync(absPath, "utf8");
     const parseErrors: ParseError[] = [];
-    const parsedJson: unknown = jsoncParser.parse(rawText, parseErrors, {
+    const parsedJson: unknown = parseJsonc(rawText, parseErrors, {
       allowTrailingComma: true,
       disallowComments: false
     });
