@@ -1,0 +1,27 @@
+{
+  "name": "@the-zone-beautiful/core",
+  "version": "0.1.0",
+  "type": "module",
+  "license": "MIT",
+  "main": "./dist/index.js",
+  "types": "./dist/index.d.ts",
+  "exports": {
+    ".": {
+      "types": "./dist/index.d.ts",
+      "import": "./dist/index.js"
+    }
+  },
+  "scripts": {
+    "build": "tsc -p tsconfig.json"
+  },
+  "dependencies": {
+    "diff": "^7.0.0",
+    "ignore": "^6.0.0",
+    "jsonc-parser": "^3.3.1",
+    "picomatch": "^4.0.2"
+  },
+  "devDependencies": {
+    "@types/diff": "^7.0.0",
+    "@types/picomatch": "^4.0.0"
+  }
+}

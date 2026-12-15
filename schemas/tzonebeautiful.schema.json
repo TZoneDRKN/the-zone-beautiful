@@ -1,0 +1,102 @@
+{
+  "$schema": "http://json-schema.org/draft-07/schema#",
+  "$id": "https://raw.githubusercontent.com/TZoneDRKN/the-zone-beautiful/main/schemas/tzonebeautiful.schema.json",
+  "title": "The Zone Beautiful Configuration",
+  "description": "Configuration schema for .tzonebeautiful.json and .tzonebeautiful.jsonc.",
+  "type": "object",
+  "additionalProperties": false,
+  "definitions": {
+    "lineBreakMode": {
+      "type": "string",
+      "enum": ["preserve", "collapse", "expand"],
+      "default": "preserve"
+    },
+    "lineBreaks": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "jsxElement": { "$ref": "#/definitions/lineBreakMode" },
+        "jsxAttributes": { "$ref": "#/definitions/lineBreakMode" },
+        "objectLiteral": { "$ref": "#/definitions/lineBreakMode" },
+        "arrayLiteral": { "$ref": "#/definitions/lineBreakMode" },
+        "functionParams": { "$ref": "#/definitions/lineBreakMode" },
+        "callArgs": { "$ref": "#/definitions/lineBreakMode" },
+        "methodChains": { "$ref": "#/definitions/lineBreakMode" },
+        "imports": { "$ref": "#/definitions/lineBreakMode" },
+        "ternary": { "$ref": "#/definitions/lineBreakMode" },
+        "htmlElements": { "$ref": "#/definitions/lineBreakMode" },
+        "htmlAttributes": { "$ref": "#/definitions/lineBreakMode" },
+        "cssRules": { "$ref": "#/definitions/lineBreakMode" }
+      }
+    },
+    "formattingOptions": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "tabWidth": { "type": "integer", "minimum": 1, "maximum": 16, "default": 4 },
+        "useTabs": { "type": "boolean", "default": false },
+        "printWidth": { "type": "integer", "minimum": 40, "maximum": 300, "default": 100 },
+        "endOfLine": { "type": "string", "enum": ["lf", "crlf", "auto"], "default": "auto" },
+        "quotes": { "type": "string", "enum": ["double", "single", "preserve"], "default": "double" },
+        "jsxQuotes": { "type": "string", "enum": ["double", "single", "preserve"], "default": "double" },
+        "semicolons": { "type": "string", "enum": ["insert", "remove", "preserve"], "default": "insert" },
+        "trailingComma": { "type": "string", "enum": ["all", "es5", "none", "preserve"], "default": "es5" },
+        "bracketSpacing": { "type": "boolean", "default": true },
+        "bracketSameLine": { "type": "boolean", "default": false },
+        "singleAttributePerLine": { "type": "boolean", "default": false },
+        "arrowParens": { "type": "string", "enum": ["always", "avoid", "preserve"], "default": "always" },
+        "placeOpenBraceOnNewLine": { "type": "boolean", "default": false },
+        "alignObjectProperties": { "type": "string", "enum": ["none", "colon", "value"], "default": "none" },
+        "returnParentheses": { "type": "string", "enum": ["auto", "always", "omit-single-root"], "default": "auto" },
+        "htmlWhitespaceSensitivity": { "type": "string", "enum": ["css", "strict", "ignore"], "default": "css" },
+        "maxBlankLines": { "type": "integer", "minimum": 0, "maximum": 5, "default": 1 },
+        "preserveEdgeBlankLines": { "type": "boolean", "default": false },
+        "trimTrailingWhitespace": { "type": "boolean", "default": true },
+        "insertFinalNewline": { "type": "boolean", "default": true },
+        "lineBreaks": { "$ref": "#/definitions/lineBreaks" }
+      }
+    }
+  },
+  "properties": {
+    "$schema": { "type": "string" },
+    "tabWidth": { "$ref": "#/definitions/formattingOptions/properties/tabWidth" },
+    "useTabs": { "$ref": "#/definitions/formattingOptions/properties/useTabs" },
+    "printWidth": { "$ref": "#/definitions/formattingOptions/properties/printWidth" },
+    "endOfLine": { "$ref": "#/definitions/formattingOptions/properties/endOfLine" },
+    "quotes": { "$ref": "#/definitions/formattingOptions/properties/quotes" },
+    "jsxQuotes": { "$ref": "#/definitions/formattingOptions/properties/jsxQuotes" },
+    "semicolons": { "$ref": "#/definitions/formattingOptions/properties/semicolons" },
+    "trailingComma": { "$ref": "#/definitions/formattingOptions/properties/trailingComma" },
+    "bracketSpacing": { "$ref": "#/definitions/formattingOptions/properties/bracketSpacing" },
+    "bracketSameLine": { "$ref": "#/definitions/formattingOptions/properties/bracketSameLine" },
+    "singleAttributePerLine": { "$ref": "#/definitions/formattingOptions/properties/singleAttributePerLine" },
+    "arrowParens": { "$ref": "#/definitions/formattingOptions/properties/arrowParens" },
+    "placeOpenBraceOnNewLine": { "$ref": "#/definitions/formattingOptions/properties/placeOpenBraceOnNewLine" },
+    "alignObjectProperties": { "$ref": "#/definitions/formattingOptions/properties/alignObjectProperties" },
+    "returnParentheses": { "$ref": "#/definitions/formattingOptions/properties/returnParentheses" },
+    "htmlWhitespaceSensitivity": { "$ref": "#/definitions/formattingOptions/properties/htmlWhitespaceSensitivity" },
+    "maxBlankLines": { "$ref": "#/definitions/formattingOptions/properties/maxBlankLines" },
+    "preserveEdgeBlankLines": { "$ref": "#/definitions/formattingOptions/properties/preserveEdgeBlankLines" },
+    "trimTrailingWhitespace": { "$ref": "#/definitions/formattingOptions/properties/trimTrailingWhitespace" },
+    "insertFinalNewline": { "$ref": "#/definitions/formattingOptions/properties/insertFinalNewline" },
+    "lineBreaks": { "$ref": "#/definitions/lineBreaks" },
+    "overrides": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["files", "options"],
+        "properties": {
+          "files": {
+            "type": "array",
+            "minItems": 1,
+            "items": { "type": "string", "minLength": 1 }
+          },
+          "options": {
+            "$ref": "#/definitions/formattingOptions"
+          }
+        }
+      }
+    }
+  }
+}
