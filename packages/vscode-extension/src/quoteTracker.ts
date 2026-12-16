@@ -151,7 +151,12 @@ export class WorkspaceQuoteTracker {
       activeCategories.some(
         (cat) =>
           learned[cat] === undefined &&
-          !(prevAnchors !== undefined && prevAnchors[cat] !== undefined && currAnchors[cat] !== undefined)
+          !(
+            prevAnchors !== undefined &&
+            prevAnchors[cat] !== undefined &&
+            currAnchors[cat] !== undefined &&
+            prevAnchors[cat] !== currAnchors[cat]
+          )
       );
 
     let majorityDetails: ProjectMajorityDetails | undefined;

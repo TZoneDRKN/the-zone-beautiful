@@ -85,14 +85,16 @@ export async function provideDocumentEdits(
     `Formatting "${label}" (${doc.languageId}, config source: ${resolved.source})`
   );
 
-  const projectRoot = resolved.configFilePath
-    ? dirname(resolved.configFilePath)
-    : doc.workspaceFolderFsPath;
+  const projectRoot =
+    resolved.source === "project" && resolved.configFilePath
+      ? dirname(resolved.configFilePath)
+      : doc.workspaceFolderFsPath;
+  const workspaceKey = doc.workspaceFolderFsPath;
   const docKey = doc.documentUri ?? label;
   const autoQuoteHints = deps.quoteTracker
     ? await deps.quoteTracker.resolveAutoQuoteHints({
         uri: docKey,
-        workspaceKey: projectRoot,
+        workspaceKey,
         projectRoot,
         languageId: doc.languageId,
         source: doc.text,

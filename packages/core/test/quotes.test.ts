@@ -86,6 +86,28 @@ describe("scanSourceQuotes lightweight scanner", () => {
     expect(cssScan.anchors.cssStrings).toBe("single");
     expect(cssScan.counts.cssStrings).toEqual({ single: 1, double: 1 });
   });
+
+  it("handles JSX child apostrophes, self-closing props, JS division, and multiline HTML attrs without aborting scan", () => {
+    const jsxAndDiv = `
+      const r = a / b;
+      const page = (
+        <div>
+          <Foo disabled />
+          <Bar x={1} />
+          <p>User's profile & "notes"</p>
+        </div>
+      );
+      const tail = 'after-jsx';
+    `;
+    const jsRes = scanSourceQuotes(jsxAndDiv, "typescriptreact");
+    expect(jsRes.anchors.jsStrings).toBe("single");
+    expect(jsRes.counts.jsStrings).toEqual({ single: 1, double: 0 });
+
+    const multilineHtml = `<div title="line1\nline2" class='a' id='b'></div>`;
+    const htmlRes = scanSourceQuotes(multilineHtml, "html");
+    expect(htmlRes.anchors.htmlAttributes).toBe("double");
+    expect(htmlRes.counts.htmlAttributes).toEqual({ single: 2, double: 1 });
+  });
 });
 
 describe("ProjectQuoteScanner", () => {

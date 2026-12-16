@@ -152,6 +152,7 @@ export async function runCli(argv: readonly string[], io: CliIO): Promise<0 | 1 
 
   const getAutoQuoteHintsForFile = async (
     config: ResolvedConfig,
+    configSource: "explicit" | "project" | "editor" | "defaults",
     configFilePath: string | undefined,
     targetFilePath: string | undefined
   ): Promise<AutoQuoteHints | undefined> => {
@@ -161,7 +162,8 @@ export async function runCli(argv: readonly string[], io: CliIO): Promise<0 | 1 
     const fallbackRoot = targetFilePath
       ? (findGitAncestor(dirname(targetFilePath)) ?? io.cwd)
       : io.cwd;
-    const projectRoot = configFilePath ? dirname(configFilePath) : fallbackRoot;
+    const projectRoot =
+      configSource === "project" && configFilePath ? dirname(configFilePath) : fallbackRoot;
     let pending = projectHintsPromises.get(projectRoot);
     if (!pending) {
       pending = quoteScanner.resolveProjectMajority({
@@ -202,6 +204,7 @@ export async function runCli(argv: readonly string[], io: CliIO): Promise<0 | 1 
 
     const autoQuoteHints = await getAutoQuoteHintsForFile(
       resolvedConfig.config,
+      resolvedConfig.source,
       resolvedConfig.configFilePath,
       absTarget
     );
@@ -272,6 +275,7 @@ export async function runCli(argv: readonly string[], io: CliIO): Promise<0 | 1 
 
     const autoQuoteHints = await getAutoQuoteHintsForFile(
       resolvedConfig.config,
+      resolvedConfig.source,
       resolvedConfig.configFilePath,
       filePath
     );
@@ -332,6 +336,7 @@ export async function runCli(argv: readonly string[], io: CliIO): Promise<0 | 1 
 
       const autoQuoteHints = await getAutoQuoteHintsForFile(
         resolvedConfig.config,
+        resolvedConfig.source,
         resolvedConfig.configFilePath,
         filePath
       );

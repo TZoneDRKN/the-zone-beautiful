@@ -27,9 +27,12 @@ function recordQuote(
   counts: Record<QuoteCategory, CategoryQuoteCounts>,
   category: QuoteCategory,
   outerQuote: '"' | "'",
-  innerRaw: string
+  innerRaw: string,
+  decodeBackslash = true
 ): void {
-  const decoded = decodeOuterQuoteEscapes(innerRaw, outerQuote);
+  const decoded = decodeBackslash
+    ? decodeOuterQuoteEscapes(innerRaw, outerQuote)
+    : innerRaw.replaceAll("&quot;", '"').replaceAll("&apos;", "'").replaceAll("&#39;", "'");
   if (isNeutralQuoteContent(decoded, outerQuote)) {
     return;
   }
@@ -40,24 +43,29 @@ function recordQuote(
   counts[category][choice]++;
 }
 
-function scanQuotedString(source: string, startQuoteIdx: number): { endIdx: number; innerRaw: string } {
+function scanQuotedString(
+  source: string,
+  startQuoteIdx: number,
+  allowNewlines = false,
+  allowBackslashEscapes = true
+): { endIdx: number; innerRaw: string; closed: boolean } {
   const quote = source[startQuoteIdx]!;
   let i = startQuoteIdx + 1;
   while (i < source.length) {
     const ch = source[i]!;
-    if (ch === "\\") {
+    if (allowBackslashEscapes && ch === "\\") {
       i += 2;
       continue;
     }
     if (ch === quote) {
-      return { endIdx: i, innerRaw: source.slice(startQuoteIdx + 1, i) };
+      return { endIdx: i, innerRaw: source.slice(startQuoteIdx + 1, i), closed: true };
     }
-    if (ch === "\n" || ch === "\r") {
-      break;
+    if (!allowNewlines && (ch === "\n" || ch === "\r")) {
+      return { endIdx: i - 1, innerRaw: source.slice(startQuoteIdx + 1, i), closed: false };
     }
     i++;
   }
-  return { endIdx: source.length - 1, innerRaw: source.slice(startQuoteIdx + 1) };
+  return { endIdx: source.length - 1, innerRaw: source.slice(startQuoteIdx + 1), closed: false };
 }
 
 function scanCssQuotes(
@@ -97,11 +105,11 @@ function scanCssQuotes(
       continue;
     }
     if (ch === '"' || ch === "'") {
-      const { endIdx, innerRaw } = scanQuotedString(source, i);
+      const { endIdx, innerRaw, closed } = scanQuotedString(source, i, false, true);
       if (atCharsetPending) {
         atCharsetPending = false;
-      } else {
-        recordQuote(anchors, counts, "cssStrings", ch, innerRaw);
+      } else if (closed) {
+        recordQuote(anchors, counts, "cssStrings", ch, innerRaw, true);
       }
       i = endIdx + 1;
       continue;
@@ -128,23 +136,18 @@ function scanHtmlQuotes(
     if (source[i] === "<") {
       const after = source[i + 1];
       if (after && /[A-Za-z!]/.test(after)) {
-        // Scan tag name
         let j = i + 1;
         while (j < len && /[^\s/>]/.test(source[j]!)) {
           j++;
         }
         const tagLower = source.slice(i + 1, j).toLowerCase();
 
-        // Scan attributes inside opening tag
         while (j < len && source[j] !== ">") {
           const ch = source[j]!;
           if (ch === '"' || ch === "'") {
-            const { endIdx, innerRaw } = scanQuotedString(source, j);
-            if (!innerRaw.includes("&quot;") && !innerRaw.includes("&#39;")) {
-              recordQuote(anchors, counts, "htmlAttributes", ch, innerRaw);
-            } else {
-              const decoded = innerRaw.replaceAll("&quot;", '"').replaceAll("&#39;", "'");
-              recordQuote(anchors, counts, "htmlAttributes", ch, decoded);
+            const { endIdx, innerRaw, closed } = scanQuotedString(source, j, true, false);
+            if (closed) {
+              recordQuote(anchors, counts, "htmlAttributes", ch, innerRaw, false);
             }
             j = endIdx + 1;
             continue;
@@ -184,14 +187,71 @@ const REGEX_PREV_KEYWORDS = new Set([
 ]);
 
 function isRegexLikely(lastWord: string, lastPunct: string): boolean {
+  if (lastWord.length === 0 && lastPunct.length === 0) {
+    return true;
+  }
   if (lastWord.length > 0 && REGEX_PREV_KEYWORDS.has(lastWord)) {
     return true;
   }
-  if (lastPunct.length === 0) {
-    return true;
-  }
-  return "(=,[!&|?:;~+*%^<>/{}".includes(lastPunct);
+  return lastPunct.length > 0 && "(=,[!&|?:;~+*%^<>/{".includes(lastPunct);
 }
+
+function looksLikeTypeScriptGenericParams(source: string, ltIdx: number): boolean {
+  let i = ltIdx + 1;
+  let depth = 1;
+  let quote: string | undefined;
+  let braceDepth = 0;
+
+  while (i < source.length && depth > 0 && i - ltIdx < 160) {
+    const ch = source[i]!;
+    if (quote) {
+      if (ch === "\\") {
+        i += 2;
+        continue;
+      }
+      if (ch === quote) quote = undefined;
+      i++;
+      continue;
+    }
+    if (ch === '"' || ch === "'") {
+      quote = ch;
+      i++;
+      continue;
+    }
+    if (ch === "{") {
+      braceDepth++;
+      i++;
+      continue;
+    }
+    if (ch === "}") {
+      if (braceDepth === 0) return false;
+      braceDepth--;
+      i++;
+      continue;
+    }
+    if (braceDepth === 0) {
+      if (ch === "," || ch === ";") {
+        return true;
+      }
+      if (ch === "<") {
+        depth++;
+      } else if (ch === ">") {
+        depth--;
+        if (depth === 0) {
+          const inner = source.slice(ltIdx + 1, i);
+          return /\bextends\b/.test(inner);
+        }
+      }
+    }
+    i++;
+  }
+  return false;
+}
+
+type JsScanScope =
+  | { kind: "js"; baseBraceDepth: number; inTemplateAfterBrace?: boolean }
+  | { kind: "jsxTag" }
+  | { kind: "jsxChild" };
 
 function scanJsQuotes(
   source: string,
@@ -206,16 +266,113 @@ function scanJsQuotes(
   let inImportOrExportFrom = false;
   let pendingFromKeyword = false;
   let braceDepth = 0;
-  let jsxTagDepth = 0;
-  const exprBraceStack: number[] = [];
 
-  const templateBraceDepths: number[] = [];
+  const scopes: JsScanScope[] = [{ kind: "js", baseBraceDepth: 0 }];
+
+  const scanTemplateBody = (): void => {
+    while (i < len) {
+      const tc = source[i]!;
+      if (tc === "\\") {
+        i += 2;
+        continue;
+      }
+      if (tc === "$" && source[i + 1] === "{") {
+        braceDepth++;
+        scopes.push({ kind: "js", baseBraceDepth: braceDepth, inTemplateAfterBrace: true });
+        lastWord = "";
+        lastPunct = "{";
+        i += 2;
+        return;
+      }
+      if (tc === "`") {
+        lastWord = "";
+        lastPunct = "`";
+        i++;
+        return;
+      }
+      i++;
+    }
+  };
 
   while (i < len) {
+    const top = scopes[scopes.length - 1]!;
     const ch = source[i]!;
     const next = source[i + 1];
 
-    // Comments
+    if (top.kind === "jsxChild") {
+      if (ch === "<") {
+        if (next === "/") {
+          const closeGt = source.indexOf(">", i + 2);
+          i = closeGt === -1 ? len : closeGt + 1;
+          scopes.pop();
+          lastWord = "";
+          lastPunct = ">";
+          continue;
+        }
+        if (next === ">") {
+          scopes.push({ kind: "jsxChild" });
+          i += 2;
+          continue;
+        }
+        if (next !== undefined && /[A-Za-z_]/.test(next)) {
+          scopes.push({ kind: "jsxTag" });
+          i++;
+          continue;
+        }
+      }
+      if (ch === "{") {
+        braceDepth++;
+        scopes.push({ kind: "js", baseBraceDepth: braceDepth });
+        lastWord = "";
+        lastPunct = "{";
+        i++;
+        continue;
+      }
+      i++;
+      continue;
+    }
+
+    if (top.kind === "jsxTag") {
+      if (ch === "/" && next === ">") {
+        scopes.pop();
+        i += 2;
+        lastWord = "";
+        lastPunct = ">";
+        continue;
+      }
+      if (ch === ">") {
+        scopes[scopes.length - 1] = { kind: "jsxChild" };
+        i++;
+        continue;
+      }
+      if (ch === ";") {
+        scopes.pop();
+        lastWord = "";
+        lastPunct = ";";
+        i++;
+        continue;
+      }
+      if (ch === '"' || ch === "'") {
+        const { endIdx, innerRaw, closed } = scanQuotedString(source, i, true, false);
+        if (closed) {
+          recordQuote(anchors, counts, "jsxAttributes", ch, innerRaw, false);
+        }
+        i = endIdx + 1;
+        continue;
+      }
+      if (ch === "{") {
+        braceDepth++;
+        scopes.push({ kind: "js", baseBraceDepth: braceDepth });
+        lastWord = "";
+        lastPunct = "{";
+        i++;
+        continue;
+      }
+      i++;
+      continue;
+    }
+
+    // Standard JS/TS mode
     if (ch === "/" && next === "/") {
       const nl = source.indexOf("\n", i + 2);
       i = nl === -1 ? len : nl + 1;
@@ -227,64 +384,12 @@ function scanJsQuotes(
       continue;
     }
 
-    // Resume template literal after `${ ... }` closes
-    if (ch === "}" && templateBraceDepths.length > 0 && braceDepth === templateBraceDepths[templateBraceDepths.length - 1]) {
-      templateBraceDepths.pop();
-      i++;
-      while (i < len) {
-        const tc = source[i]!;
-        if (tc === "\\") {
-          i += 2;
-          continue;
-        }
-        if (tc === "$" && source[i + 1] === "{") {
-          braceDepth++;
-          templateBraceDepths.push(braceDepth);
-          lastWord = "";
-          lastPunct = "{";
-          i += 2;
-          break;
-        }
-        if (tc === "`") {
-          lastWord = "";
-          lastPunct = "`";
-          i++;
-          break;
-        }
-        i++;
-      }
-      continue;
-    }
-
-    // Template literal start
     if (ch === "`") {
       i++;
-      while (i < len) {
-        const tc = source[i]!;
-        if (tc === "\\") {
-          i += 2;
-          continue;
-        }
-        if (tc === "$" && source[i + 1] === "{") {
-          braceDepth++;
-          templateBraceDepths.push(braceDepth);
-          lastWord = "";
-          lastPunct = "{";
-          i += 2;
-          break;
-        }
-        if (tc === "`") {
-          lastWord = "";
-          lastPunct = "`";
-          i++;
-          break;
-        }
-        i++;
-      }
+      scanTemplateBody();
       continue;
     }
 
-    // Regex literal check
     if (ch === "/" && isRegexLikely(lastWord, lastPunct) && next !== "/" && next !== "*") {
       let j = i + 1;
       let inClass = false;
@@ -313,16 +418,13 @@ function scanJsQuotes(
       continue;
     }
 
-    // String literals
     if (ch === '"' || ch === "'") {
-      const { endIdx, innerRaw } = scanQuotedString(source, i);
-      let category: QuoteCategory = "jsStrings";
-      if (jsxTagDepth > 0 && exprBraceStack.length === 0) {
-        category = "jsxAttributes";
-      } else if (inImportOrExportFrom && (pendingFromKeyword || (lastWord === "import" && lastPunct === ""))) {
-        category = "jsImports";
+      const { endIdx, innerRaw, closed } = scanQuotedString(source, i, false, true);
+      if (closed) {
+        const isImport =
+          inImportOrExportFrom && (pendingFromKeyword || (lastWord === "import" && lastPunct === ""));
+        recordQuote(anchors, counts, isImport ? "jsImports" : "jsStrings", ch, innerRaw, true);
       }
-      recordQuote(anchors, counts, category, ch, innerRaw);
       inImportOrExportFrom = false;
       pendingFromKeyword = false;
       lastWord = "";
@@ -331,28 +433,35 @@ function scanJsQuotes(
       continue;
     }
 
-    // Whitespace
     if (ch === " " || ch === "\t" || ch === "\r" || ch === "\n") {
-      if (ch === "\n" && inImportOrExportFrom && braceDepth === 0 && lastPunct !== "from" && lastWord !== "from") {
-        // Check if import line already ended without semicolon
-        if (lastPunct === "'" || lastPunct === '"') {
-          inImportOrExportFrom = false;
-        }
-      }
       i++;
       continue;
     }
 
-    // Identifiers / keywords
     if (/[A-Za-z_$]/.test(ch)) {
       let j = i + 1;
       while (j < len && /[A-Za-z0-9_$]/.test(source[j]!)) j++;
       const word = source.slice(i, j);
-      if ((word === "import" || word === "export") && jsxTagDepth === 0) {
+      if ((word === "import" || word === "export") && top.baseBraceDepth === 0) {
         inImportOrExportFrom = true;
         pendingFromKeyword = false;
-      } else if (word === "from" && inImportOrExportFrom && braceDepth === 0) {
+      } else if (word === "from" && inImportOrExportFrom && braceDepth === top.baseBraceDepth) {
         pendingFromKeyword = true;
+      } else if (
+        inImportOrExportFrom &&
+        braceDepth === top.baseBraceDepth &&
+        (word === "const" ||
+          word === "let" ||
+          word === "var" ||
+          word === "function" ||
+          word === "class" ||
+          word === "default" ||
+          word === "async" ||
+          word === "interface" ||
+          word === "enum")
+      ) {
+        inImportOrExportFrom = false;
+        pendingFromKeyword = false;
       }
       lastWord = word;
       lastPunct = "";
@@ -360,7 +469,6 @@ function scanJsQuotes(
       continue;
     }
 
-    // Numbers
     if (/[0-9]/.test(ch)) {
       let j = i + 1;
       while (j < len && /[0-9a-fA-FxXbBoO._n]/.test(source[j]!)) j++;
@@ -370,49 +478,58 @@ function scanJsQuotes(
       continue;
     }
 
-    // JSX opening tag heuristic
     if (
       allowJsx &&
       ch === "<" &&
       next !== undefined &&
-      (/[A-Za-z_>]/.test(next) || next === "/") &&
-      (lastWord.length === 0 || REGEX_PREV_KEYWORDS.has(lastWord) || "(=,[!&|?:;>{}".includes(lastPunct) || lastPunct === "")
+      (next === ">" || /[A-Za-z_]/.test(next)) &&
+      ((lastWord.length === 0 && lastPunct.length === 0) ||
+        REGEX_PREV_KEYWORDS.has(lastWord) ||
+        "(=,[!&|?:;>{}".includes(lastPunct)) &&
+      !looksLikeTypeScriptGenericParams(source, i)
     ) {
-      if (next !== "/") {
-        jsxTagDepth++;
-      } else {
-        // Closing JSX tag: advance to `>`
-        const closeGt = source.indexOf(">", i + 2);
-        i = closeGt === -1 ? len : closeGt + 1;
+      if (next === ">") {
+        scopes.push({ kind: "jsxChild" });
         lastWord = "";
         lastPunct = ">";
+        i += 2;
         continue;
       }
+      scopes.push({ kind: "jsxTag" });
       lastWord = "";
       lastPunct = "<";
       i++;
       continue;
     }
 
-    if (jsxTagDepth > 0 && ch === ">" && exprBraceStack.length === 0) {
-      jsxTagDepth--;
+    if (ch === "{") {
+      braceDepth++;
       lastWord = "";
-      lastPunct = ">";
+      lastPunct = "{";
       i++;
       continue;
     }
 
-    if (ch === "{") {
-      braceDepth++;
-      if (jsxTagDepth > 0) {
-        exprBraceStack.push(braceDepth);
-      }
-    } else if (ch === "}") {
-      if (exprBraceStack.length > 0 && exprBraceStack[exprBraceStack.length - 1] === braceDepth) {
-        exprBraceStack.pop();
+    if (ch === "}") {
+      if (scopes.length > 1 && braceDepth === top.baseBraceDepth) {
+        braceDepth = Math.max(0, braceDepth - 1);
+        const popped = scopes.pop() as Extract<JsScanScope, { kind: "js" }>;
+        lastWord = "";
+        lastPunct = "}";
+        i++;
+        if (popped.inTemplateAfterBrace) {
+          scanTemplateBody();
+        }
+        continue;
       }
       braceDepth = Math.max(0, braceDepth - 1);
-    } else if (ch === ";") {
+      lastWord = "";
+      lastPunct = "}";
+      i++;
+      continue;
+    }
+
+    if (ch === ";") {
       inImportOrExportFrom = false;
       pendingFromKeyword = false;
     }
