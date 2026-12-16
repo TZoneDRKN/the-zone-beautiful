@@ -161,4 +161,44 @@ describe("Iterative Wadler-Lindig Doc IR printer", () => {
     const outIndents = printDocToString(indentDoc, { ...DEFAULT_OPTS, printWidth: 100 });
     expect(outIndents.length).toBeGreaterThan(500000);
   });
+
+  it("ignores // inside template literals in hasOpenLineComment and propagates breaks inside expandedStates", () => {
+    const tplUrlDoc = concat([
+      "const u = `https://example.com`;",
+      lineSuffix(" /* block */"),
+      lineSuffixBoundary,
+      " const x = 1;"
+    ]);
+    expect(printDocToString(tplUrlDoc, { ...DEFAULT_OPTS, printWidth: 120 })).toBe(
+      "const u = `https://example.com`; /* block */ const x = 1;\n"
+    );
+
+    const tplWithRealComment = concat([
+      "const u = `https://${host}`;",
+      lineSuffix(" // real"),
+      lineSuffixBoundary,
+      "const x = 1;"
+    ]);
+    expect(printDocToString(tplWithRealComment, { ...DEFAULT_OPTS, printWidth: 120 })).toBe(
+      "const u = `https://${host}`; // real\nconst x = 1;\n"
+    );
+
+    const expandedWithInnerGroup = group("fallback", {
+      expandedStates: [
+        ["fn(a, b)"],
+        [
+          "fn(",
+          indent([hardline, group(["x", ifBreak("1", "0"), hardline, "y"])]),
+          hardline,
+          ")"
+        ]
+      ]
+    });
+    expect(printDocToString(expandedWithInnerGroup, { ...DEFAULT_OPTS, printWidth: 20 })).toBe(
+      "fn(a, b)\n"
+    );
+    expect(printDocToString(expandedWithInnerGroup, { ...DEFAULT_OPTS, printWidth: 5 })).toBe(
+      "fn(\n    x1\n    y\n)\n"
+    );
+  });
 });

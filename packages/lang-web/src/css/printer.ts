@@ -72,9 +72,9 @@ function formatTokenList(
     preserveNewlines: boolean;
     forceDoubleQuote?: boolean;
   }
-): { doc: Doc; hasLeadingNewline: boolean } {
+): { doc: Doc; hasLeadingNewline: boolean; hasTopLevelNewline: boolean } {
   if (tokens.length === 0) {
-    return { doc: "", hasLeadingNewline: false };
+    return { doc: "", hasLeadingNewline: false, hasTopLevelNewline: false };
   }
 
   const parts: Doc[] = [];
@@ -95,12 +95,13 @@ function formatTokenList(
       }
       parts.push(atom);
     }
-    return { doc: concat(parts), hasLeadingNewline: false };
+    return { doc: concat(parts), hasLeadingNewline: false, hasTopLevelNewline: false };
   }
 
-  // Build hierarchical Doc structure so multi-line paren blocks (`$map: (\n a: 1\n)`)
-  // and continuation lines indent cleanly.
+  // Build hierarchical Doc structure so multi-line paren/function blocks
+  // (`$map: (\n a: 1\n)`, `linear-gradient(\n a,\n b\n)`) and continuation lines indent cleanly.
   const stack: Doc[][] = [[]];
+  let hasTopLevelNewline = false;
   for (let i = 0; i < tokens.length; i++) {
     const tok = tokens[i]!;
     const prev = tokens[i - 1];
@@ -126,15 +127,18 @@ function formatTokenList(
       continue;
     }
 
-    if (tok.type === "paren" && tok.raw === "(") {
+    if ((tok.type === "paren" && tok.raw === "(") || tok.type === "function-open") {
       if (i > 0) {
         if (tok.hasNewlineBefore) {
+          if (parenDepth === 0) {
+            hasTopLevelNewline = true;
+          }
           pushAtDepth(stack, hardline, parenDepth);
         } else if (needsSpaceBetweenTokens(prev, tok)) {
           pushAtDepth(stack, " ", parenDepth);
         }
       }
-      pushAtDepth(stack, "(", parenDepth);
+      pushAtDepth(stack, tok.raw, parenDepth);
       parenDepth++;
       stack.push([]);
       continue;
@@ -144,6 +148,9 @@ function formatTokenList(
     const inParenBodyFirst =
       (stack[parenDepth]?.length ?? 0) === 0 && parenDepth > 0;
     if (tok.hasNewlineBefore && (i > 0 || parenDepth > 0)) {
+      if (parenDepth === 0 && i > 0) {
+        hasTopLevelNewline = true;
+      }
       pushAtDepth(stack, hardline, parenDepth);
     } else if (i > 0 && !inParenBodyFirst && needsSpaceBetweenTokens(prev, tok)) {
       pushAtDepth(stack, " ", parenDepth);
@@ -158,7 +165,8 @@ function formatTokenList(
 
   return {
     doc: concat(stack[0] ?? []),
-    hasLeadingNewline: tokens[0]?.hasNewlineBefore ?? false
+    hasLeadingNewline: tokens[0]?.hasNewlineBefore ?? false,
+    hasTopLevelNewline
   };
 }
 
@@ -169,7 +177,7 @@ function needsSpaceBetweenTokens(prev: CssValueToken | undefined, curr: CssValue
   if (curr.type === "comma") {
     return false;
   }
-  if (prev.type === "paren" && prev.raw === "(") {
+  if ((prev.type === "paren" && prev.raw === "(") || prev.type === "function-open") {
     return false;
   }
   if (curr.type === "paren" && curr.raw === ")") {
@@ -391,16 +399,14 @@ export function printCssToDoc(
       }
     }
 
-    if (preserveNewlines && (betweenHasNewline || rawValueHasNewline)) {
-      if (betweenHasNewline || (!rawValue.trimStart().startsWith("(") && rawValueHasNewline)) {
-        return concat([
-          node.prop,
-          ":",
-          indent(concat([betweenHasNewline ? hardline : " ", formatted.doc])),
-          importantSuffix,
-          ";"
-        ]);
-      }
+    if (preserveNewlines && (betweenHasNewline || formatted.hasTopLevelNewline)) {
+      return concat([
+        node.prop,
+        ":",
+        indent(concat([betweenHasNewline ? hardline : " ", formatted.doc])),
+        importantSuffix,
+        ";"
+      ]);
     }
 
     return concat([node.prop, ": ", formatted.doc, importantSuffix, ";"]);

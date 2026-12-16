@@ -1,4 +1,4 @@
-import { existsSync, readdirSync, readFileSync, statSync } from "node:fs";
+import { access, readdir, readFile, stat } from "node:fs/promises";
 import { extname, join, resolve } from "node:path";
 import type { IgnoreResolver } from "../config/ignore.js";
 import type { ConfigLoader } from "../config/loader.js";
@@ -50,7 +50,7 @@ export interface ResolveProjectMajorityOptions {
   readonly editorFormatting?: EditorFormattingFallback | undefined;
 }
 
-function collectProjectFiles(rootDir: string): string[] {
+async function collectProjectFiles(rootDir: string): Promise<string[]> {
   const results: string[] = [];
   const queue: string[] = [resolve(rootDir)];
 
@@ -58,7 +58,7 @@ function collectProjectFiles(rootDir: string): string[] {
     const current = queue.shift()!;
     let entries;
     try {
-      entries = readdirSync(current, { withFileTypes: true });
+      entries = await readdir(current, { withFileTypes: true });
     } catch {
       continue;
     }
@@ -117,7 +117,9 @@ export class ProjectQuoteScanner {
     opts: ResolveProjectMajorityOptions
   ): Promise<ProjectMajorityDetails> {
     const absRoot = resolve(opts.projectRoot);
-    if (!existsSync(absRoot)) {
+    try {
+      await access(absRoot);
+    } catch {
       return {
         hints: {},
         counts: {
@@ -143,7 +145,7 @@ export class ProjectQuoteScanner {
       cssStrings: { single: 0, double: 0 }
     };
 
-    const files = collectProjectFiles(absRoot);
+    const files = await collectProjectFiles(absRoot);
     for (const absFile of files) {
       const ignored = await opts.ignoreResolver.isIgnored(absFile, {
         workspaceRoot: absRoot,
@@ -183,7 +185,7 @@ export class ProjectQuoteScanner {
 
       let stats;
       try {
-        stats = statSync(absFile);
+        stats = await stat(absFile);
       } catch {
         continue;
       }
@@ -198,7 +200,7 @@ export class ProjectQuoteScanner {
       } else {
         let content: string;
         try {
-          content = readFileSync(absFile, "utf8");
+          content = await readFile(absFile, "utf8");
         } catch {
           continue;
         }

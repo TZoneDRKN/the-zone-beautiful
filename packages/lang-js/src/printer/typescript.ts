@@ -3,6 +3,7 @@ import {
   concat,
   group,
   hardline,
+  hasLineBreakBetween,
   indent,
   join,
   line,
@@ -126,7 +127,6 @@ function printTypeElementCore(
 }
 
 export function printTypeScriptNode(node: t.Node, ctx: JsPrintContext): Doc | undefined {
-  const semi = ctx.config.semicolons === "remove" ? "" : ";";
 
   switch (node.type) {
     case "TSStringKeyword":
@@ -186,13 +186,43 @@ export function printTypeScriptNode(node: t.Node, ctx: JsPrintContext): Doc | un
       return ctx.printNode(node.literal, node);
 
     case "TSArrayType":
-      return concat([ctx.printNode(node.elementType, node), "[]"]);
+      return concat([ctx.printNode(node.elementType, node, "elementType"), "[]"]);
 
-    case "TSUnionType":
-      return join(" | ", node.types.map((m) => ctx.printNode(m, node)));
+    case "TSUnionType": {
+      if (node.types.length === 0) {
+        return "";
+      }
+      if (node.types.length === 1) {
+        return ctx.printNode(node.types[0]!, node);
+      }
+      const hasBreak = hasLineBreakBetween(
+        ctx.source,
+        node.types[0]!.end ?? 0,
+        node.types[node.types.length - 1]!.start ?? 0
+      );
+      const sep = hasBreak ? hardline : line;
+      const head = ctx.printNode(node.types[0]!, node);
+      const tail = node.types.slice(1).map((m) => [sep, "| ", ctx.printNode(m, node)]);
+      return group([head, indent(tail)], { shouldBreak: hasBreak });
+    }
 
-    case "TSIntersectionType":
-      return join(" & ", node.types.map((m) => ctx.printNode(m, node)));
+    case "TSIntersectionType": {
+      if (node.types.length === 0) {
+        return "";
+      }
+      if (node.types.length === 1) {
+        return ctx.printNode(node.types[0]!, node);
+      }
+      const hasBreak = hasLineBreakBetween(
+        ctx.source,
+        node.types[0]!.end ?? 0,
+        node.types[node.types.length - 1]!.start ?? 0
+      );
+      const sep = hasBreak ? hardline : line;
+      const head = ctx.printNode(node.types[0]!, node);
+      const tail = node.types.slice(1).map((m) => [sep, "& ", ctx.printNode(m, node)]);
+      return group([head, indent(tail)], { shouldBreak: hasBreak });
+    }
 
     case "TSTupleType":
       return printDelimitedList(
@@ -231,7 +261,7 @@ export function printTypeScriptNode(node: t.Node, ctx: JsPrintContext): Doc | un
       ]);
 
     case "TSIndexedAccessType":
-      return concat([ctx.printNode(node.objectType, node), "[", ctx.printNode(node.indexType, node), "]"]);
+      return concat([ctx.printNode(node.objectType, node, "objectType"), "[", ctx.printNode(node.indexType, node, "indexType"), "]"]);
 
     case "TSConditionalType":
       return concat([
@@ -245,17 +275,24 @@ export function printTypeScriptNode(node: t.Node, ctx: JsPrintContext): Doc | un
       ]);
 
     case "TSTypeOperator":
-      return concat([node.operator, " ", ctx.printNode(node.typeAnnotation, node)]);
+      return concat([node.operator, " ", ctx.printNode(node.typeAnnotation, node, "typeAnnotation")]);
 
     case "TSParenthesizedType":
       return concat(["(", ctx.printNode(node.typeAnnotation, node), ")"]);
 
-    case "TSParameterProperty":
-      return concat([
-        node.accessibility ? `${node.accessibility} ` : "",
-        node.readonly ? "readonly " : "",
-        ctx.printNode(node.parameter, node)
-      ]);
+    case "TSParameterProperty": {
+      const parts: Doc[] = [];
+      if (node.decorators && node.decorators.length > 0) {
+        for (const dec of node.decorators) {
+          parts.push(withComments(dec, ["@", ctx.printNode(dec.expression, dec)], ctx), " ");
+        }
+      }
+      if (node.accessibility) parts.push(`${node.accessibility} `);
+      if (node.override) parts.push("override ");
+      if (node.readonly) parts.push("readonly ");
+      parts.push(ctx.printNode(node.parameter, node));
+      return concat(parts);
+    }
 
     case "TSAsExpression":
       return concat([ctx.printNode(node.expression, node, "expression"), " as ", ctx.printNode(node.typeAnnotation, node)]);
@@ -275,7 +312,8 @@ export function printTypeScriptNode(node: t.Node, ctx: JsPrintContext): Doc | un
         node.typeParameters ? ctx.printNode(node.typeParameters, node) : ""
       ]);
 
-    case "TSTypeAliasDeclaration":
+    case "TSTypeAliasDeclaration": {
+      const semi = statementNeedsSemicolon(node as unknown as t.Statement, ctx) ? ";" : "";
       return concat([
         node.declare ? "declare " : "",
         "type ",
@@ -285,6 +323,7 @@ export function printTypeScriptNode(node: t.Node, ctx: JsPrintContext): Doc | un
         ctx.printNode(node.typeAnnotation, node),
         semi
       ]);
+    }
 
     case "TSInterfaceDeclaration": {
       const parts: Doc[] = [];
@@ -360,7 +399,8 @@ export function printTypeScriptNode(node: t.Node, ctx: JsPrintContext): Doc | un
       return concat(parts);
     }
 
-    case "TSDeclareFunction":
+    case "TSDeclareFunction": {
+      const semi = statementNeedsSemicolon(node as unknown as t.Statement, ctx) ? ";" : "";
       return concat([
         node.declare ? "declare " : "",
         node.async ? "async " : "",
@@ -373,9 +413,11 @@ export function printTypeScriptNode(node: t.Node, ctx: JsPrintContext): Doc | un
         node.returnType ? ctx.printNode(node.returnType, node) : "",
         semi
       ]);
+    }
 
     default:
       if (node.type.startsWith("TS") && typeof node.start === "number" && typeof node.end === "number") {
+        ctx.tracker.markRangePrinted(ctx.comments, node.start, node.end);
         return verbatim(ctx.source.slice(node.start, node.end));
       }
       return undefined;

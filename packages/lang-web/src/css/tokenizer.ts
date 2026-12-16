@@ -2,6 +2,7 @@ export type CssValueTokenType =
   | "word"
   | "string"
   | "function"
+  | "function-open"
   | "comment"
   | "operator"
   | "comma"
@@ -104,10 +105,11 @@ export function tokenizeCssValue(rawValue: string, isScss: boolean): CssValueTok
       continue;
     }
 
-    // Consume word/function/interpolation atom (`url(...)`, `calc(...)`, `#{$var}-name`)
+    // Consume word/function/interpolation atom (`url(...)`, `calc(`, `#{$var}-name`)
     const start = i;
     let isInterpolation = false;
     let isFunction = false;
+    let emittedFunctionOpen = false;
 
     while (i < rawValue.length) {
       const c = rawValue[i];
@@ -145,34 +147,53 @@ export function tokenizeCssValue(rawValue: string, isScss: boolean): CssValueTok
       }
 
       if (c === "(") {
-        isFunction = true;
-        i++;
-        let depth = 1;
-        while (i < rawValue.length && depth > 0) {
-          const fc = rawValue[i];
-          if (fc === "'" || fc === '"') {
+        const prefix = rawValue.slice(start, i);
+        if (prefix.toLowerCase() === "url") {
+          let probe = i + 1;
+          while (
+            probe < rawValue.length &&
+            (rawValue[probe] === " " ||
+              rawValue[probe] === "\t" ||
+              rawValue[probe] === "\r" ||
+              rawValue[probe] === "\n")
+          ) {
+            probe++;
+          }
+          const firstArgChar = rawValue[probe];
+          if (firstArgChar !== "'" && firstArgChar !== '"') {
+            // Unquoted url(...) stays a single verbatim token so unquoted URLs are never altered.
+            isFunction = true;
             i++;
-            while (i < rawValue.length) {
-              if (rawValue[i] === "\\") {
+            let depth = 1;
+            while (i < rawValue.length && depth > 0) {
+              const fc = rawValue[i];
+              if (fc === "\\") {
                 i += 2;
                 continue;
               }
-              if (rawValue[i] === fc) {
-                i++;
-                break;
+              if (fc === "/" && rawValue[i + 1] === "*") {
+                i += 2;
+                while (i < rawValue.length && !(rawValue[i] === "*" && rawValue[i + 1] === "/")) {
+                  i++;
+                }
+                i = Math.min(rawValue.length, i + 2);
+                continue;
+              }
+              if (fc === "(") {
+                depth++;
+              } else if (fc === ")") {
+                depth--;
               }
               i++;
             }
             continue;
           }
-          if (fc === "(") {
-            depth++;
-          } else if (fc === ")") {
-            depth--;
-          }
-          i++;
         }
-        continue;
+
+        i++;
+        push("function-open", rawValue.slice(start, i));
+        emittedFunctionOpen = true;
+        break;
       }
 
       if (
@@ -193,8 +214,10 @@ export function tokenizeCssValue(rawValue: string, isScss: boolean): CssValueTok
       i++;
     }
 
-    const slice = rawValue.slice(start, i);
-    push(isInterpolation ? "interpolation" : isFunction ? "function" : "word", slice);
+    if (!emittedFunctionOpen) {
+      const slice = rawValue.slice(start, i);
+      push(isInterpolation ? "interpolation" : isFunction ? "function" : "word", slice);
+    }
   }
 
   return tokens;

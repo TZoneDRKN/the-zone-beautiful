@@ -20,7 +20,11 @@ import {
   type JsPrintContext
 } from "./context.js";
 import { getPrecedence, needsParens } from "./parens.js";
-import { printBlockOpen, printClassLike } from "./statements.js";
+import {
+  printBodyWithBraces,
+  printClassLike,
+  printFunctionParamsDoc
+} from "./statements.js";
 import { formatJsStringLiteral } from "../quotes.js";
 
 function hasArrowParamParensInSource(
@@ -177,7 +181,13 @@ export function printExpressionOrHelper(
 function printNodeCore(node: t.Node, ctx: JsPrintContext, file: t.File, parent?: t.Node): Doc {
   switch (node.type) {
     case "Identifier": {
-      const parts: Doc[] = [node.name];
+      const parts: Doc[] = [];
+      if (node.decorators && node.decorators.length > 0) {
+        for (const dec of node.decorators) {
+          parts.push(withComments(dec, ["@", ctx.printNode(dec.expression, dec)], ctx), " ");
+        }
+      }
+      parts.push(node.name);
       if (node.optional) parts.push("?");
       if (node.typeAnnotation) parts.push(ctx.printNode(node.typeAnnotation, node));
       return concat(parts);
@@ -423,53 +433,73 @@ function printNodeCore(node: t.Node, ctx: JsPrintContext, file: t.File, parent?:
       if (node.generator) parts.push("*");
       if (node.id) parts.push(" ", node.id.name);
       if (node.typeParameters) parts.push(ctx.printNode(node.typeParameters, node));
-      parts.push("(", join(", ", node.params.map((p) => ctx.printNode(p, node))), ")");
+      parts.push(printFunctionParamsDoc(node.params, ctx, node));
       if (node.returnType) parts.push(ctx.printNode(node.returnType, node));
-      parts.push(printBlockOpen(ctx), "}");
-      if (node.body.body.length > 0 || (ctx.attachments.dangling.get(node.body)?.length ?? 0) > 0) {
-        parts.pop();
-        parts.push(
-          indent([hardline, ctx.printNode(node.body, node)]),
-          hardline,
-          "}"
-        );
-      }
+      parts.push(printBodyWithBraces(node.body, ctx));
       return concat(parts);
     }
 
     case "ClassExpression":
       return printClassLike(node, ctx);
 
-    case "ClassMethod": {
+    case "ClassMethod":
+    case "ClassPrivateMethod": {
       const parts: Doc[] = [];
+      if (node.decorators && node.decorators.length > 0) {
+        for (const dec of node.decorators) {
+          parts.push(withComments(dec, ["@", ctx.printNode(dec.expression, dec)], ctx), hardline);
+        }
+      }
+      const accessibility = node.accessibility ?? node.access;
+      if (accessibility) parts.push(`${accessibility} `);
       if (node.static) parts.push("static ");
+      if (node.abstract) parts.push("abstract ");
+      if (node.override) parts.push("override ");
       if (node.async) parts.push("async ");
       if (node.kind === "get" || node.kind === "set") parts.push(node.kind, " ");
       if (node.generator) parts.push("*");
       parts.push(
         node.computed
           ? ["[", ctx.printNode(node.key, node), "]"]
-          : ctx.printNode(node.key, node),
+          : ctx.printNode(node.key, node)
+      );
+      if (node.optional) parts.push("?");
+      if (node.typeParameters) parts.push(ctx.printNode(node.typeParameters, node));
+      parts.push(
         "(",
         join(", ", node.params.map((p) => ctx.printNode(p, node))),
         ")",
         node.returnType ? ctx.printNode(node.returnType, node) : "",
-        " ",
-        ctx.printNode(node.body, node)
+        printBodyWithBraces(node.body, ctx)
       );
       return concat(parts);
     }
 
-    case "ClassProperty": {
+    case "ClassProperty":
+    case "ClassPrivateProperty":
+    case "ClassAccessorProperty": {
       const semi = statementNeedsSemicolon(node, ctx) ? ";" : "";
       const parts: Doc[] = [];
+      if (node.decorators && node.decorators.length > 0) {
+        for (const dec of node.decorators) {
+          parts.push(withComments(dec, ["@", ctx.printNode(dec.expression, dec)], ctx), hardline);
+        }
+      }
+      if (node.type === "ClassAccessorProperty") parts.push("accessor ");
+      if (node.declare) parts.push("declare ");
+      if ("accessibility" in node && node.accessibility) parts.push(`${node.accessibility} `);
       if (node.static) parts.push("static ");
+      if ("abstract" in node && node.abstract) parts.push("abstract ");
+      if ("override" in node && node.override) parts.push("override ");
       if (node.readonly) parts.push("readonly ");
+      const isComputed = "computed" in node && node.computed;
       parts.push(
-        node.computed
+        isComputed
           ? ["[", ctx.printNode(node.key, node), "]"]
           : ctx.printNode(node.key, node)
       );
+      if (node.optional) parts.push("?");
+      if (node.definite) parts.push("!");
       if (node.typeAnnotation) parts.push(ctx.printNode(node.typeAnnotation, node));
       if (node.value) parts.push(" = ", ctx.printNode(node.value, node));
       parts.push(semi);
@@ -520,6 +550,7 @@ function printNodeCore(node: t.Node, ctx: JsPrintContext, file: t.File, parent?:
     default:
       if (typeof node.start === "number" && typeof node.end === "number") {
         // Fallback preserves any exotic/unhandled AST slice verbatim
+        ctx.tracker.markRangePrinted(ctx.comments, node.start, node.end);
         return verbatim(ctx.source.slice(node.start, node.end));
       }
       return "";

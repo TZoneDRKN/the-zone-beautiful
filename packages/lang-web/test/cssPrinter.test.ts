@@ -166,4 +166,38 @@ describe("CSS/SCSS printer, ignore directives, and range snapping", () => {
     expect(match).not.toBeNull();
     expect(scss.slice(match!.startOffset, match!.endOffset)).toContain(".a /* raw-sel */");
   });
+
+  it("formats quotes inside url()/format(), preserves ) in function comments, and re-indents multiline functions", async () => {
+    const css = [
+      "@font-face {",
+      "  src: url('font.woff2') format('woff2'), url(https://example.com/a.png);",
+      "}",
+      ".grad {",
+      "  width: calc(10px /* ) */ + 5px);",
+      "  background: linear-gradient(",
+      "        to right,",
+      "      red,",
+      "  blue",
+      "    );",
+      "}",
+      ""
+    ].join("\n");
+
+    const outDouble = await formatCss(css, "css", { quotes: "double" });
+    expect(outDouble).toContain('url("font.woff2") format("woff2"), url(https://example.com/a.png)');
+    expect(outDouble).toContain("width: calc(10px /* ) */ + 5px);");
+    expect(outDouble).toContain(
+      [
+        "    background: linear-gradient(",
+        "        to right,",
+        "        red,",
+        "        blue",
+        "    );"
+      ].join("\n")
+    );
+    expect(await formatCss(outDouble, "css", { quotes: "double" })).toBe(outDouble);
+
+    const outSingle = await formatCss(outDouble, "css", { quotes: "single" });
+    expect(outSingle).toContain("url('font.woff2') format('woff2'), url(https://example.com/a.png)");
+  });
 });

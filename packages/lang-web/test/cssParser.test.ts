@@ -53,14 +53,16 @@ describe("CSS/SCSS parser, raw comment accounting, and value tokenizer", () => {
 
   it("tokenizes CSS/SCSS values without corrupting url(...) or #{...} interpolation", () => {
     const tokens = tokenizeCssValue(
-      'url(http://example.com/a/b.png) #{$prefix}-name "hello world" calc(100% - 2px)',
+      'url(http://example.com/a/b.png) #{$prefix}-name "hello world" calc(10px /* ) */ + 2px)',
       true
     );
     const rendered = tokens.map((t) => t.raw).join(" ");
     expect(rendered).toContain("url(http://example.com/a/b.png)");
     expect(rendered).toContain("#{$prefix}-name");
     expect(rendered).toContain('"hello world"');
-    expect(rendered).toContain("calc(100% - 2px)");
+    expect(tokens.some((t) => t.type === "function-open" && t.raw === "calc(")).toBe(true);
+    expect(tokens.some((t) => t.type === "comment" && t.raw === "/* ) */")).toBe(true);
+    expect(rendered).toContain("calc( 10px /* ) */ + 2px )");
   });
 
   it("throws CssSyntaxError with 1-based line and column on malformed CSS and SCSS", () => {

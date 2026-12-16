@@ -1,11 +1,12 @@
 import * as t from "@babel/types";
-import type { AutoQuoteHints, Doc, LanguageId, ResolvedConfig } from "@the-zone-beautiful/core";
+import { concat, type AutoQuoteHints, type Doc, type LanguageId, type ResolvedConfig } from "@the-zone-beautiful/core";
 import { CommentTracker, type CommentAttachmentMap } from "../comments.js";
 import type { AttachedComment } from "../parser.js";
 import { resolveJsFileQuoteHints } from "../quotes.js";
 import { withComments, type JsPrintContext } from "./context.js";
 import { printExpressionOrHelper } from "./expressions.js";
 import { printJsxNode } from "./jsx.js";
+import { needsParens } from "./parens.js";
 import { printProgram, printStatementNode } from "./statements.js";
 import { printTypeScriptNode } from "./typescript.js";
 
@@ -34,7 +35,11 @@ export function printAstToDoc(
 
     const tsDoc = printTypeScriptNode(node, ctx);
     if (tsDoc !== undefined) {
-      return withComments(node, tsDoc, ctx);
+      const wrapped =
+        (t.isExpression(node) || t.isTSType(node)) && needsParens(node, parent, key)
+          ? concat(["(", tsDoc, ")"])
+          : tsDoc;
+      return withComments(node, wrapped, ctx);
     }
 
     const jsxDoc = printJsxNode(node, ctx);
@@ -42,7 +47,7 @@ export function printAstToDoc(
       return withComments(node, jsxDoc, ctx);
     }
 
-    const stmtDoc = printStatementNode(node, ctx);
+    const stmtDoc = printStatementNode(node, ctx, parent, key);
     if (stmtDoc !== undefined) {
       return withComments(node, stmtDoc, ctx);
     }
@@ -58,7 +63,8 @@ export function printAstToDoc(
     attachments: parsed.attachments,
     comments: parsed.comments,
     tracker,
-    printNode
+    printNode,
+    printTsNode: (node) => printTypeScriptNode(node, ctx)
   };
 
   const doc = printNode(parsed.file.program);

@@ -20,6 +20,19 @@ export type ConfigSectionUpdater = (
   isGlobal: boolean
 ) => Promise<void> | void;
 
+export function mergeScopedSectionValue(
+  inspected: { readonly globalValue?: unknown; readonly workspaceValue?: unknown } | undefined,
+  value: Record<string, unknown>,
+  isGlobal: boolean
+): Record<string, unknown> {
+  const existing = isGlobal ? inspected?.globalValue : inspected?.workspaceValue;
+  const base =
+    existing && typeof existing === "object" && !Array.isArray(existing)
+      ? (existing as Record<string, unknown>)
+      : {};
+  return { ...base, ...value };
+}
+
 export async function applyDefaultFormatterSettings(
   target: "workspace" | "global",
   updateSection: ConfigSectionUpdater

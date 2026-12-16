@@ -1,12 +1,10 @@
 import * as t from "@babel/types";
 import {
   concat,
-  group,
   hardline,
   indent,
   join,
   line,
-  softline,
   verbatim,
   type Doc
 } from "@the-zone-beautiful/core";
@@ -108,17 +106,6 @@ export function printStatementSequence(
       const lastNode = stmts[span.endIndex]!;
       const rawStart = firstNode.start ?? 0;
       const rawEnd = lastNode.end ?? rawStart;
-
-      // Print any start/end directive comments anchored around the span
-      for (const c of ctx.comments) {
-        const cStart = c.start ?? 0;
-        const cEnd = c.end ?? 0;
-        if (!ctx.tracker.hasPrinted(c.id)) {
-          if (cEnd === span.startCommentEnd || cStart === span.endCommentStart) {
-            // Directive comments printed around verbatim slice
-          }
-        }
-      }
 
       if (prevNode) {
         parts.push(hardline);
@@ -222,7 +209,10 @@ export function printStatementSequence(
       continue;
     }
 
-    const stmtCoreDoc = printSingleStatement(stmt, ctx);
+    const stmtCoreDoc =
+      printSingleStatement(stmt, ctx) ??
+      ctx.printTsNode(stmt) ??
+      printVerbatimStatementFallback(stmt, ctx);
     const firstChar = extractFirstDocChar(stmtCoreDoc);
     const needsDefensiveSemi =
       !prevHasSemi &&
@@ -339,25 +329,39 @@ export function printBlockStatement(block: t.BlockStatement, ctx: JsPrintContext
   return concat(["{", indent([hardline, ...innerParts]), hardline, "}"]);
 }
 
-function printBodyWithBraces(body: t.Statement, ctx: JsPrintContext): Doc {
+export function printBodyWithBraces(body: t.Statement, ctx: JsPrintContext): Doc {
   if (body.type === "BlockStatement") {
-    return [printBlockOpen(ctx), body.body.length === 0 && (ctx.attachments.dangling.get(body)?.length ?? 0) === 0 ? "}" : [
-      indent([
-        hardline,
-        ...printStatementSequence(body.body, ctx, {
-          containerStartLine: body.loc?.start.line,
-          containerEndLine: body.loc?.end.line
-        }),
-        ...printDanglingComments(body, ctx).map((d) => [hardline, d])
-      ]),
-      hardline,
-      "}"
-    ]];
+    const innerParts: Doc[] = [];
+    const dirDocs = body.directives.map((dir) => printDirective(dir, ctx));
+    const bodyDocs = printStatementSequence(body.body, ctx, {
+      containerStartLine: body.loc?.start.line,
+      containerEndLine: body.loc?.end.line
+    });
+    if (dirDocs.length > 0) {
+      innerParts.push(join(hardline, dirDocs));
+      if (bodyDocs.length > 0) {
+        innerParts.push(hardline);
+      }
+    }
+    innerParts.push(...bodyDocs);
+
+    const dangling = printDanglingComments(body, ctx);
+    if (dangling.length > 0) {
+      if (innerParts.length > 0) {
+        innerParts.push(hardline);
+      }
+      innerParts.push(...dangling);
+    }
+
+    if (innerParts.length === 0) {
+      return concat([printBlockOpen(ctx), "}"]);
+    }
+    return concat([printBlockOpen(ctx), indent([hardline, ...innerParts]), hardline, "}"]);
   }
   return indent([hardline, ctx.printNode(body)]);
 }
 
-function printFunctionParamsDoc(
+export function printFunctionParamsDoc(
   params: readonly (t.Identifier | t.Pattern | t.RestElement | t.TSParameterProperty)[],
   ctx: JsPrintContext,
   parent: t.FunctionDeclaration | t.FunctionExpression
@@ -385,14 +389,78 @@ function printFunctionParamsDoc(
   );
 }
 
-export function printStatementNode(node: t.Node, ctx: JsPrintContext): Doc | undefined {
+function hasLeadingLineBreakComment(node: t.Node, ctx: JsPrintContext): boolean {
+  const leading = ctx.attachments.leading.get(node);
+  if (!leading || leading.length === 0) {
+    return false;
+  }
+  for (let i = 0; i < leading.length; i++) {
+    const c = leading[i]!;
+    if (c.type === "CommentLine" || c.value.includes("\n")) {
+      return true;
+    }
+    const nextStart = i + 1 < leading.length ? (leading[i + 1]!.start ?? 0) : (node.start ?? 0);
+    const cEnd = c.end ?? 0;
+    if (cEnd < nextStart && ctx.source.slice(cEnd, nextStart).includes("\n")) {
+      return true;
+    }
+  }
+  return false;
+}
+
+function printImportAttributes(
+  attributes: readonly t.ImportAttribute[] | null | undefined,
+  ctx: JsPrintContext
+): Doc {
+  if (!attributes || attributes.length === 0) {
+    return "";
+  }
+  const pad = ctx.config.bracketSpacing ? " " : "";
+  const items = attributes.map((attr) => {
+    const keyDoc =
+      attr.key.type === "Identifier"
+        ? attr.key.name
+        : formatStringLiteral(
+            (attr.key.extra as { raw?: string } | undefined)?.raw,
+            attr.key.value,
+            ctx.resolvedQuotes.jsImports
+          );
+    const valDoc = formatStringLiteral(
+      (attr.value.extra as { raw?: string } | undefined)?.raw,
+      attr.value.value,
+      ctx.resolvedQuotes.jsImports
+    );
+    return withComments(attr, concat([keyDoc, ": ", valDoc]), ctx);
+  });
+  return concat([" with {", pad, join(", ", items), pad, "}"]);
+}
+
+function printVerbatimStatementFallback(stmt: t.Statement, ctx: JsPrintContext): Doc {
+  if (typeof stmt.start === "number" && typeof stmt.end === "number") {
+    ctx.tracker.markRangePrinted(ctx.comments, stmt.start, stmt.end);
+    return verbatim(ctx.source.slice(stmt.start, stmt.end));
+  }
+  return "";
+}
+
+export function printStatementNode(
+  node: t.Node,
+  ctx: JsPrintContext,
+  parent?: t.Node,
+  key?: string
+): Doc | undefined {
   if (!t.isStatement(node)) {
     return undefined;
   }
-  return printSingleStatement(node, ctx);
+  return printSingleStatement(node, ctx, parent, key);
 }
 
-function printSingleStatement(stmt: t.Statement, ctx: JsPrintContext): Doc {
+function printSingleStatement(
+  stmt: t.Statement,
+  ctx: JsPrintContext,
+  parent?: t.Node,
+  key?: string
+): Doc | undefined {
   const semi = statementNeedsSemicolon(stmt, ctx) ? ";" : "";
 
   switch (stmt.type) {
@@ -405,7 +473,10 @@ function printSingleStatement(stmt: t.Statement, ctx: JsPrintContext): Doc {
     case "VariableDeclaration": {
       const decls = stmt.declarations.map((d) => ctx.printNode(d, stmt));
       const declarePrefix = stmt.declare ? "declare " : "";
-      return concat([declarePrefix, stmt.kind, " ", join([",", line], decls), semi]);
+      const isForClause =
+        (parent?.type === "ForStatement" && key === "init") ||
+        ((parent?.type === "ForInStatement" || parent?.type === "ForOfStatement") && key === "left");
+      return concat([declarePrefix, stmt.kind, " ", join([",", line], decls), isForClause ? "" : semi]);
     }
 
     case "ReturnStatement": {
@@ -419,11 +490,20 @@ function printSingleStatement(stmt: t.Statement, ctx: JsPrintContext): Doc {
       if (stmt.argument.type === "JSXElement" || stmt.argument.type === "JSXFragment") {
         return printJsxReturn(stmt, stmt.argument, semi, ctx);
       }
-      return concat(["return ", ctx.printNode(stmt.argument, stmt, "argument"), semi]);
+      const argDoc = ctx.printNode(stmt.argument, stmt, "argument");
+      if (hasLeadingLineBreakComment(stmt.argument, ctx)) {
+        return concat(["return (", indent([hardline, argDoc]), hardline, ")", semi]);
+      }
+      return concat(["return ", argDoc, semi]);
     }
 
-    case "ThrowStatement":
-      return concat(["throw ", ctx.printNode(stmt.argument, stmt, "argument"), semi]);
+    case "ThrowStatement": {
+      const argDoc = ctx.printNode(stmt.argument, stmt, "argument");
+      if (hasLeadingLineBreakComment(stmt.argument, ctx)) {
+        return concat(["throw (", indent([hardline, argDoc]), hardline, ")", semi]);
+      }
+      return concat(["throw ", argDoc, semi]);
+    }
 
     case "BreakStatement":
       return concat([stmt.label ? `break ${stmt.label.name}` : "break", semi]);
@@ -450,7 +530,7 @@ function printSingleStatement(stmt: t.Statement, ctx: JsPrintContext): Doc {
         const elseSep = ctx.config.placeOpenBraceOnNewLine && stmt.consequent.type === "BlockStatement" ? hardline : " ";
         parts.push(elseSep, "else");
         if (stmt.alternate.type === "IfStatement") {
-          parts.push(" ", printSingleStatement(stmt.alternate, ctx));
+          parts.push(" ", printSingleStatement(stmt.alternate, ctx) ?? "");
         } else if (stmt.alternate.type === "BlockStatement") {
           parts.push(printBodyWithBraces(stmt.alternate, ctx));
         } else {
@@ -554,6 +634,14 @@ function printSingleStatement(stmt: t.Statement, ctx: JsPrintContext): Doc {
     case "LabeledStatement":
       return concat([stmt.label.name, ": ", ctx.printNode(stmt.body, stmt, "body")]);
 
+    case "WithStatement":
+      return concat([
+        "with (",
+        ctx.printNode(stmt.object, stmt, "object"),
+        ")",
+        stmt.body.type === "EmptyStatement" ? ";" : printBodyWithBraces(stmt.body, ctx)
+      ]);
+
     case "FunctionDeclaration": {
       const parts: Doc[] = [];
       if (stmt.declare) parts.push("declare ");
@@ -628,6 +716,7 @@ function printSingleStatement(stmt: t.Statement, ctx: JsPrintContext): Doc {
           stmt.source.value,
           ctx.resolvedQuotes.jsImports
         ),
+        printImportAttributes(stmt.attributes, ctx),
         semi
       );
       return concat(parts);
@@ -640,36 +729,71 @@ function printSingleStatement(stmt: t.Statement, ctx: JsPrintContext): Doc {
         return concat(parts);
       }
       if (stmt.exportKind === "type") parts.push("type ");
-      const openStart = ctx.source.indexOf("{", stmt.start ?? 0);
-      const lastSpec = stmt.specifiers[stmt.specifiers.length - 1];
-      const closeEnd = lastSpec
-        ? ctx.source.indexOf("}", lastSpec.end ?? openStart)
-        : openStart + 1;
-      parts.push(
-        printDelimitedList(
-          {
-            items: stmt.specifiers,
-            openDelim: "{",
-            closeDelim: "}",
-            openEndOffset: openStart >= 0 ? openStart + 1 : (stmt.start ?? 0),
-            closeStartOffset: closeEnd >= 0 ? closeEnd : (stmt.end ?? 0),
-            mode: ctx.config.lineBreaks.imports,
-            bracketSpacing: ctx.config.bracketSpacing,
-            trailingCommaCategory: "es5",
-            containerNode: stmt,
-            printItem: (s) => {
-              if (s.type === "ExportSpecifier") {
-                const local = s.local.name;
-                const exported =
-                  s.exported.type === "Identifier" ? s.exported.name : JSON.stringify(s.exported.value);
-                return withComments(s, local === exported ? local : `${local} as ${exported}`, ctx);
-              }
-              return `* as ${s.exported.name}`;
-            }
-          },
-          ctx
-        )
-      );
+
+      if (stmt.specifiers.length === 0) {
+        parts.push("{}");
+      } else {
+        const defaultSpecs = stmt.specifiers.filter((s) => s.type === "ExportDefaultSpecifier");
+        const nsSpecs = stmt.specifiers.filter((s) => s.type === "ExportNamespaceSpecifier");
+        const namedSpecs = stmt.specifiers.filter((s) => s.type === "ExportSpecifier");
+        const segs: Doc[] = [];
+
+        for (const d of defaultSpecs) {
+          segs.push(withComments(d, d.exported.name, ctx));
+        }
+        for (const ns of nsSpecs) {
+          const exp = ns.exported as t.Identifier | t.StringLiteral;
+          const exportedDoc =
+            exp.type === "Identifier"
+              ? exp.name
+              : formatStringLiteral(
+                  (exp.extra as { raw?: string } | undefined)?.raw,
+                  exp.value,
+                  ctx.resolvedQuotes.jsImports
+                );
+          segs.push(withComments(ns, `* as ${exportedDoc}`, ctx));
+        }
+        if (namedSpecs.length > 0) {
+          const openStart = ctx.source.indexOf("{", stmt.start ?? 0);
+          const lastSpec = namedSpecs[namedSpecs.length - 1]!;
+          const closeEnd = ctx.source.indexOf("}", lastSpec.end ?? openStart);
+          segs.push(
+            printDelimitedList(
+              {
+                items: namedSpecs,
+                openDelim: "{",
+                closeDelim: "}",
+                openEndOffset: openStart >= 0 ? openStart + 1 : (stmt.start ?? 0),
+                closeStartOffset: closeEnd >= 0 ? closeEnd : (stmt.end ?? 0),
+                mode: ctx.config.lineBreaks.imports,
+                bracketSpacing: ctx.config.bracketSpacing,
+                trailingCommaCategory: "es5",
+                containerNode: stmt,
+                printItem: (s) => {
+                  const typePrefix = s.exportKind === "type" ? "type " : "";
+                  const local = s.local.name;
+                  const exported =
+                    s.exported.type === "Identifier"
+                      ? s.exported.name
+                      : formatStringLiteral(
+                          (s.exported.extra as { raw?: string } | undefined)?.raw,
+                          s.exported.value,
+                          ctx.resolvedQuotes.jsImports
+                        );
+                  return withComments(
+                    s,
+                    local === exported ? `${typePrefix}${local}` : `${typePrefix}${local} as ${exported}`,
+                    ctx
+                  );
+                }
+              },
+              ctx
+            )
+          );
+        }
+        parts.push(join(", ", segs));
+      }
+
       if (stmt.source) {
         parts.push(
           " from ",
@@ -677,7 +801,8 @@ function printSingleStatement(stmt: t.Statement, ctx: JsPrintContext): Doc {
             (stmt.source.extra as { raw?: string } | undefined)?.raw,
             stmt.source.value,
             ctx.resolvedQuotes.jsImports
-          )
+          ),
+          printImportAttributes(stmt.attributes, ctx)
         );
       }
       parts.push(semi);
@@ -705,11 +830,12 @@ function printSingleStatement(stmt: t.Statement, ctx: JsPrintContext): Doc {
           stmt.source.value,
           ctx.resolvedQuotes.jsImports
         ),
+        printImportAttributes(stmt.attributes, ctx),
         semi
       ]);
 
     default:
-      return ctx.printNode(stmt);
+      return undefined;
   }
 }
 
@@ -720,7 +846,7 @@ export function printClassLike(
   const parts: Doc[] = [];
   if (node.decorators && node.decorators.length > 0) {
     for (const dec of node.decorators) {
-      parts.push("@", ctx.printNode(dec.expression, dec), hardline);
+      parts.push(withComments(dec, ["@", ctx.printNode(dec.expression, dec)], ctx), hardline);
     }
   }
   if (node.type === "ClassDeclaration" && node.declare) parts.push("declare ");

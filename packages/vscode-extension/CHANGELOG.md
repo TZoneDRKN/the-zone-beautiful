@@ -1,5 +1,12 @@
 # Changelog
 
+## 0.2.2
+
+- **JS/TS Critical Printer Fixes:** Fixed invalid semicolons in `for`/`for..in`/`for..of` headers with `let`/`const`, eliminated brace duplication in `FunctionExpression` for strict idempotency, prevented duplicate comment errors and enabled `printWidth` wrapping in conditional ternaries, removed infinite recursion in unhandled statement fallbacks (adding explicit `WithStatement` handling), preserved TypeScript class/parameter decorators and modifiers (`public`/`private`/`protected`, `override`, `abstract`, `declare`, `?`, `!`), fixed `export * as ns` and `with { ... }` import/export attributes, added missing operator/TS-type precedence parentheses and ASI-safe `return`/`throw` comment wrapping, and added `printWidth` wrapping for TS unions/intersections plus `semicolons: "preserve"` support on type aliases.
+- **JSX Inline Text & Whitespace Preservation:** Preserved significant boundary spaces and kept inline text adjacent to JSX expressions and elements (e.g., `Count is {state1}`) on the same line instead of inserting unwanted line breaks.
+- **CSS/SCSS Function Tokenization & Formatting:** Tokenized inside CSS/SCSS functions (preserving quotes inside `url()`/`format()`, preventing comments containing `)` from closing tokens early, and cleanly re-indenting multi-line functions).
+- **Core, CLI & VS Code Reliability:** Migrated `ProjectQuoteScanner` and the CLI file runner to async `node:fs/promises` I/O, updated `Set as Default Formatter` to inspect and merge only the targeted workspace or global scope, added whole-document re-parse verification plus `quoteTracker`/status updates to range formatting, made `hasOpenLineComment` template-literal-aware and `computeBrokenGroups` propagate breaks inside `expandedStates`, documented strict fail-closed HTML5 closing-tag behavior, and updated the Marketplace README header to use the horizontal brand lockup.
+
 ## 0.2.1
 
 - **Marketplace README Header Image Fix:** Resolved broken relative icon image path in the packaged extension README by using the canonical monorepo HTTPS asset URL and configuring `vsce` monorepo base URLs.

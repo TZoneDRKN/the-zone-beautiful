@@ -158,13 +158,12 @@ export function computeLineEdits(original: string, formatted: string): LineEdit[
       } else {
         const lastIdx = origRecords.length - 1;
         const lastRec = origRecords[lastIdx]!;
-        const prefixEol = lastRec.eol;
         edits.push({
           startLine: lastIdx,
           startChar: lastRec.contentLength,
           endLine: lastIdx,
           endChar: lastRec.contentLength,
-          newText: prefixEol.length > 0 ? newText : newText
+          newText
         });
         continue;
       }

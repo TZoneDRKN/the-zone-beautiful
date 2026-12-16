@@ -1,5 +1,9 @@
 <p align="center">
-  <img src="https://raw.githubusercontent.com/TZoneDRKN/the-zone-beautiful/main/packages/vscode-extension/assets/icon.png" alt="The Zone Beautiful" width="96" height="96" />
+  <picture>
+    <source media="(prefers-color-scheme: dark)" srcset="https://raw.githubusercontent.com/TZoneDRKN/the-zone-beautiful/main/assets/brand/variants/tzb-lockup-horizontal-dark-1200.png" />
+    <source media="(prefers-color-scheme: light)" srcset="https://raw.githubusercontent.com/TZoneDRKN/the-zone-beautiful/main/assets/brand/variants/tzb-lockup-horizontal-color-1200.png" />
+    <img src="https://raw.githubusercontent.com/TZoneDRKN/the-zone-beautiful/main/assets/brand/variants/tzb-lockup-horizontal-color-1200.png" alt="The Zone Beautiful" width="420" />
+  </picture>
 </p>
 
 # The Zone Beautiful
@@ -45,7 +49,7 @@ const config = {
 - **Smart & Adaptive Quoting**: Separate `quotes` (JS/TS/CSS/SCSS), `jsxQuotes` (JSX attributes), and `htmlQuotes` (HTML attributes) with fewest-escapes preservation and adaptive `"auto"` modes (`"file"`, `"project-majority"`, `"project-follow"`).
 - **Rich Syntactic Formatting**: Full control over `tabWidth` (`1..16`), `useTabs`, `quoteProps` (`"preserve"` | `"as-needed"` | `"consistent"`), `operatorPosition` (`"end"` | `"start"`), `alignObjectProperties`, `placeOpenBraceOnNewLine` (Allman), `returnParentheses`, `semicolons`, `trailingComma`, and `arrowParens`.
 - **Minimal Diff Edits**: Computes line-granular edits (`computeLineEdits`) so editor cursors, folds, breakpoints, and undo history stay intact.
-- **Fail-Closed Safety**: Never rewrites files on syntax errors or mismatched comment counts — aborts cleanly with zero edits and reports diagnostics in Output.
+- **Fail-Closed Safety**: Never rewrites files on syntax errors or mismatched comment counts — aborts cleanly with zero edits and reports diagnostics in Output. Non-void HTML5 elements (including tags with optional closing tags in HTML5 such as `<p>`, `<li>`, or `<td>`) intentionally require explicit closing tags so unclosed markup is never silently auto-closed.
 - **Shared Config & Ignore Parity**: Reads `.tzonebeautiful.json` / `.tzonebeautiful.jsonc` (with glob `overrides`) and `.tzonebeautifulignore` identically to the companion `tzone-beautiful` (`tzb`) CLI available in the source repository.
 
 ## Quick Start

@@ -558,7 +558,7 @@ return <div className={styles.wrapper}>
      - HTML5 void elements (`area`, `base`, `br`, `col`, `embed`, `hr`, `img`, `input`, `link`, `meta`, `param`, `source`, `track`, `wbr`),
      - SVG / MathML foreign self-closing elements (`/>`),
      - Synthetic `<html>` / `<head>` / `<body>` nodes inserted by `parse()` (where `sourceCodeLocation === undefined`).
-     - Note: in HTML5 namespace, `<div />` is NOT self-closing and triggers `PARSE_ERROR` if unclosed.
+     - Note: in HTML5 namespace, `<div />` is NOT self-closing and triggers `PARSE_ERROR` if unclosed. Likewise, as an intentional fail-closed safety policy, non-void HTML5 elements with optional closing tags in the HTML5 spec (such as `<p>`, `<li>`, `<td>`, `<th>`, `<tr>`, `<dt>`, `<dd>`, `<option>`) require an explicit closing tag and are rejected with `PARSE_ERROR` if left unclosed rather than implicitly auto-closed.
 3. **Whitespace, Entities & Tag Semantics (`htmlWhitespaceSensitivity: "css" | "strict" | "ignore"`):**
    - **Raw / Preformatted Tags:** `<pre>`, `<textarea>`, `<code>`, `<kbd>`, `<samp>` preserve internal text, indentation, and newlines verbatim via `verbatim(...)` under all modes.
    - **Entity & Boolean Attribute Fidelity:** Re-escape `&`, `<`, `>` (and quote characters inside attribute values) when serializing `parse5`-decoded text/attribute values so entities like `&lt;`, `&amp;`, `&quot;` round-trip losslessly. Inspect `sourceCodeLocation.attrs[name]` for `=` so boolean attributes (`disabled`) never turn into `disabled=""`.

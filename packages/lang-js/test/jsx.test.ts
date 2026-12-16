@@ -144,4 +144,61 @@ describe("JSX / TSX printer & returnParentheses", () => {
     ].join("\n");
     expect(formatJsx(ignored)).toBe(ignored);
   });
+
+  it("keeps inline text and expressions/elements on the same line with boundary spaces intact", () => {
+    const buttonCounter = [
+      "const el = <button onClick={setState1}>",
+      "    Count is {state1}",
+      "</button>;",
+      ""
+    ].join("\n");
+
+    expect(formatJsx(buttonCounter)).toBe(buttonCounter);
+    expect(formatJsx(formatJsx(buttonCounter))).toBe(buttonCounter);
+    expect(
+      formatJsx(buttonCounter, {
+        lineBreaks: { ...BUILT_IN_DEFAULTS.lineBreaks, jsxElement: "expand" }
+      })
+    ).toBe(buttonCounter);
+    expect(
+      formatJsx(buttonCounter, {
+        lineBreaks: { ...BUILT_IN_DEFAULTS.lineBreaks, jsxElement: "collapse" }
+      })
+    ).toBe("const el = <button onClick={setState1}>Count is {state1}</button>;\n");
+
+    const trailingText = [
+      "const el = <button onClick={setState1}>",
+      "    {state1} clicks",
+      "</button>;",
+      ""
+    ].join("\n");
+    expect(formatJsx(trailingText)).toBe(trailingText);
+    expect(formatJsx(formatJsx(trailingText))).toBe(trailingText);
+
+    const mixedInline = [
+      "const p = <p>",
+      "    You clicked <strong>{count}</strong> times!",
+      "</p>;",
+      ""
+    ].join("\n");
+    expect(formatJsx(mixedInline)).toBe(mixedInline);
+    expect(formatJsx(formatJsx(mixedInline))).toBe(mixedInline);
+
+    const inlineSiblings = [
+      "const d = <div>",
+      "    <span>A</span> <span>B</span>",
+      "</div>;",
+      ""
+    ].join("\n");
+    expect(formatJsx(inlineSiblings)).toBe(inlineSiblings);
+
+    const brokenTextAndTag = [
+      "const d = <div>",
+      "    Title",
+      "    <span>Subtitle</span>",
+      "</div>;",
+      ""
+    ].join("\n");
+    expect(formatJsx(brokenTextAndTag)).toBe(brokenTextAndTag);
+  });
 });

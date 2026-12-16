@@ -27,6 +27,7 @@ export interface JsPrintContext {
   readonly comments: readonly AttachedComment[];
   readonly tracker: CommentTracker;
   readonly printNode: PrintNodeFn;
+  readonly printTsNode: (node: t.Node) => Doc | undefined;
 }
 
 export function formatCommentText(comment: AttachedComment): Doc {
@@ -126,7 +127,7 @@ export function formatStringLiteral(
 }
 
 export function statementNeedsSemicolon(
-  node: t.Statement | t.ClassProperty | t.ClassAccessorProperty | t.TSPropertySignature | t.TSMethodSignature | t.TSIndexSignature | t.TSCallSignatureDeclaration | t.TSConstructSignatureDeclaration,
+  node: t.Statement | t.ClassProperty | t.ClassPrivateProperty | t.ClassAccessorProperty | t.TSPropertySignature | t.TSMethodSignature | t.TSIndexSignature | t.TSCallSignatureDeclaration | t.TSConstructSignatureDeclaration,
   ctx: JsPrintContext
 ): boolean {
   const mode = ctx.config.semicolons;

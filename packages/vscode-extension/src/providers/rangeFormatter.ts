@@ -1,7 +1,6 @@
 import { dirname } from "node:path";
 import {
   computeLineEdits,
-  ConfigValidationError,
   detectEndOfLine,
   formatDocument,
   type FormatContext,
@@ -65,8 +64,7 @@ export async function provideRangeEdits(
       ignoreResolver: deps.ignoreResolver
     });
   } catch (error) {
-    const code = error instanceof ConfigValidationError ? "CONFIG_ERROR" : "CONFIG_ERROR";
-    deps.diagnostics?.showError(`${label} ${code} - ${(error as Error).message}`);
+    deps.diagnostics?.showError(`${label} CONFIG_ERROR - ${(error as Error).message}`);
     return [];
   }
 
@@ -169,7 +167,7 @@ export async function provideRangeEdits(
 
   let formattedReplacement: string;
   if (match.isExpressionOnly) {
-    const wrapped = `const __tzb_expr__ = (${rawSlice});`;
+    const wrapped = `const __tzb_expr__ = ${rawSlice};`;
     const wrappedRes = await formatDocument(deps.registry, {
       source: wrapped,
       languageId: targetLang,
@@ -180,10 +178,7 @@ export async function provideRangeEdits(
     if (!wrappedRes.ok) {
       return [];
     }
-    let extracted = wrappedRes.formatted.replace(/^const __tzb_expr__ = /, "").replace(/;$/, "");
-    if (extracted.startsWith("(") && extracted.endsWith(")")) {
-      extracted = extracted.slice(1, -1);
-    }
+    const extracted = wrappedRes.formatted.replace(/^const __tzb_expr__ = /, "").replace(/;$/, "");
     formattedReplacement = reindentFollowingLines(extracted, baseIndentStr, eol);
   } else if (match.embedded) {
     const trimmed = rawSlice.trim();
@@ -221,8 +216,32 @@ export async function provideRangeEdits(
   }
 
   if (formattedReplacement === rawSlice) {
+    deps.quoteTracker?.updateSnapshotAfterFormat(docKey, doc.languageId, doc.text);
+    deps.diagnostics?.clearStatus();
     return [];
   }
+
+  const nextFullText =
+    doc.text.slice(0, sliceStart) + formattedReplacement + doc.text.slice(sliceEnd);
+  if (plugin.verifyReparse) {
+    try {
+      const verified = plugin.verifyReparse(nextFullText, dummyCtx);
+      if (verified.commentCount !== parsed.commentCount) {
+        deps.diagnostics?.showError(
+          `${label} COMMENT_COUNT_MISMATCH - Range formatting aborted because comment count changed.`
+        );
+        return [];
+      }
+    } catch (error) {
+      deps.diagnostics?.showError(
+        `${label} POST_FORMAT_PARSE_ERROR - ${(error as Error).message}`
+      );
+      return [];
+    }
+  }
+
+  deps.quoteTracker?.updateSnapshotAfterFormat(docKey, doc.languageId, nextFullText);
+  deps.diagnostics?.clearStatus();
 
   const startPos = offsetToPosition(doc.text, sliceStart);
   const subEdits = computeLineEdits(rawSlice, formattedReplacement);

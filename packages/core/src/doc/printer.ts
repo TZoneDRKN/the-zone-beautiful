@@ -127,7 +127,10 @@ function renderIndent(indent: IndentState): string {
 function computeBrokenGroups(root: Doc): WeakSet<GroupDoc> {
   const broken = new WeakSet<GroupDoc>();
   const openGroups: GroupDoc[] = [];
-  type WorkItem = Doc | { readonly type: "__exit_group__"; readonly group: GroupDoc };
+  type WorkItem =
+    | Doc
+    | { readonly type: "__exit_group__"; readonly group: GroupDoc }
+    | { readonly type: "__restore_groups__"; readonly saved: GroupDoc[] };
   const stack: WorkItem[] = [root];
 
   while (stack.length > 0) {
@@ -149,6 +152,10 @@ function computeBrokenGroups(root: Doc): WeakSet<GroupDoc> {
       case "__exit_group__":
         openGroups.pop();
         break;
+      case "__restore_groups__":
+        openGroups.length = 0;
+        openGroups.push(...obj.saved);
+        break;
       case "group": {
         if (obj.shouldBreak) {
           for (const g of openGroups) {
@@ -159,6 +166,14 @@ function computeBrokenGroups(root: Doc): WeakSet<GroupDoc> {
         openGroups.push(obj);
         stack.push({ type: "__exit_group__", group: obj });
         stack.push(obj.contents);
+        if (obj.expandedStates && obj.expandedStates.length > 0) {
+          // Traverse expandedStates in an isolated scope so hardlines in later states do not force-break this group.
+          stack.push({ type: "__restore_groups__", saved: openGroups.slice() });
+          openGroups.length = 0;
+          for (let i = obj.expandedStates.length - 1; i >= 0; i--) {
+            stack.push(obj.expandedStates[i]!);
+          }
+        }
         break;
       }
       case "indent":
@@ -217,10 +232,12 @@ function hasOpenLineComment(pieces: readonly OutputPiece[]): boolean {
   if (idx === -1) {
     return false;
   }
-  // Check whether // sits outside quotes on this line
+  // Check whether // sits outside quotes, template literals, and block comments on this line
   let inSingle = false;
   let inDouble = false;
   let inBlock = false;
+  let inTemplateText = false;
+  const templateExprBraceDepths: number[] = [];
   for (let i = 0; i < lineText.length; i++) {
     const ch = lineText[i]!;
     const next = lineText[i + 1];
@@ -247,15 +264,41 @@ function hasOpenLineComment(pieces: readonly OutputPiece[]): boolean {
       }
       continue;
     }
+    if (inTemplateText) {
+      if (ch === "\\") {
+        i++;
+      } else if (ch === "$" && next === "{") {
+        inTemplateText = false;
+        templateExprBraceDepths.push(1);
+        i++;
+      } else if (ch === "`") {
+        inTemplateText = false;
+      }
+      continue;
+    }
     if (ch === "'") {
       inSingle = true;
     } else if (ch === '"') {
       inDouble = true;
+    } else if (ch === "`") {
+      inTemplateText = true;
     } else if (ch === "/" && next === "*") {
       inBlock = true;
       i++;
     } else if (ch === "/" && next === "/") {
       return true;
+    } else if (templateExprBraceDepths.length > 0) {
+      if (ch === "{") {
+        templateExprBraceDepths[templateExprBraceDepths.length - 1]!++;
+      } else if (ch === "}") {
+        const nextDepth = templateExprBraceDepths[templateExprBraceDepths.length - 1]! - 1;
+        if (nextDepth === 0) {
+          templateExprBraceDepths.pop();
+          inTemplateText = true;
+        } else {
+          templateExprBraceDepths[templateExprBraceDepths.length - 1] = nextDepth;
+        }
+      }
     }
   }
   return false;

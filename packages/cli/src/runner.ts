@@ -1,8 +1,7 @@
-import { existsSync, readFileSync, writeFileSync } from "node:fs";
+import { access, readFile, writeFile } from "node:fs/promises";
 import { dirname, relative, resolve } from "node:path";
 import {
   ConfigLoader,
-  ConfigValidationError,
   formatDocument,
   FormatterRegistry,
   IgnoreResolver,
@@ -80,11 +79,14 @@ function toDisplayRelative(cwd: string, absPath: string): string {
   return rel.length > 0 ? rel : absPath;
 }
 
-function findGitAncestor(startDir: string): string | undefined {
+async function findGitAncestor(startDir: string): Promise<string | undefined> {
   let current = resolve(startDir);
   while (true) {
-    if (existsSync(resolve(current, ".git"))) {
+    try {
+      await access(resolve(current, ".git"));
       return current;
+    } catch {
+      // Continue walking up to filesystem root
     }
     const parent = dirname(current);
     if (parent === current) {
@@ -160,7 +162,7 @@ export async function runCli(argv: readonly string[], io: CliIO): Promise<0 | 1 
       return undefined;
     }
     const fallbackRoot = targetFilePath
-      ? (findGitAncestor(dirname(targetFilePath)) ?? io.cwd)
+      ? ((await findGitAncestor(dirname(targetFilePath))) ?? io.cwd)
       : io.cwd;
     const projectRoot =
       configSource === "project" && configFilePath ? dirname(configFilePath) : fallbackRoot;
@@ -197,8 +199,7 @@ export async function runCli(argv: readonly string[], io: CliIO): Promise<0 | 1 
         explicitConfigPath
       });
     } catch (error) {
-      const code = error instanceof ConfigValidationError ? "CONFIG_ERROR" : "CONFIG_ERROR";
-      io.stderr(`[ERROR] ${args.stdinFilepath} ${code}: ${(error as Error).message}\n`);
+      io.stderr(`[ERROR] ${args.stdinFilepath} CONFIG_ERROR: ${(error as Error).message}\n`);
       return 2;
     }
 
@@ -268,8 +269,7 @@ export async function runCli(argv: readonly string[], io: CliIO): Promise<0 | 1 
         explicitConfigPath
       });
     } catch (error) {
-      const code = error instanceof ConfigValidationError ? "CONFIG_ERROR" : "CONFIG_ERROR";
-      io.stderr(`[ERROR] ${rel} ${code}: ${(error as Error).message}\n`);
+      io.stderr(`[ERROR] ${rel} CONFIG_ERROR: ${(error as Error).message}\n`);
       return 2;
     }
 
@@ -279,7 +279,7 @@ export async function runCli(argv: readonly string[], io: CliIO): Promise<0 | 1 
       resolvedConfig.configFilePath,
       filePath
     );
-    const source = readFileSync(filePath, "utf8");
+    const source = await readFile(filePath, "utf8");
     const res = await formatDocument(registry, {
       source,
       filePath,
@@ -329,7 +329,7 @@ export async function runCli(argv: readonly string[], io: CliIO): Promise<0 | 1 
           relPath,
           ok: false,
           changed: false,
-          errorCode: error instanceof ConfigValidationError ? "CONFIG_ERROR" : "CONFIG_ERROR",
+          errorCode: "CONFIG_ERROR",
           errorMessage: (error as Error).message
         };
       }
@@ -340,7 +340,7 @@ export async function runCli(argv: readonly string[], io: CliIO): Promise<0 | 1 
         resolvedConfig.configFilePath,
         filePath
       );
-      const source = readFileSync(filePath, "utf8");
+      const source = await readFile(filePath, "utf8");
       const res = await formatDocument(registry, {
         source,
         filePath,
@@ -362,7 +362,7 @@ export async function runCli(argv: readonly string[], io: CliIO): Promise<0 | 1 
       }
 
       if (args.mode === "write" && res.changed) {
-        writeFileSync(filePath, res.formatted, "utf8");
+        await writeFile(filePath, res.formatted, "utf8");
       }
 
       return {

@@ -1,11 +1,10 @@
 import * as t from "@babel/types";
 import {
   concat,
-  group,
   hardline,
   hasLineBreakBetween,
   indent,
-  join,
+  line,
   preserveBreak,
   preserveGroup,
   softline,
@@ -173,31 +172,17 @@ export function printConditionalExpression(
   const mode = ctx.config.lineBreaks.ternary;
   const isNested = parent?.type === "ConditionalExpression" && key === "alternate";
 
-  const sepBreak = mode === "expand" || (mode === "preserve" && hasBreak) ? hardline : " ";
+  const testDoc = ctx.printNode(node.test, node, "test");
+  const consequentDoc = ctx.printNode(node.consequent, node, "consequent");
+  const alternateDoc = ctx.printNode(node.alternate, node, "alternate");
+
+  const sep = preserveBreak(mode, hasBreak, line);
   const inner = concat([
-    ctx.printNode(node.test, node, "test"),
-    sepBreak === hardline ? indent([hardline, "? ", ctx.printNode(node.consequent, node, "consequent")]) : group([indent([softline, "? ", ctx.printNode(node.consequent, node, "consequent")])]),
-    sepBreak === hardline
-      ? indent([hardline, ": ", ctx.printNode(node.alternate, node, "alternate")])
-      : group([indent([softline, ": ", ctx.printNode(node.alternate, node, "alternate")])])
+    testDoc,
+    indent([sep, "? ", consequentDoc, sep, ": ", alternateDoc])
   ]);
 
-  if (sepBreak !== hardline) {
-    // Flat ternary with single spaces when fitting within printWidth
-    const flatOrWrapped = preserveGroup(mode, hasBreak, [
-      ctx.printNode(node.test, node, "test"),
-      indent([
-        ctx.config.lineBreaks.ternary === "collapse" ? " ? " : " ? ",
-        ctx.printNode(node.consequent, node, "consequent"),
-        " : ",
-        ctx.printNode(node.alternate, node, "alternate")
-      ])
-    ]);
-    const wrapped = needsParens(node, parent, key) ? concat(["(", flatOrWrapped, ")"]) : flatOrWrapped;
-    return withComments(node, wrapped, ctx);
-  }
-
-  const body = isNested ? inner : preserveGroup(mode, hasBreak, inner);
+  const body = isNested && sep === hardline ? inner : preserveGroup(mode, hasBreak, inner);
   const wrapped = needsParens(node, parent, key) ? concat(["(", body, ")"]) : body;
   return withComments(node, wrapped, ctx);
 }

@@ -121,6 +121,18 @@ export function needsParens(node: t.Expression | t.TSType, parent?: t.Node, key?
     }
   }
 
+  // Lower-precedence expressions inside BinaryExpression / LogicalExpression
+  if (parent.type === "BinaryExpression" || parent.type === "LogicalExpression") {
+    if (
+      node.type === "ArrowFunctionExpression" ||
+      node.type === "AssignmentExpression" ||
+      node.type === "SequenceExpression" ||
+      node.type === "YieldExpression"
+    ) {
+      return true;
+    }
+  }
+
   // Binary & Logical precedence (including ?? mixed with && or ||)
   if (
     (node.type === "BinaryExpression" || node.type === "LogicalExpression") &&
@@ -166,6 +178,8 @@ export function needsParens(node: t.Expression | t.TSType, parent?: t.Node, key?
       node.type === "ConditionalExpression" ||
       node.type === "AssignmentExpression" ||
       node.type === "SequenceExpression" ||
+      node.type === "ArrowFunctionExpression" ||
+      node.type === "YieldExpression" ||
       node.type === "TSAsExpression" ||
       node.type === "TSSatisfiesExpression"
     ) {
@@ -180,7 +194,7 @@ export function needsParens(node: t.Expression | t.TSType, parent?: t.Node, key?
     }
   }
 
-  // Conditional expression inside binary/logical/unary/spread
+  // Conditional expression and lower-precedence operands inside ConditionalExpression
   if (node.type === "ConditionalExpression") {
     if (
       parent.type === "BinaryExpression" ||
@@ -191,11 +205,52 @@ export function needsParens(node: t.Expression | t.TSType, parent?: t.Node, key?
     }
   }
 
-  // TSUnionType / TSIntersectionType inside TSArrayType / TSFunctionType return
+  if (parent.type === "ConditionalExpression") {
+    if (
+      key === "test" &&
+      (node.type === "ArrowFunctionExpression" ||
+        node.type === "AssignmentExpression" ||
+        node.type === "SequenceExpression" ||
+        node.type === "YieldExpression")
+    ) {
+      return true;
+    }
+    if (key === "alternate" && node.type === "SequenceExpression") {
+      return true;
+    }
+  }
+
+  // SequenceExpression inside comma-delimited or assignment-like contexts
+  if (node.type === "SequenceExpression") {
+    if (
+      (parent.type === "VariableDeclarator" && key === "init") ||
+      (parent.type === "AssignmentExpression" && key === "right") ||
+      parent.type === "CallExpression" ||
+      parent.type === "OptionalCallExpression" ||
+      parent.type === "NewExpression" ||
+      parent.type === "ArrayExpression" ||
+      (parent.type === "ObjectProperty" && key === "value") ||
+      parent.type === "SpreadElement"
+    ) {
+      return true;
+    }
+  }
+
+  // TSUnionType / TSIntersectionType / TSFunctionType / TSConditionalType precedence in TS type operators
   if (
-    (node.type === "TSUnionType" || node.type === "TSIntersectionType" || node.type === "TSFunctionType") &&
-    parent.type === "TSArrayType"
+    (node.type === "TSUnionType" ||
+      node.type === "TSIntersectionType" ||
+      node.type === "TSFunctionType" ||
+      node.type === "TSConstructorType" ||
+      node.type === "TSConditionalType") &&
+    (parent.type === "TSArrayType" ||
+      parent.type === "TSTypeOperator" ||
+      (parent.type === "TSIndexedAccessType" && key === "objectType"))
   ) {
+    return true;
+  }
+
+  if (node.type === "TSUnionType" && parent.type === "TSIntersectionType") {
     return true;
   }
 

@@ -5,6 +5,7 @@ import { afterEach, describe, expect, it } from "vitest";
 import {
   applyDefaultFormatterSettings,
   createWorkspaceConfigFile,
+  mergeScopedSectionValue,
   V1_FORMATTER_LANGUAGES
 } from "../src/commands.js";
 
@@ -59,5 +60,33 @@ describe("VS Code extension commands", () => {
     const resConfirmed = await createWorkspaceConfigFile(dir, async () => true);
     expect(resConfirmed.written).toBe(true);
     expect(readFileSync(join(dir, ".tzonebeautiful.json"), "utf8")).toContain('"tabWidth": 4');
+  });
+
+  it("merges only workspaceValue or globalValue without leaking global user preferences into workspace settings", () => {
+    const inspected = {
+      globalValue: { "editor.tabSize": 2, "editor.insertSpaces": true },
+      workspaceValue: { "editor.rulers": [100] }
+    };
+    const wsMerged = mergeScopedSectionValue(
+      inspected,
+      { "editor.defaultFormatter": "TZoneDRKN.the-zone-beautiful" },
+      false
+    );
+    expect(wsMerged).toEqual({
+      "editor.rulers": [100],
+      "editor.defaultFormatter": "TZoneDRKN.the-zone-beautiful"
+    });
+    expect(wsMerged["editor.tabSize"]).toBeUndefined();
+
+    const globalMerged = mergeScopedSectionValue(
+      inspected,
+      { "editor.defaultFormatter": "TZoneDRKN.the-zone-beautiful" },
+      true
+    );
+    expect(globalMerged).toEqual({
+      "editor.tabSize": 2,
+      "editor.insertSpaces": true,
+      "editor.defaultFormatter": "TZoneDRKN.the-zone-beautiful"
+    });
   });
 });

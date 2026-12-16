@@ -9,6 +9,7 @@ import {
 import {
   applyDefaultFormatterSettings,
   createWorkspaceConfigFile,
+  mergeScopedSectionValue,
   V1_FORMATTER_LANGUAGES
 } from "./commands.js";
 import { provideDocumentEdits, type DocumentAdapter } from "./providers/documentFormatter.js";
@@ -177,10 +178,10 @@ export async function activate(context: vscode.ExtensionContext): Promise<void> 
 
       const rootConfig = vscode.workspace.getConfiguration();
       await applyDefaultFormatterSettings(choice.target, async (section, value, isGlobal) => {
-        const current = rootConfig.get<Record<string, unknown>>(section) ?? {};
+        const inspected = rootConfig.inspect<Record<string, unknown>>(section);
         await rootConfig.update(
           section,
-          { ...current, ...(value as Record<string, unknown>) },
+          mergeScopedSectionValue(inspected, value as Record<string, unknown>, isGlobal),
           isGlobal ? vscode.ConfigurationTarget.Global : vscode.ConfigurationTarget.Workspace
         );
       });

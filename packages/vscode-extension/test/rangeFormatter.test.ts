@@ -118,4 +118,57 @@ describe("VS Code DocumentRangeFormattingEditProvider core adapter", () => {
     expect(applied).toContain("const a = 1 + 2;");
     expect(applied).toContain("<p>untouched=1</p>");
   });
+
+  it("updates quoteTracker, clears diagnostics status, and avoids stripping outer parens on isExpressionOnly", async () => {
+    const dir = makeTempDir();
+    const source = [
+      "function demo() {",
+      "    const obj = {a:1,b:2};",
+      "}",
+      ""
+    ].join("\n");
+    const startOffset = source.indexOf("{a:1");
+    const endOffset = startOffset + 4;
+
+    let cleared = 0;
+    let updatedSource = "";
+    const edits = await provideRangeEdits(
+      {
+        uriScheme: "file",
+        documentUri: "file:///demo.ts",
+        filePath: join(dir, "demo.ts"),
+        workspaceFolderFsPath: dir,
+        languageId: "typescript",
+        text: source
+      },
+      { startOffset, endOffset },
+      {
+        registry: createRegistry(),
+        configLoader: new ConfigLoader(),
+        ignoreResolver: new IgnoreResolver(),
+        workspaceConfig: makeConfig({ enable: true }),
+        diagnostics: {
+          logDebug() {},
+          logInfo() {},
+          logWarning() {},
+          showError() {},
+          clearStatus() {
+            cleared++;
+          }
+        },
+        quoteTracker: {
+          async resolveAutoQuoteHints() {
+            return undefined;
+          },
+          updateSnapshotAfterFormat(_uri, _lang, formatted) {
+            updatedSource = formatted;
+          }
+        } as never
+      }
+    );
+
+    expect(edits.length).toBeGreaterThan(0);
+    expect(cleared).toBe(1);
+    expect(updatedSource).toContain("const obj = { a: 1, b: 2 };");
+  });
 });

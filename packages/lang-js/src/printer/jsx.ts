@@ -20,8 +20,34 @@ import {
   type JsPrintContext
 } from "./context.js";
 
-function isWhitespaceOnlyJsxText(node: t.JSXElement["children"][number]): node is t.JSXText {
+function isWhitespaceOnlyJsxText(node: t.JSXElement["children"][number]): boolean {
   return node.type === "JSXText" && /^[\t \r\n]*$/.test(node.value) && /[\r\n]/.test(node.value);
+}
+
+function endsWithJsxLineBreak(text: string): boolean {
+  return /\r?\n[\t ]*$/.test(text);
+}
+
+function startsWithJsxLineBreak(text: string): boolean {
+  return /^[\t ]*\r?\n/.test(text);
+}
+
+function countTrailingBlankLines(text: string): number {
+  const match = /(?:\r?\n[\t ]*)+$/.exec(text);
+  if (!match) {
+    return 0;
+  }
+  const nlCount = (match[0].match(/\n/g) ?? []).length;
+  return Math.max(0, nlCount - 1);
+}
+
+function countLeadingBlankLines(text: string): number {
+  const match = /^(?:[\t ]*\r?\n)+/.exec(text);
+  if (!match) {
+    return 0;
+  }
+  const nlCount = (match[0].match(/\n/g) ?? []).length;
+  return Math.max(0, nlCount - 1);
 }
 
 function isJsxIgnoreContainer(
@@ -112,28 +138,32 @@ function printJsxChildren(
 ): Doc[] {
   const out: Doc[] = [];
   let skipNextSignificant = false;
-  let prevSignificantIndex = -1;
+  let prevSignificant: t.JSXElement["children"][number] | null = null;
+  let sawLineBreakSincePrev = false;
 
   for (let i = 0; i < children.length; i++) {
     const child = children[i]!;
 
-    if (isWhitespaceOnlyJsxText(child)) {
-      if (willBreak && prevSignificantIndex !== -1) {
-        // Count blank lines inside whitespace-only separator between significant children
-        const nlCount = (child.value.match(/\n/g) ?? []).length;
-        if (nlCount >= 2) {
-          // Check if another significant child follows
-          let hasNext = false;
-          for (let j = i + 1; j < children.length; j++) {
-            if (!isWhitespaceOnlyJsxText(children[j]!)) {
-              hasNext = true;
-              break;
+    if (child.type === "JSXText" && isWhitespaceOnlyJsxText(child)) {
+      if (prevSignificant !== null) {
+        sawLineBreakSincePrev = true;
+        if (willBreak) {
+          // Count blank lines inside whitespace-only separator between significant children
+          const nlCount = (child.value.match(/\n/g) ?? []).length;
+          if (nlCount >= 2) {
+            // Check if another significant child follows
+            let hasNext = false;
+            for (let j = i + 1; j < children.length; j++) {
+              if (!isWhitespaceOnlyJsxText(children[j]!)) {
+                hasNext = true;
+                break;
+              }
             }
-          }
-          if (hasNext) {
-            const extraBlanks = Math.min(nlCount - 1, ctx.config.maxBlankLines);
-            for (let b = 0; b < extraBlanks; b++) {
-              out.push(hardline);
+            if (hasNext) {
+              const extraBlanks = Math.min(nlCount - 1, ctx.config.maxBlankLines);
+              for (let b = 0; b < extraBlanks; b++) {
+                out.push(hardline);
+              }
             }
           }
         }
@@ -141,8 +171,36 @@ function printJsxChildren(
       continue;
     }
 
-    if (willBreak && prevSignificantIndex !== -1) {
-      out.push(hardline);
+    if (prevSignificant !== null) {
+      const prevEndedWithBreak =
+        prevSignificant.type === "JSXText" && endsWithJsxLineBreak(prevSignificant.value);
+      const currStartedWithBreak =
+        child.type === "JSXText" && startsWithJsxLineBreak(child.value);
+      const hasSourceBreak = sawLineBreakSincePrev || prevEndedWithBreak || currStartedWithBreak;
+      const expandBetweenNonText =
+        ctx.config.lineBreaks.jsxElement === "expand" &&
+        prevSignificant.type !== "JSXText" &&
+        child.type !== "JSXText";
+
+      if (willBreak && (hasSourceBreak || expandBetweenNonText)) {
+        if (!sawLineBreakSincePrev) {
+          const extraBlanks = Math.min(
+            Math.max(
+              prevSignificant.type === "JSXText" && prevEndedWithBreak
+                ? countTrailingBlankLines(prevSignificant.value)
+                : 0,
+              child.type === "JSXText" && currStartedWithBreak
+                ? countLeadingBlankLines(child.value)
+                : 0
+            ),
+            ctx.config.maxBlankLines
+          );
+          for (let b = 0; b < extraBlanks; b++) {
+            out.push(hardline);
+          }
+        }
+        out.push(hardline);
+      }
     }
 
     if (skipNextSignificant) {
@@ -151,7 +209,8 @@ function printJsxChildren(
       const end = child.end ?? start;
       ctx.tracker.markRangePrinted(ctx.comments, start, end);
       out.push(verbatim(ctx.source.slice(start, end)));
-      prevSignificantIndex = i;
+      prevSignificant = child;
+      sawLineBreakSincePrev = false;
       continue;
     }
 
@@ -160,7 +219,8 @@ function printJsxChildren(
     }
 
     out.push(ctx.printNode(child));
-    prevSignificantIndex = i;
+    prevSignificant = child;
+    sawLineBreakSincePrev = false;
   }
 
   return out;
@@ -175,8 +235,19 @@ export function printJsxReturn(
   const jsxDoc = ctx.printNode(jsxArg, stmt, "argument");
   const mode = ctx.config.returnParentheses;
   const willBreak = jsxElementWillBreak(jsxArg, ctx);
+  const leading = ctx.attachments.leading.get(jsxArg);
+  const hasLeadingLineBreakComment = Boolean(
+    leading?.some((c, idx) => {
+      if (c.type === "CommentLine" || c.value.includes("\n")) {
+        return true;
+      }
+      const nextStart = idx + 1 < leading.length ? (leading[idx + 1]!.start ?? 0) : (jsxArg.start ?? 0);
+      const cEnd = c.end ?? 0;
+      return cEnd < nextStart && ctx.source.slice(cEnd, nextStart).includes("\n");
+    })
+  );
 
-  if (mode === "always") {
+  if (mode === "always" || hasLeadingLineBreakComment) {
     return concat(["return (", indent([hardline, jsxDoc]), hardline, ")", semi]);
   }
   if (mode === "auto" && willBreak) {
@@ -233,11 +304,19 @@ export function printJsxNode(node: t.Node, ctx: JsPrintContext): Doc | undefined
       if (!/[\r\n]/.test(node.value)) {
         return node.value;
       }
-      // Multi-line text: trim boundary newline indentation while keeping meaningful text lines
-      const lines = node.value
-        .replace(/\r\n/g, "\n")
-        .split("\n")
-        .map((l) => l.trim())
+      // Multi-line text: strip line-indentation whitespace while preserving inline boundary spaces next to same-line siblings
+      const rawLines = node.value.replace(/\r\n/g, "\n").split("\n");
+      const lastIdx = rawLines.length - 1;
+      const lines = rawLines
+        .map((l, idx) => {
+          if (idx === 0) {
+            return l.trimEnd();
+          }
+          if (idx === lastIdx) {
+            return l.trimStart();
+          }
+          return l.trim();
+        })
         .filter((l) => l.length > 0);
       return join(hardline, lines);
     }

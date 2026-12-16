@@ -1,7 +1,6 @@
 import { dirname } from "node:path";
 import {
   computeLineEdits,
-  ConfigValidationError,
   formatDocument,
   type ConfigLoader,
   type FormatterRegistry,
@@ -71,8 +70,7 @@ export async function provideDocumentEdits(
       ignoreResolver: deps.ignoreResolver
     });
   } catch (error) {
-    const code = error instanceof ConfigValidationError ? "CONFIG_ERROR" : "CONFIG_ERROR";
-    deps.diagnostics?.showError(`${label} ${code} - ${(error as Error).message}`);
+    deps.diagnostics?.showError(`${label} CONFIG_ERROR - ${(error as Error).message}`);
     return [];
   }
 
