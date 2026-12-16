@@ -365,16 +365,46 @@ export function printTypeScriptNode(node: t.Node, ctx: JsPrintContext): Doc | un
           ctx
         )
       );
-      const isMulti = (node.loc?.start.line ?? 0) !== (node.loc?.end.line ?? 0) || members.length > 2;
+      const danglingComments = ctx.attachments.dangling.get(node);
+      const hasLineBreakDangling =
+        danglingComments?.some((c) => c.type === "CommentLine" || c.value.includes("\n")) ??
+        false;
+      const inlineDangling = members.length === 0 && !hasLineBreakDangling;
+      const dangling = printDanglingComments(node, ctx, { inline: inlineDangling });
+      const isMulti =
+        (node.loc?.start.line ?? 0) !== (node.loc?.end.line ?? 0) ||
+        members.length > 2 ||
+        hasLineBreakDangling;
+      let innerDoc: Doc;
+      if (members.length === 0 && dangling.length === 0) {
+        innerDoc = "";
+      } else if (members.length === 0 && inlineDangling) {
+        innerDoc = [" ", ...dangling, " "];
+      } else if (isMulti) {
+        const lines: Doc[] = [];
+        if (members.length > 0) {
+          lines.push(join([",", hardline], members));
+        }
+        if (dangling.length > 0) {
+          if (lines.length > 0) lines.push(hardline);
+          lines.push(...dangling);
+        }
+        innerDoc = [indent([hardline, ...lines]), hardline];
+      } else {
+        innerDoc = [
+          " ",
+          join(", ", members),
+          ...(dangling.length > 0 ? [" ", ...dangling] : []),
+          " "
+        ];
+      }
       return concat([
         node.declare ? "declare " : "",
         node.const ? "const " : "",
         "enum ",
-        node.id.name,
+        ctx.printNode(node.id, node),
         printBlockOpen(ctx),
-        isMulti
-          ? [indent([hardline, join([",", hardline], members)]), hardline]
-          : [" ", join(", ", members), " "],
+        innerDoc,
         "}"
       ]);
     }
@@ -386,12 +416,37 @@ export function printTypeScriptNode(node: t.Node, ctx: JsPrintContext): Doc | un
       parts.push(ctx.printNode(node.id, node));
       if (node.body) {
         if (node.body.type === "TSModuleBlock") {
-          parts.push(
-            printBlockOpen(ctx),
-            indent([hardline, ...printStatementSequence(node.body.body, ctx)]),
-            hardline,
-            "}"
-          );
+          const bodyDocs = printStatementSequence(node.body.body, ctx, {
+            containerStartLine: node.body.loc?.start.line,
+            containerEndLine: node.body.loc?.end.line
+          });
+          const danglingComments = ctx.attachments.dangling.get(node.body);
+          const hasLineBreakDangling =
+            danglingComments?.some((c) => c.type === "CommentLine" || c.value.includes("\n")) ??
+            false;
+          const inlineDangling = bodyDocs.length === 0 && !hasLineBreakDangling;
+          const dangling = printDanglingComments(node.body, ctx, { inline: inlineDangling });
+          let blockDoc: Doc;
+          if (bodyDocs.length === 0 && dangling.length === 0) {
+            blockDoc = "{}";
+          } else if (bodyDocs.length === 0 && inlineDangling) {
+            blockDoc = concat(["{ ", ...dangling, " }"]);
+          } else {
+            blockDoc = concat([
+              "{",
+              indent([
+                hardline,
+                ...bodyDocs,
+                ...(dangling.length > 0
+                  ? [bodyDocs.length > 0 ? hardline : "", ...dangling]
+                  : [])
+              ]),
+              hardline,
+              "}"
+            ]);
+          }
+          const openSep = ctx.config.placeOpenBraceOnNewLine ? hardline : " ";
+          parts.push(openSep, withComments(node.body, blockDoc, ctx));
         } else {
           parts.push(".", ctx.printNode(node.body, node));
         }

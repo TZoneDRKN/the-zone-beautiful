@@ -118,8 +118,9 @@ function formatTokenList(
     const prev = tokens[i - 1];
 
     if (tok.type === "paren" && tok.raw === ")") {
+      const breakBeforeClose = tok.hasNewlineBefore || isScssLineComment(prev);
       if (parenDepth === 0) {
-        if (tok.hasNewlineBefore && i > 0) {
+        if (breakBeforeClose && i > 0) {
           hasTopLevelNewline = true;
           pushAtDepth(stack, hardline, 0);
         } else if (i > 0 && needsSpaceBetweenTokens(prev, tok)) {
@@ -135,12 +136,15 @@ function formatTokenList(
       const hasMultilineInside = body.some((item) => item === hardline);
       if (hasMultilineInside) {
         pushAtDepth(stack, indent(concat(body)), parenDepth);
-        if (tok.hasNewlineBefore) {
+        if (breakBeforeClose) {
           pushAtDepth(stack, hardline, parenDepth);
         }
         pushAtDepth(stack, ")", parenDepth);
       } else {
         pushAtDepth(stack, concat(body), parenDepth);
+        if (breakBeforeClose) {
+          pushAtDepth(stack, hardline, parenDepth);
+        }
         pushAtDepth(stack, ")", parenDepth);
       }
       continue;
@@ -166,7 +170,7 @@ function formatTokenList(
     const atom = formatTokenAtom(tok, options.quotePref, options.isScss, options.forceDoubleQuote);
     const inParenBodyFirst =
       (stack[parenDepth]?.length ?? 0) === 0 && parenDepth > 0;
-    if (tok.hasNewlineBefore && (i > 0 || parenDepth > 0)) {
+    if ((tok.hasNewlineBefore && (i > 0 || parenDepth > 0)) || (i > 0 && isScssLineComment(prev))) {
       if (parenDepth === 0 && i > 0) {
         hasTopLevelNewline = true;
       }

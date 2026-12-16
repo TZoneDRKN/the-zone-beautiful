@@ -383,4 +383,94 @@ describe("Critical JS/TS bug regressions", () => {
     expect(collapsed).toContain("    #secret(first: boolean, second: number) {}");
     expect(collapsed).toContain("    render(width: number, height: number) {},");
   });
+
+  it("prints generic ObjectMethod typeParameters after the key and honors placeOpenBraceOnNewLine", async () => {
+    const src = "const o = {\n  map<T>(x: T): T {\n    return x;\n  },\n};\n";
+    const standard = await runFormat(src);
+    expect(standard).toContain("    map<T>(x: T): T {");
+
+    const allman = await runFormat(src, { placeOpenBraceOnNewLine: true });
+    expect(allman).toContain("    map<T>(x: T): T\n    {");
+  });
+
+  it("preserves comments on default/namespace imports and formats string-literal import names with quotes config", async () => {
+    const src = [
+      'import /* def */ Foo from "./a";',
+      'import FooAfter /* after-def */ from "./b";',
+      'import /* ns */ * as NS from "./c";',
+      'import * as /* ns-id */ NS2 from "./d";',
+      'import { "foo-bar" as baz } from "./e";',
+      ""
+    ].join("\n");
+
+    const out = await runFormat(src, { quotes: "single" });
+    expect(out).toContain("import /* def */ Foo from './a';");
+    expect(out).toContain("import FooAfter /* after-def */ from './b';");
+    expect(out).toContain("import /* ns */ * as NS from './c';");
+    expect(out).toContain("import * as /* ns-id */ NS2 from './d';");
+    expect(out).toContain("import { 'foo-bar' as baz } from './e';");
+  });
+
+  it("keeps trailing // comments idempotent on try/catch/finally and do..while", async () => {
+    const src = [
+      "try {} // nota-try",
+      "catch (e) {",
+      "  x();",
+      "}",
+      "",
+      "try {",
+      "  a();",
+      "} // nota1",
+      "catch (e) {",
+      "  b();",
+      "} // nota2",
+      "finally {",
+      "  c();",
+      "}",
+      "",
+      "do {",
+      "  a();",
+      "} // nota-do",
+      "while (x);",
+      ""
+    ].join("\n");
+
+    const out = await runFormat(src, {}, "javascript", "try-do.js");
+    expect(out).toContain("try {} // nota-try\ncatch (e) {");
+    expect(out).toContain("} // nota1\ncatch (e) {");
+    expect(out).toContain("} // nota2\nfinally {");
+    expect(out).toContain("} // nota-do\nwhile (x);");
+  });
+
+  it("preserves dangling comments in empty enum, namespace, and switch containers without extra spaces", async () => {
+    const src = [
+      "enum Empty {}",
+      "enum WithBlock { /* vazio */ }",
+      "enum WithLine {",
+      "  // vazio",
+      "}",
+      "namespace EmptyNs {}",
+      "namespace NsBlock { /* vazio */ }",
+      "namespace NsLine {",
+      "  // vazio",
+      "}",
+      "switch (x) {}",
+      "switch (x) { /* vazio */ }",
+      "switch (x) {",
+      "  // vazio",
+      "}",
+      ""
+    ].join("\n");
+
+    const out = await runFormat(src);
+    expect(out).toContain("enum Empty {}");
+    expect(out).toContain("enum WithBlock { /* vazio */ }");
+    expect(out).toContain("enum WithLine {\n    // vazio\n}");
+    expect(out).toContain("namespace EmptyNs {}");
+    expect(out).toContain("namespace NsBlock { /* vazio */ }");
+    expect(out).toContain("namespace NsLine {\n    // vazio\n}");
+    expect(out).toContain("switch (x) {}");
+    expect(out).toContain("switch (x) { /* vazio */ }");
+    expect(out).toContain("switch (x) {\n    // vazio\n}");
+  });
 });

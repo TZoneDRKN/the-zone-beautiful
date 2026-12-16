@@ -341,12 +341,12 @@ export function printObjectMemberWithKey(
     } else {
       keyDoc = ctx.printNode(prop.key, prop);
     }
-    if (prop.typeParameters) parts.push(ctx.printNode(prop.typeParameters, prop));
     parts.push(
       keyDoc,
+      prop.typeParameters ? ctx.printNode(prop.typeParameters, prop) : "",
       printFunctionParamsDoc(prop.params, ctx, prop),
       prop.returnType ? ctx.printNode(prop.returnType, prop) : "",
-      " ",
+      ctx.config.placeOpenBraceOnNewLine ? hardline : " ",
       ctx.printNode(prop.body, prop)
     );
     return concat(parts);

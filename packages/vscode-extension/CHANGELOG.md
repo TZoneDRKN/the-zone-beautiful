@@ -1,5 +1,12 @@
 # Changelog
 
+## 0.2.4
+
+- **Generic `ObjectMethod` & Braces Fix:** Placed `typeParameters` after the method key (emitting `map<T>(x: T)` cleanly) and honored `placeOpenBraceOnNewLine` on `ObjectMethod` bodies.
+- **Import Specifiers & String Imports:** Wrapped `ImportDefaultSpecifier` and `ImportNamespaceSpecifier` (and namespace local identifiers) with comment preservation, and formatted ES2022 string-literal `ImportSpecifier` names according to `quotes`.
+- **Empty Containers & Trailing `//` Idempotency:** Prevented `enum`/`function`/empty-container comments from attaching onto preceding identifiers, added dangling comment rendering for empty `enum`, `namespace`, and `switch` blocks (removing extra inner spaces on `enum Foo {}`), and forced `hardline` before `catch`/`finally`/`while (` when preceded by trailing `//` comments.
+- **SCSS `//` Before Closing Paren:** Forced a line break before `)` in `formatTokenList` (`preserveNewlines`) whenever preceded by an SCSS `//` comment so closing parens like `$x: (1 // nota\n);` are never commented out.
+
 ## 0.2.3
 
 - **JS/TS Edge-Case & Precedence Fixes:** Enabled `@babel/parser` `decoratorAutoAccessors` and emitted `ClassAccessorProperty` modifiers in valid order (`declare`/`accessibility`/`static`/`abstract`/`override`/`readonly` before `accessor`), preserved comments attached to `else if` branches and block bodies (`withComments` + `"else"` separator), preserved dangling comments inside empty `export {}` statements, added ES2022 string-literal `local` export name formatting (`export { "foo-bar" as baz }`), and added precedence parentheses for non-null assertions (`(x as Foo)!`, `(x satisfies Foo)!`, `(<Foo>x)!`), non-optional access/call over optional chains (`(a?.b).c`, `(a?.b)()`), TS array element types (`(keyof T)[]`, `(infer U)[]`), and TS union/intersection function, constructor, and conditional types.

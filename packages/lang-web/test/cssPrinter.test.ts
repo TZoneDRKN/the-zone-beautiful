@@ -245,5 +245,22 @@ describe("CSS/SCSS printer, ignore directives, and range snapping", () => {
     expect(formattedUnbalanced).toContain("alpha");
     expect(formattedUnbalanced).toContain(") beta;");
     expect(await formatCss(formattedUnbalanced, "css")).toBe(formattedUnbalanced);
+
+    const scssParenLineComment = "$x: (1 // nota\n);\n";
+    const preservedParen = await formatCss(scssParenLineComment, "scss");
+    expect(preservedParen).toContain("// nota\n");
+    expect(preservedParen).toContain(");");
+    expect(await formatCss(preservedParen, "scss")).toBe(preservedParen);
+
+    const collapsedParen = await formatCss(scssParenLineComment, "scss", {
+      lineBreaks: { ...BUILT_IN_DEFAULTS.lineBreaks, cssRules: "collapse" }
+    });
+    expect(collapsedParen).toContain("// nota\n");
+    expect(collapsedParen).toContain(");");
+    expect(
+      await formatCss(collapsedParen, "scss", {
+        lineBreaks: { ...BUILT_IN_DEFAULTS.lineBreaks, cssRules: "collapse" }
+      })
+    ).toBe(collapsedParen);
   });
 });

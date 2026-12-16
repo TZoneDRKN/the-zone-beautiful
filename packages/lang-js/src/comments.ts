@@ -15,6 +15,7 @@ interface TokenLike {
 }
 
 const SEPARATOR_LABELS = new Set([",", ";", "?", ":", "=>", "{", "(", "[", "=", "else"]);
+const OPENING_DELIM_LABELS = new Set(["{", "(", "["]);
 const CLOSING_DELIM_LABELS = new Set(["}", ")", "]"]);
 
 function getChildNodes(node: t.Node): t.Node[] {
@@ -184,6 +185,7 @@ export function attachCommentsSingleOwner(file: t.File): {
       following !== undefined ? getTokensBetween(tokens, cEnd, following.start ?? 0) : [];
 
     const hasSepBefore = tokensBefore.some((tok) => SEPARATOR_LABELS.has(tok.type.label ?? ""));
+    const hasOpeningBefore = tokensBefore.some((tok) => OPENING_DELIM_LABELS.has(tok.type.label ?? ""));
     const hasClosingBefore = tokensBefore.some((tok) =>
       CLOSING_DELIM_LABELS.has(tok.type.label ?? "")
     );
@@ -201,7 +203,7 @@ export function attachCommentsSingleOwner(file: t.File): {
       pushComment(attachments.trailing, preceding, comment);
     } else if (following !== undefined && !hasClosingAfter) {
       pushComment(attachments.leading, following, comment);
-    } else if (preceding !== undefined && !hasClosingBefore) {
+    } else if (preceding !== undefined && !hasClosingBefore && !hasOpeningBefore) {
       pushComment(attachments.trailing, preceding, comment);
     } else {
       pushComment(attachments.dangling, enclosing, comment);

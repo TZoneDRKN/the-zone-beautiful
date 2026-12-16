@@ -373,6 +373,10 @@ function formatExportName(node: t.Identifier | t.StringLiteral, ctx: JsPrintCont
       );
 }
 
+function hasTrailingLineComment(node: t.Node | null | undefined, ctx: JsPrintContext): boolean {
+  return Boolean(node && ctx.attachments.trailing.get(node)?.some((c) => c.type === "CommentLine"));
+}
+
 function hasLeadingLineBreakComment(node: t.Node, ctx: JsPrintContext): boolean {
   const leading = ctx.attachments.leading.get(node);
   if (!leading || leading.length === 0) {
@@ -502,9 +506,7 @@ function printSingleStatement(
       return ";";
 
     case "IfStatement": {
-      const consequentHasTrailingLineComment =
-        ctx.attachments.trailing.get(stmt.consequent)?.some((c) => c.type === "CommentLine") ??
-        false;
+      const consequentHasTrailingLineComment = hasTrailingLineComment(stmt.consequent, ctx);
       const parts: Doc[] = [
         "if (",
         ctx.printNode(stmt.test, stmt, "test"),
@@ -547,7 +549,9 @@ function printSingleStatement(
       return concat([
         "do",
         printBodyWithBraces(stmt.body, ctx),
-        ctx.config.placeOpenBraceOnNewLine ? hardline : " ",
+        ctx.config.placeOpenBraceOnNewLine || hasTrailingLineComment(stmt.body, ctx)
+          ? hardline
+          : " ",
         "while (",
         ctx.printNode(stmt.test, stmt, "test"),
         ")",
@@ -589,15 +593,33 @@ function printSingleStatement(
     case "TryStatement": {
       const parts: Doc[] = ["try", printBodyWithBraces(stmt.block, ctx)];
       if (stmt.handler) {
-        const sep = ctx.config.placeOpenBraceOnNewLine ? hardline : " ";
-        parts.push(
-          sep,
-          stmt.handler.param ? ["catch (", ctx.printNode(stmt.handler.param, stmt.handler), ")"] : "catch",
-          printBodyWithBraces(stmt.handler.body, ctx)
+        const sep =
+          ctx.config.placeOpenBraceOnNewLine ||
+          hasTrailingLineComment(stmt.block, ctx) ||
+          hasLeadingLineBreakComment(stmt.handler, ctx)
+            ? hardline
+            : " ";
+        const handlerDoc = withComments(
+          stmt.handler,
+          concat([
+            stmt.handler.param ? ["catch (", ctx.printNode(stmt.handler.param, stmt.handler), ")"] : "catch",
+            printBodyWithBraces(stmt.handler.body, ctx)
+          ]),
+          ctx
         );
+        parts.push(sep, handlerDoc);
       }
       if (stmt.finalizer) {
-        const sep = ctx.config.placeOpenBraceOnNewLine ? hardline : " ";
+        const prevEndsWithLineComment = stmt.handler
+          ? hasTrailingLineComment(stmt.handler, ctx) ||
+            hasTrailingLineComment(stmt.handler.body, ctx)
+          : hasTrailingLineComment(stmt.block, ctx);
+        const sep =
+          ctx.config.placeOpenBraceOnNewLine ||
+          prevEndsWithLineComment ||
+          hasLeadingLineBreakComment(stmt.finalizer, ctx)
+            ? hardline
+            : " ";
         parts.push(sep, "finally", printBodyWithBraces(stmt.finalizer, ctx));
       }
       return concat(parts);
@@ -612,12 +634,33 @@ function printSingleStatement(
             : "";
         return withComments(c, concat([header, body]), ctx);
       });
+      const danglingComments = ctx.attachments.dangling.get(stmt);
+      const hasLineBreakDangling =
+        danglingComments?.some((c) => c.type === "CommentLine" || c.value.includes("\n")) ??
+        false;
+      const inlineDangling = cases.length === 0 && !hasLineBreakDangling;
+      const dangling = printDanglingComments(stmt, ctx, { inline: inlineDangling });
+      let bodyParts: Doc;
+      if (cases.length === 0 && dangling.length === 0) {
+        bodyParts = "";
+      } else if (cases.length === 0 && inlineDangling) {
+        bodyParts = [" ", ...dangling, " "];
+      } else {
+        bodyParts = [
+          indent([
+            hardline,
+            join(hardline, cases),
+            ...(dangling.length > 0 ? [cases.length > 0 ? hardline : "", ...dangling] : [])
+          ]),
+          hardline
+        ];
+      }
       return concat([
         "switch (",
         ctx.printNode(stmt.discriminant, stmt, "discriminant"),
         ")",
         printBlockOpen(ctx),
-        cases.length > 0 ? [indent([hardline, join(hardline, cases)]), hardline] : "",
+        bodyParts,
         "}"
       ]);
     }
@@ -663,8 +706,12 @@ function printSingleStatement(
         const namespaces = stmt.specifiers.filter((s) => s.type === "ImportNamespaceSpecifier");
         const named = stmt.specifiers.filter((s) => s.type === "ImportSpecifier");
         const segs: Doc[] = [];
-        for (const d of defaults) segs.push(d.local.name);
-        for (const n of namespaces) segs.push(`* as ${n.local.name}`);
+        for (const d of defaults) {
+          segs.push(withComments(d, ctx.printNode(d.local, d), ctx));
+        }
+        for (const ns of namespaces) {
+          segs.push(withComments(ns, concat(["* as ", ctx.printNode(ns.local, ns)]), ctx));
+        }
         if (named.length > 0) {
           const openStart = ctx.source.indexOf("{", stmt.start ?? 0);
           const closeEnd = ctx.source.indexOf("}", named[named.length - 1]!.end ?? openStart);
@@ -682,10 +729,7 @@ function printSingleStatement(
                 containerNode: stmt,
                 printItem: (s) => {
                   const typePrefix = s.importKind === "type" ? "type " : "";
-                  const impName =
-                    s.imported.type === "Identifier"
-                      ? s.imported.name
-                      : JSON.stringify(s.imported.value);
+                  const impName = formatExportName(s.imported, ctx);
                   return withComments(
                     s,
                     impName === s.local.name
