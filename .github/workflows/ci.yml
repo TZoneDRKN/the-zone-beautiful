@@ -35,11 +35,11 @@ jobs:
       - name: Typecheck VS Code extension
         run: npx tsc -p packages/vscode-extension/tsconfig.json
 
-      - name: Run test suite
-        run: npm test
-
       - name: Build bundles
         run: npm run build
+
+      - name: Run test suite
+        run: npm test
 
       - name: Audit and package .vsix release
         run: npm run audit:release

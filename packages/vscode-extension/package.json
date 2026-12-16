@@ -9,10 +9,14 @@
     "type": "git",
     "url": "https://github.com/TZoneDRKN/the-zone-beautiful"
   },
+  "homepage": "https://github.com/TZoneDRKN/the-zone-beautiful#readme",
+  "bugs": {
+    "url": "https://github.com/TZoneDRKN/the-zone-beautiful/issues"
+  },
   "icon": "assets/icon.png",
   "galleryBanner": {
-    "color": "#F5F5F7",
-    "theme": "light"
+    "color": "#0F0F12",
+    "theme": "dark"
   },
   "engines": {
     "vscode": "^1.85.0"

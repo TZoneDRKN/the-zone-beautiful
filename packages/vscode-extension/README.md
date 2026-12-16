@@ -4,29 +4,81 @@
 
 # The Zone Beautiful
 
-An independent, Prettier-free multi-language code formatter for VS Code that respects intentional manual line breaks by default.
+An independent, Prettier-free multi-language code formatter for VS Code that cleans indentation, spacing, quotes, semicolons, and trailing commas while **preserving intentional manual line breaks by default**.
 
-## Supported Languages (V1)
+## Why The Zone Beautiful?
 
-- JavaScript (`.js`, `.mjs`, `.cjs`) & JSX (`.jsx`)
-- TypeScript (`.ts`, `.mts`, `.cts`, `.d.ts`) & TSX (`.tsx`)
-- HTML (`.html`, `.htm`) with embedded `<script>` and `<style>` blocks
-- CSS (`.css`) & SCSS (`.scss`)
+Most opinionated formatters collapse or re-wrap carefully structured code whenever a line crosses or falls under `printWidth`. **The Zone Beautiful** defaults structural constructs to `"preserve"` — keeping your manual multi-line layout intact while enforcing clean, deterministic syntax rules.
+
+```ts
+// Before (messy indentation & mixed quotes, intentional multi-line layout)
+const   config = {
+    endpoint:   'https://api.example.com',
+      greeting: "don't break",
+   headers: {
+     Accept: "application/json",
+   }
+}
+
+// After (cleaned & aligned, manual line breaks & fewest-escapes quotes preserved)
+const config = {
+    endpoint: "https://api.example.com",
+    greeting: "don't break",
+    headers: {
+        Accept: "application/json",
+    },
+};
+```
+
+## Supported Languages
+
+| Language | Extensions | Parser Engine |
+|---|---|---|
+| JavaScript & JSX | `.js`, `.mjs`, `.cjs`, `.jsx` | `@babel/parser` |
+| TypeScript & TSX | `.ts`, `.mts`, `.cts`, `.d.ts`, `.tsx` | `@babel/parser` |
+| HTML (with embedded `<script>` & `<style>`) | `.html`, `.htm` | `parse5` + delegated JS/CSS |
+| CSS & SCSS | `.css`, `.scss` | `postcss` & `postcss-scss` |
 
 ## Key Capabilities
 
-- **Line Break Freedom (`preserve` | `collapse` | `expand`)**: Keep intentional multi-line JSX, objects, arrays, chains, HTML elements, and CSS selectors instead of aggressively flattening or expanding them.
-- **Configurable Spacing & Quotes**: Customize `tabWidth` (e.g., `2` or `4`), `useTabs`, `quotes`, `jsxQuotes`, `htmlQuotes`, fewest-escapes handling, and adaptive `"auto"` modes (`file`, `project-majority`, `project-follow`) alongside `quoteProps` and `operatorPosition`.
-- **Exact CLI & Editor Parity**: Reads `.tzonebeautiful.json` / `.tzonebeautiful.jsonc` (with glob `overrides`) and `.tzonebeautifulignore` identically to the `tzone-beautiful` (`tzb`) CLI.
-- **Minimal Diff Edits**: Computes surgical line edits (`computeLineEdits`) so cursors, folds, and git blame stay intact.
-- **Fail-Closed Safety**: Never rewrites source files on syntax errors or mismatched comment counts.
+- **Intentional Line-Break Freedom (`preserve` | `collapse` | `expand`)**: Configure 12 per-construct `lineBreaks.*` rules (objects, arrays, imports, exports, parameters, arguments, chains, JSX, HTML, CSS, and more) independently.
+- **Smart & Adaptive Quoting**: Separate `quotes` (JS/TS/CSS/SCSS), `jsxQuotes` (JSX attributes), and `htmlQuotes` (HTML attributes) with fewest-escapes preservation and adaptive `"auto"` modes (`"file"`, `"project-majority"`, `"project-follow"`).
+- **Rich Syntactic Formatting**: Full control over `tabWidth` (`1..16`), `useTabs`, `quoteProps` (`"preserve"` | `"as-needed"` | `"consistent"`), `operatorPosition` (`"end"` | `"start"`), `alignObjectProperties`, `placeOpenBraceOnNewLine` (Allman), `returnParentheses`, `semicolons`, `trailingComma`, and `arrowParens`.
+- **Minimal Diff Edits**: Computes line-granular edits (`computeLineEdits`) so editor cursors, folds, breakpoints, and undo history stay intact.
+- **Fail-Closed Safety**: Never rewrites files on syntax errors or mismatched comment counts — aborts cleanly with zero edits and reports diagnostics in Output.
+- **Shared Config & Ignore Parity**: Reads `.tzonebeautiful.json` / `.tzonebeautiful.jsonc` (with glob `overrides`) and `.tzonebeautifulignore` identically to the companion `tzone-beautiful` (`tzb`) CLI available in the source repository.
+
+## Quick Start
+
+1. Open the Command Palette (`Ctrl+Shift+P` / `Cmd+Shift+P`) and run **`The Zone Beautiful: Set as Default Formatter`**.
+2. Optionally enable Format on Save in VS Code `settings.json`:
+   ```json
+   {
+     "editor.formatOnSave": true
+   }
+   ```
+3. Run **`The Zone Beautiful: Create Configuration File`** (or create `.tzonebeautiful.json` at your project root):
+   ```json
+   {
+     "$schema": "https://raw.githubusercontent.com/TZoneDRKN/the-zone-beautiful/main/schemas/tzonebeautiful.schema.json",
+     "tabWidth": 4,
+     "quotes": "auto",
+     "autoQuoteMode": "project-follow",
+     "htmlQuotes": "double"
+   }
+   ```
 
 ## Commands
 
-- `The Zone Beautiful: Format Document`
-- `The Zone Beautiful: Set as Default Formatter`
-- `The Zone Beautiful: Create Configuration File`
-- `The Zone Beautiful: Show Output`
-- `The Zone Beautiful: Reset Learned Quote Preferences`
+- `The Zone Beautiful: Format Document` (`theZoneBeautiful.formatDocument`)
+- `The Zone Beautiful: Set as Default Formatter` (`theZoneBeautiful.setDefaultFormatter`)
+- `The Zone Beautiful: Create Configuration File` (`theZoneBeautiful.createConfigFile`)
+- `The Zone Beautiful: Show Output` (`theZoneBeautiful.showOutput`)
+- `The Zone Beautiful: Reset Learned Quote Preferences` (`theZoneBeautiful.resetQuotePreferences`)
 
-Source repository: [https://github.com/TZoneDRKN/the-zone-beautiful](https://github.com/TZoneDRKN/the-zone-beautiful)
+## Links & Feedback
+
+- **GitHub Repository:** [https://github.com/TZoneDRKN/the-zone-beautiful](https://github.com/TZoneDRKN/the-zone-beautiful)
+- **Technical Specification:** [https://github.com/TZoneDRKN/the-zone-beautiful/blob/main/docs/spec.md](https://github.com/TZoneDRKN/the-zone-beautiful/blob/main/docs/spec.md)
+- **Configuration JSON Schema:** [https://github.com/TZoneDRKN/the-zone-beautiful/blob/main/schemas/tzonebeautiful.schema.json](https://github.com/TZoneDRKN/the-zone-beautiful/blob/main/schemas/tzonebeautiful.schema.json)
+- **Report Issues & Feature Requests:** [https://github.com/TZoneDRKN/the-zone-beautiful/issues](https://github.com/TZoneDRKN/the-zone-beautiful/issues)

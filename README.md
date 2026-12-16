@@ -8,32 +8,140 @@
 
 # The Zone Beautiful
 
-An independent, customizable multi-language code formatter, CLI (`tzone-beautiful` / `tzb`), and VS Code extension (`TZoneDRKN.the-zone-beautiful`) built with an iterative Wadler-Lindig Doc IR engine and zero Prettier runtime dependency.
+[![CI](https://github.com/TZoneDRKN/the-zone-beautiful/actions/workflows/ci.yml/badge.svg)](https://github.com/TZoneDRKN/the-zone-beautiful/actions/workflows/ci.yml)
+[![Version](https://img.shields.io/badge/version-0.2.0-0F0F12)](./packages/vscode-extension/CHANGELOG.md)
+[![Node](https://img.shields.io/badge/node-%3E%3D20-0F0F12)](./package.json)
+[![License: MIT](https://img.shields.io/badge/license-MIT-C8102E)](./LICENSE)
 
-## Packages
+An independent, Prettier-free multi-language code formatter, CLI (`tzone-beautiful` / `tzb`), and VS Code extension (`TZoneDRKN.the-zone-beautiful`) powered by an iterative Wadler-Lindig Doc IR engine that preserves intentional manual line breaks by default.
 
-- [`packages/core`](./packages/core) — Doc IR builder & iterative printer, `preserveBreak`/`preserveGroup`, config/override loader, `.tzonebeautifulignore` resolver, fail-closed pipeline, and minimal `LineEdit` engine.
-- [`packages/lang-js`](./packages/lang-js) — JavaScript, JSX, TypeScript, and TSX parser (`@babel/parser`), single-owner comment attachment, and AST printer.
-- [`packages/lang-web`](./packages/lang-web) — HTML (`parse5` with embedded `<script>`/`<style>` delegation) and CSS/SCSS (`postcss` / `postcss-scss`) printers.
-- [`packages/cli`](./packages/cli) — Cross-platform `tzone-beautiful` / `tzb` CLI supporting `--write`, `--check`, `--stdin --stdin-filepath`, and `--init`.
-- [`packages/vscode-extension`](./packages/vscode-extension) — VS Code formatting extension (`DocumentFormattingEditProvider` and `DocumentRangeFormattingEditProvider`).
+## Why The Zone Beautiful?
 
-## Quick Start
+Opinionated formatters often collapse carefully aligned multi-line expressions or expand short blocks in ways that fight developer intent. **The Zone Beautiful** separates syntactic hygiene from layout decisions — structural constructs default to `"preserve"` while indentation, spacing, quotes, semicolons, and trailing commas are normalized deterministically.
 
-```bash
-npm install
-npm run typecheck
-npm test
-npm run build
+```ts
+// Input: messy spacing & mixed quotes, intentional multi-line structure
+const   service = {
+  endpoint:   'https://api.example.com',
+    fallbackMessage: "don't retry",
+  headers: {
+    Accept: "application/json",
+  }
+}
+
+// Output: clean indentation & fewest-escapes quoting, manual line breaks preserved
+const service = {
+    endpoint: "https://api.example.com",
+    fallbackMessage: "don't retry",
+    headers: {
+        Accept: "application/json",
+    },
+};
 ```
 
-## Customization Highlights
+## Supported Languages & Feature Highlights
 
-Configure per-project rules in `.tzonebeautiful.json` / `.tzonebeautiful.jsonc` (or VS Code `theZoneBeautiful.*` settings):
-- **Spacing & Layout:** `tabWidth` (`1..16`, e.g. `2` or `4`), `useTabs`, `printWidth`, `maxBlankLines`, and 12 per-construct `lineBreaks.*` modes (`"preserve"` | `"collapse"` | `"expand"`), plus per-language/glob `overrides`.
+| Language | Extensions | Parser Engine | Highlights |
+|---|---|---|---|
+| JavaScript & JSX | `.js`, `.mjs`, `.cjs`, `.jsx` | `@babel/parser` | ASI-safe `;` removal, legacy decorators fallback, JSX spacing & `jsxQuotes` |
+| TypeScript & TSX | `.ts`, `.mts`, `.cts`, `.d.ts`, `.tsx` | `@babel/parser` | Full TS syntax, `returnParentheses`, `quoteProps`, `operatorPosition` |
+| HTML | `.html`, `.htm` | `parse5` | Entity safety, `htmlWhitespaceSensitivity`, coordinated `<script>`/`<style>` delegation |
+| CSS & SCSS | `.css`, `.scss` | `postcss` / `postcss-scss` | Nesting, `$variables`, `@mixin`/`@use`/`@if`, Allman `@else`, `;` termination |
+
+- **12 Per-Construct Line Break Modes (`lineBreaks.*`):** Independently set `"preserve"`, `"collapse"`, or `"expand"` for objects, arrays, imports, exports, parameters, arguments, chains, ternaries, JSX attributes/children, HTML attributes, and CSS rules.
 - **Smart & Context-Aware Quoting:** Separate `quotes` (JS/TS/CSS/SCSS), `jsxQuotes` (JSX attributes), and `htmlQuotes` (HTML attributes) with fewest-escapes preservation and `"auto"` detection (`autoQuoteMode`: `"file"` | `"project-majority"` | `"project-follow"`).
-- **Syntax Styling:** `quoteProps`, `operatorPosition`, `semicolons`, `trailingComma`, `arrowParens`, `alignObjectProperties`, `placeOpenBraceOnNewLine`, and `returnParentheses`.
+- **Rich Syntactic Options:** `tabWidth` (`1..16`), `useTabs`, `printWidth`, `maxBlankLines`, `quoteProps`, `operatorPosition`, `semicolons`, `trailingComma`, `arrowParens`, `alignObjectProperties`, `placeOpenBraceOnNewLine`, and `returnParentheses`, all customizable per glob via `overrides`.
 
-See [docs/spec.md](./docs/spec.md) for the technical specification and [docs/roadmap.md](./docs/roadmap.md) for upcoming V2+ language support.
+## Architecture & Engineering Highlights
+
+The repository is structured as a strict TypeScript monorepo with a parser-free core boundary:
+
+| Package | Responsibility |
+|---|---|
+| [`packages/core`](./packages/core) | Parser-free Wadler-Lindig Doc IR & iterative printer, `preserveBreak`/`preserveGroup`, config/override loader, `.tzonebeautifulignore` resolver, fail-closed pipeline, smart-quote scanner, and Myers `LineEdit` engine |
+| [`packages/lang-js`](./packages/lang-js) | JS, JSX, TS, and TSX AST engine (`@babel/parser`), single-owner token-aware comment attachment, `tzone-ignore` directives, and range snapping |
+| [`packages/lang-web`](./packages/lang-web) | HTML (`parse5` with delegated `<script>`/`<style>` formatting) and CSS/SCSS (`postcss` / `postcss-scss`) printers |
+| [`packages/cli`](./packages/cli) | Cross-platform bundled CLI (`tzone-beautiful` / `tzb`) supporting `--write`, `--check`, `--stdin --stdin-filepath`, `--init`, and `project-majority` workspace scanning |
+| [`packages/vscode-extension`](./packages/vscode-extension) | VS Code extension (`DocumentFormattingEditProvider` and `DocumentRangeFormattingEditProvider`) with `project-follow` quote tracking and diagnostics UI |
+
+### Core Guarantees
+
+- **Zero Prettier & Zero External Runtime Dependencies:** Runs purely in Node.js with zero reliance on `prettier` or external system binaries.
+- **Iterative Doc IR Engine:** Stack-safe rendering prevents call-stack overflows on deeply nested ASTs.
+- **Strict Idempotency & Fail-Closed Guard:** Every format run verifies `format(format(code)) === format(code)` and aborts with zero edits if re-parsing fails or any comment is lost (`printedCommentCount === parsed.commentCount`).
+- **Minimal-Diff Editor Edits:** Myers line diff (`computeLineEdits`) preserves cursors, code folds, breakpoints, and blame history.
+- **Verified Performance Targets:** Benchmarked at `<= 50 ms` p95 on 1,000-line files across TSX, TS, HTML, and SCSS, and `<= 100 ms` extension cold load.
+
+## Quick Start & Local Development
+
+Requires **Node.js `>= 20.0.0`**. Build bundles before running the full test suite so CLI process-spawn integration tests run against the compiled binary:
+
+```bash
+npm ci
+npm run typecheck
+npx tsc -p packages/vscode-extension/tsconfig.json
+npm run build
+npm test
+npm run audit:release
+npm run bench
+```
+
+### Running the CLI Locally
+
+After `npm run build`, invoke the bundled CLI directly with Node.js (or link it globally via `npm link --workspace=packages/cli`):
+
+```bash
+node packages/cli/dist/cli.js --init
+node packages/cli/dist/cli.js --check .
+node packages/cli/dist/cli.js --write src/
+```
+
+### Installing the VS Code Extension Locally
+
+After `npm run build` and `npm run audit:release`, install the packaged `.vsix` directly in VS Code:
+
+```bash
+code --install-extension packages/vscode-extension/the-zone-beautiful-0.2.0.vsix --force
+```
+
+## Configuration Example
+
+Create `.tzonebeautiful.json` or `.tzonebeautiful.jsonc` at your repository root (or run `tzone-beautiful --init`):
+
+```json
+{
+  "$schema": "./schemas/tzonebeautiful.schema.json",
+  "tabWidth": 4,
+  "useTabs": false,
+  "quotes": "auto",
+  "jsxQuotes": "auto",
+  "htmlQuotes": "double",
+  "autoQuoteMode": "project-follow",
+  "semicolons": "always",
+  "trailingComma": "none",
+  "lineBreaks": {
+    "objects": "preserve",
+    "arrays": "preserve",
+    "jsxAttributes": "preserve",
+    "chains": "preserve"
+  },
+  "overrides": [
+    {
+      "files": ["*.css", "*.scss"],
+      "options": { "tabWidth": 2 }
+    }
+  ]
+}
+```
+
+## Documentation & Resources
+
+- **Technical Specification:** [docs/spec.md](./docs/spec.md)
+- **Product Requirements:** [docs/prd.md](./docs/prd.md)
+- **V2+ Language Roadmap:** [docs/roadmap.md](./docs/roadmap.md)
+- **Config JSON Schema:** [schemas/tzonebeautiful.schema.json](./schemas/tzonebeautiful.schema.json)
+- **Release Changelog:** [packages/vscode-extension/CHANGELOG.md](./packages/vscode-extension/CHANGELOG.md)
+- **Brand & Logo Guidelines:** [assets/brand/BRAND_GUIDELINES.md](./assets/brand/BRAND_GUIDELINES.md)
+- **License:** [MIT](./LICENSE)
 
 Repository: [https://github.com/TZoneDRKN/the-zone-beautiful](https://github.com/TZoneDRKN/the-zone-beautiful)
