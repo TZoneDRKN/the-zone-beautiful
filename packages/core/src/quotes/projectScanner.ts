@@ -7,6 +7,7 @@ import type { LanguageId } from "../plugin/types.js";
 import { scanSourceQuotes, type SourceQuoteScanResult } from "./scanner.js";
 
 const MAX_SCAN_FILES = 500;
+const MAX_WALK_FILES = 5000;
 const MAX_FILE_BYTES = 512 * 1024;
 
 const SKIPPED_DIRS = new Set([
@@ -54,7 +55,7 @@ async function collectProjectFiles(rootDir: string): Promise<string[]> {
   const results: string[] = [];
   const queue: string[] = [resolve(rootDir)];
 
-  while (queue.length > 0 && results.length < MAX_SCAN_FILES) {
+  while (queue.length > 0 && results.length < MAX_WALK_FILES) {
     const current = queue.shift()!;
     let entries;
     try {
@@ -65,7 +66,7 @@ async function collectProjectFiles(rootDir: string): Promise<string[]> {
 
     entries.sort((a, b) => a.name.localeCompare(b.name));
     for (const entry of entries) {
-      if (results.length >= MAX_SCAN_FILES) {
+      if (results.length >= MAX_WALK_FILES) {
         break;
       }
       if (entry.isDirectory()) {
@@ -132,7 +133,13 @@ export class ProjectQuoteScanner {
       };
     }
 
-    const cachedProject = this.projectCache.get(absRoot);
+    const cacheKey = JSON.stringify([
+      absRoot,
+      opts.explicitConfigPath ?? "",
+      opts.explicitIgnorePath ?? "",
+      opts.editorFormatting ?? null
+    ]);
+    const cachedProject = this.projectCache.get(cacheKey);
     if (cachedProject !== undefined) {
       return cachedProject;
     }
@@ -146,7 +153,11 @@ export class ProjectQuoteScanner {
     };
 
     const files = await collectProjectFiles(absRoot);
+    let keptCount = 0;
     for (const absFile of files) {
+      if (keptCount >= MAX_SCAN_FILES) {
+        break;
+      }
       const ignored = await opts.ignoreResolver.isIgnored(absFile, {
         workspaceRoot: absRoot,
         explicitIgnorePath: opts.explicitIgnorePath,
@@ -155,6 +166,7 @@ export class ProjectQuoteScanner {
       if (ignored) {
         continue;
       }
+      keptCount++;
 
       const ext = extname(absFile).toLowerCase();
       const languageId = EXT_TO_LANGUAGE[ext];
@@ -239,7 +251,7 @@ export class ProjectQuoteScanner {
     };
 
     const details: ProjectMajorityDetails = { hints: result, counts: totals };
-    this.projectCache.set(absRoot, details);
+    this.projectCache.set(cacheKey, details);
     return details;
   }
 }

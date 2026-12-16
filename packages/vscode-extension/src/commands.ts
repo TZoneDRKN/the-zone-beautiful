@@ -62,7 +62,8 @@ export async function createWorkspaceConfigFile(
     }
   }
 
+  const targetPath = existing ?? targetJson;
   const content = `${JSON.stringify(createStarterConfig(), null, 4)}\n`;
-  writeFileSync(targetJson, content, "utf8");
-  return { written: true, path: targetJson };
+  writeFileSync(targetPath, content, "utf8");
+  return { written: true, path: targetPath };
 }

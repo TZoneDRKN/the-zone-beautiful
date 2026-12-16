@@ -27,7 +27,7 @@ export interface JsPrintContext {
   readonly comments: readonly AttachedComment[];
   readonly tracker: CommentTracker;
   readonly printNode: PrintNodeFn;
-  readonly printTsNode: (node: t.Node) => Doc | undefined;
+  readonly printTsNode: (node: t.Node, parent?: t.Node) => Doc | undefined;
 }
 
 export function formatCommentText(comment: AttachedComment): Doc {
@@ -78,18 +78,26 @@ export function withComments(
   parts.push(innerDoc);
 
   if (trailing && trailing.length > 0) {
+    let brokeLine = false;
     for (const c of trailing) {
+      const nodeEnd = node.end ?? 0;
+      const cStart = c.start ?? 0;
+      const onSameLine =
+        !brokeLine && cStart >= nodeEnd && !ctx.source.slice(nodeEnd, cStart).includes("\n");
       if (c.type === "CommentLine") {
-        parts.push(lineSuffix([" ", printCommentNode(c, ctx)]));
+        if (onSameLine) {
+          parts.push(lineSuffix([" ", printCommentNode(c, ctx)]));
+          brokeLine = true;
+        } else {
+          parts.push(hardline, printCommentNode(c, ctx));
+          brokeLine = true;
+        }
       } else {
-        const nodeEnd = node.end ?? 0;
-        const cStart = c.start ?? 0;
-        const onSameLine =
-          cStart >= nodeEnd && !ctx.source.slice(nodeEnd, cStart).includes("\n");
         if (onSameLine) {
           parts.push(" ", printCommentNode(c, ctx));
         } else {
           parts.push(hardline, printCommentNode(c, ctx));
+          brokeLine = true;
         }
       }
     }

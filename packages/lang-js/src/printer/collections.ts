@@ -97,6 +97,25 @@ function computeTrailingComma(
   return hasTrailingCommaInSource(ctx.source, lastItem.end ?? 0, closeStartOffset);
 }
 
+function printEmptyContainer(
+  openDelim: string,
+  closeDelim: string,
+  containerNode: t.Node,
+  ctx: JsPrintContext
+): Doc {
+  const danglingComments = ctx.attachments.dangling.get(containerNode);
+  const hasLineBreakDangling =
+    danglingComments?.some((c) => c.type === "CommentLine" || c.value.includes("\n")) ?? false;
+  const dangling = printDanglingComments(containerNode, ctx, { inline: !hasLineBreakDangling });
+  if (dangling.length > 0) {
+    if (hasLineBreakDangling) {
+      return concat([openDelim, indent([hardline, ...dangling]), hardline, closeDelim]);
+    }
+    return concat([openDelim, ...dangling, closeDelim]);
+  }
+  return `${openDelim}${closeDelim}`;
+}
+
 /** Formats a delimited container with container-level preserveBreak expansion and trailing commas. */
 export function printDelimitedList<TItem extends t.Node>(
   opts: DelimitedListOptions<TItem>,
@@ -105,11 +124,7 @@ export function printDelimitedList<TItem extends t.Node>(
   const { items, openDelim, closeDelim, containerNode } = opts;
 
   if (items.length === 0) {
-    const dangling = printDanglingComments(containerNode, ctx, { inline: true });
-    if (dangling.length > 0) {
-      return concat([openDelim, ...dangling, closeDelim]);
-    }
-    return `${openDelim}${closeDelim}`;
+    return printEmptyContainer(openDelim, closeDelim, containerNode, ctx);
   }
 
   const nonNullItems = items.filter((it): it is TItem => it !== null);
@@ -131,16 +146,11 @@ export function printDelimitedList<TItem extends t.Node>(
     opts.canHaveTrailingComma as ((item: never) => boolean) | undefined
   );
 
-  const pad = opts.bracketSpacing ? " " : "";
   const outerBreakPad = opts.bracketSpacing ? line : softline;
 
   const itemDocs: Doc[] = [];
   for (let i = 0; i < items.length; i++) {
     const item = items[i];
-    if (item === null || item === undefined) {
-      itemDocs.push("");
-      continue;
-    }
     if (i > 0) {
       const prev = items[i - 1];
       const prevLeadingEnd =
@@ -148,7 +158,9 @@ export function printDelimitedList<TItem extends t.Node>(
           ? (ctx.attachments.trailing.get(prev)?.at(-1)?.loc?.end.line ?? prev.loc?.end.line)
           : undefined;
       const itemLeadingStart =
-        ctx.attachments.leading.get(item)?.[0]?.loc?.start.line ?? item.loc?.start.line;
+        item !== null && item !== undefined
+          ? (ctx.attachments.leading.get(item)?.[0]?.loc?.start.line ?? item.loc?.start.line)
+          : undefined;
       const gap =
         prevLeadingEnd !== undefined && itemLeadingStart !== undefined
           ? itemLeadingStart - prevLeadingEnd
@@ -161,6 +173,9 @@ export function printDelimitedList<TItem extends t.Node>(
           itemDocs.push(hardline);
         }
       }
+    }
+    if (item === null || item === undefined) {
+      continue;
     }
     itemDocs.push(opts.printItem(item, i));
   }
@@ -175,7 +190,7 @@ export function printDelimitedList<TItem extends t.Node>(
 
   const dangling = printDanglingComments(containerNode, ctx);
   const danglingDoc: Doc =
-    dangling.length > 0 ? [line, ...join(hardline, dangling)] : "";
+    dangling.length > 0 ? [line, ...dangling] : "";
 
   return preserveGroup(opts.mode, hasSourceBreak, [
     openDelim,
@@ -241,8 +256,7 @@ export function printFunctionParamsDoc(
     | t.ObjectMethod
 ): Doc {
   if (params.length === 0) {
-    const dangling = printDanglingComments(parent, ctx, { inline: true });
-    return dangling.length > 0 ? ["(", ...dangling, ")"] : "()";
+    return printEmptyContainer("(", ")", parent, ctx);
   }
   const nameEnd = "key" in parent ? parent.key.end : parent.id?.end;
   const searchFrom = parent.typeParameters?.end ?? nameEnd ?? parent.start ?? 0;
@@ -362,22 +376,39 @@ export function printObjectLike(
 ): Doc {
   const props = node.properties;
   if (props.length === 0) {
-    const dangling = printDanglingComments(node, ctx, { inline: true });
-    return dangling.length > 0 ? concat(["{", ...dangling, "}"]) : "{}";
+    return printEmptyContainer("{", "}", node, ctx);
   }
 
   const isObjectExpression = node.type === "ObjectExpression";
   const alignMode = isObjectExpression ? ctx.config.alignObjectProperties : "none";
+  const openEnd = (node.start ?? 0) + 1;
+  let closeStart = (node.end ?? 1) - 1;
+  if (node.type === "ObjectPattern") {
+    const afterPropsLimit =
+      (node as t.ObjectPattern).typeAnnotation?.start ?? node.end ?? 1;
+    const foundClose = ctx.source.lastIndexOf("}", afterPropsLimit - 1);
+    if (foundClose >= (props[props.length - 1]?.end ?? openEnd)) {
+      closeStart = foundClose;
+    }
+  }
   const firstStart = props[0]!.start ?? node.start ?? 0;
-  const lastEnd = props[props.length - 1]!.end ?? node.end ?? 0;
+  const lastEnd = props[props.length - 1]!.end ?? closeStart;
   const hasSourceBreak =
-    hasLineBreakBetween(ctx.source, (node.start ?? 0) + 1, firstStart) ||
+    hasLineBreakBetween(ctx.source, openEnd, firstStart) ||
     hasLineBreakBetween(ctx.source, firstStart, lastEnd) ||
-    hasLineBreakBetween(ctx.source, lastEnd, (node.end ?? 1) - 1);
+    hasLineBreakBetween(ctx.source, lastEnd, closeStart);
+
+  const estimatedFlatWidth =
+    props.reduce((acc, p, idx) => {
+      const spanLen =
+        typeof p.start === "number" && typeof p.end === "number" ? p.end - p.start : 8;
+      return acc + spanLen + (idx > 0 ? 2 : 0);
+    }, 2 + (ctx.config.bracketSpacing ? 2 : 0));
 
   const willBreak =
     ctx.config.lineBreaks.objectLiteral === "expand" ||
-    (ctx.config.lineBreaks.objectLiteral === "preserve" && hasSourceBreak);
+    (ctx.config.lineBreaks.objectLiteral === "preserve" && hasSourceBreak) ||
+    estimatedFlatWidth > ctx.config.printWidth;
 
   // Compute partition max key widths when multiline & alignMode !== "none"
   const keyWidths: Array<number | undefined> = props.map((p) =>
@@ -423,8 +454,8 @@ export function printObjectLike(
       items: props,
       openDelim: "{",
       closeDelim: "}",
-      openEndOffset: (node.start ?? 0) + 1,
-      closeStartOffset: (node.end ?? 1) - 1,
+      openEndOffset: openEnd,
+      closeStartOffset: closeStart,
       mode: ctx.config.lineBreaks.objectLiteral,
       bracketSpacing: ctx.config.bracketSpacing,
       trailingCommaCategory: "es5",

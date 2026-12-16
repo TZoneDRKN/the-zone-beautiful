@@ -171,4 +171,58 @@ describe("VS Code DocumentRangeFormattingEditProvider core adapter", () => {
     expect(cleared).toBe(1);
     expect(updatedSource).toContain("const obj = { a: 1, b: 2 };");
   });
+
+  it("formats statements inside class methods and snaps return statements cleanly without failing", async () => {
+    const dir = makeTempDir();
+    const source = [
+      "class Demo {",
+      "    run(x: number) {",
+      "        const a={k:1,m:2}",
+      "        return a.k+x",
+      "    }",
+      "}",
+      ""
+    ].join("\n");
+    const stmtOff = source.indexOf("const a=");
+    const edits = await provideRangeEdits(
+      {
+        uriScheme: "file",
+        filePath: join(dir, "cls.ts"),
+        workspaceFolderFsPath: dir,
+        languageId: "typescript",
+        text: source
+      },
+      { startOffset: stmtOff, endOffset: stmtOff + 8 },
+      {
+        registry: createRegistry(),
+        configLoader: new ConfigLoader(),
+        ignoreResolver: new IgnoreResolver(),
+        workspaceConfig: makeConfig({ enable: true })
+      }
+    );
+    expect(edits.length).toBeGreaterThan(0);
+    const applied = applyLineEdits(source, edits);
+    expect(applied).toContain("const a = { k: 1, m: 2 };");
+    expect(applied).toContain("return a.k+x");
+
+    const retOff = source.indexOf("return a.k+x");
+    const retEdits = await provideRangeEdits(
+      {
+        uriScheme: "file",
+        filePath: join(dir, "cls.ts"),
+        workspaceFolderFsPath: dir,
+        languageId: "typescript",
+        text: source
+      },
+      { startOffset: retOff, endOffset: retOff + 6 },
+      {
+        registry: createRegistry(),
+        configLoader: new ConfigLoader(),
+        ignoreResolver: new IgnoreResolver(),
+        workspaceConfig: makeConfig({ enable: true })
+      }
+    );
+    expect(retEdits.length).toBeGreaterThan(0);
+    expect(applyLineEdits(source, retEdits)).toContain("return a.k + x;");
+  });
 });

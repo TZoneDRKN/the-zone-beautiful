@@ -1,5 +1,5 @@
 import { existsSync, statSync } from "node:fs";
-import { resolve } from "node:path";
+import { isAbsolute, relative, resolve } from "node:path";
 import fg from "fast-glob";
 import type { FormatterRegistry, IgnoreResolver } from "@the-zone-beautiful/core";
 
@@ -12,8 +12,12 @@ function toPosixPattern(pattern: string): string {
   return pattern.replaceAll("\\", "/");
 }
 
-function isGlobPattern(pattern: string): boolean {
-  return /[*?{}\[\]!()]/.test(pattern);
+function isWithinOrEqual(target: string, root: string): boolean {
+  const rel = relative(resolve(root), resolve(target));
+  return (
+    rel === "" ||
+    (!isAbsolute(rel) && rel !== ".." && !rel.startsWith("../") && !rel.startsWith("..\\"))
+  );
 }
 
 export async function discoverTargetFiles(
@@ -29,7 +33,7 @@ export async function discoverTargetFiles(
     const posixPattern = toPosixPattern(rawPattern);
     const absCandidate = resolve(cwd, rawPattern);
 
-    if (!isGlobPattern(posixPattern) && existsSync(absCandidate)) {
+    if (existsSync(absCandidate)) {
       const stat = statSync(absCandidate);
       if (stat.isFile()) {
         if (registry.inferLanguageId(absCandidate) === undefined) {
@@ -41,8 +45,8 @@ export async function discoverTargetFiles(
       }
 
       if (stat.isDirectory()) {
-        const dirGlob = `${toPosixPattern(absCandidate)}/**/*`;
-        const matches = await fg(dirGlob, {
+        const matches = await fg("**/*", {
+          cwd: absCandidate,
           onlyFiles: true,
           absolute: true,
           dot: false,
@@ -76,7 +80,7 @@ export async function discoverTargetFiles(
   const kept: string[] = [];
   for (const file of [...candidateFiles].sort()) {
     const ignored = await ignoreResolver.isIgnored(file, {
-      workspaceRoot: cwd,
+      workspaceRoot: isWithinOrEqual(file, cwd) ? cwd : undefined,
       includeGitIgnore: true
     });
     if (!ignored) {

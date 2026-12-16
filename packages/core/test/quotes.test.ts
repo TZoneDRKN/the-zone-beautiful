@@ -108,6 +108,33 @@ describe("scanSourceQuotes lightweight scanner", () => {
     expect(htmlRes.anchors.htmlAttributes).toBe("double");
     expect(htmlRes.counts.htmlAttributes).toEqual({ single: 2, double: 1 });
   });
+
+  it("handles JSX tag comments, generic JSX components, DOCTYPE/CDATA in HTML, and string import aliases", () => {
+    const tsxWithCommentsAndGenerics = `
+      const x = (
+        <List<Item>
+          // don't break
+          className="foo"
+        />
+      );
+      const a = 'hello';
+      const b = 'world';
+    `;
+    const tsxRes = scanSourceQuotes(tsxWithCommentsAndGenerics, "typescriptreact");
+    expect(tsxRes.anchors.jsxAttributes).toBe("double");
+    expect(tsxRes.anchors.jsStrings).toBe("single");
+    expect(tsxRes.counts.jsStrings).toEqual({ single: 2, double: 0 });
+
+    const htmlDoctype = `<!DOCTYPE html PUBLIC "-//W3C//DTD XHTML 1.0//EN" "http://x">\n<div class='a'></div>`;
+    const htmlRes = scanSourceQuotes(htmlDoctype, "html");
+    expect(htmlRes.anchors.htmlAttributes).toBe("single");
+    expect(htmlRes.counts.htmlAttributes).toEqual({ single: 1, double: 0 });
+
+    const stringAlias = `import { "a-b" as ab } from 'mod';\ndeclare module "foo" { import x from 'bar'; }\nconst s = "str";`;
+    const jsRes = scanSourceQuotes(stringAlias, "typescript");
+    expect(jsRes.anchors.jsImports).toBe("single");
+    expect(jsRes.counts.jsImports).toEqual({ single: 2, double: 0 });
+  });
 });
 
 describe("ProjectQuoteScanner", () => {

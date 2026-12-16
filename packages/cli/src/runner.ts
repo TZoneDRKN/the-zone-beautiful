@@ -1,5 +1,5 @@
 import { access, readFile, writeFile } from "node:fs/promises";
-import { dirname, relative, resolve } from "node:path";
+import { dirname, isAbsolute, relative, resolve } from "node:path";
 import {
   ConfigLoader,
   formatDocument,
@@ -72,6 +72,17 @@ function emitWarnings(
     const loc = formatLocation(fileLabel, w.line, w.column);
     io.stderr(`[WARN] ${loc} ${w.code}: ${w.message}\n`);
   }
+}
+
+function effectiveWorkspaceRoot(targetPath: string, cwd: string): string | undefined {
+  const rel = relative(resolve(cwd), resolve(targetPath));
+  if (
+    rel === "" ||
+    (!isAbsolute(rel) && rel !== ".." && !rel.startsWith("../") && !rel.startsWith("..\\"))
+  ) {
+    return cwd;
+  }
+  return undefined;
 }
 
 function toDisplayRelative(cwd: string, absPath: string): string {
@@ -181,9 +192,10 @@ export async function runCli(argv: readonly string[], io: CliIO): Promise<0 | 1 
 
   if (args.mode === "stdin") {
     const absTarget = resolve(io.cwd, args.stdinFilepath!);
+    const wsRoot = effectiveWorkspaceRoot(absTarget, io.cwd);
     const source = await readAllStdin(io.stdin);
     const ignored = await ignoreResolver.isIgnored(absTarget, {
-      workspaceRoot: io.cwd,
+      workspaceRoot: wsRoot,
       includeGitIgnore: false
     });
     if (ignored) {
@@ -195,7 +207,7 @@ export async function runCli(argv: readonly string[], io: CliIO): Promise<0 | 1 
     try {
       resolvedConfig = await configLoader.resolveConfig({
         filePath: absTarget,
-        workspaceRoot: io.cwd,
+        workspaceRoot: wsRoot,
         explicitConfigPath
       });
     } catch (error) {
@@ -249,7 +261,6 @@ export async function runCli(argv: readonly string[], io: CliIO): Promise<0 | 1 
     const isSingleNonGlob =
       args.patterns.length === 1 &&
       discovery.files.length === 1 &&
-      !/[*?{}\[\]!()]/.test(args.patterns[0]!) &&
       resolve(io.cwd, args.patterns[0]!) === discovery.files[0]!;
 
     if (!isSingleNonGlob) {
@@ -265,7 +276,7 @@ export async function runCli(argv: readonly string[], io: CliIO): Promise<0 | 1 
     try {
       resolvedConfig = await configLoader.resolveConfig({
         filePath,
-        workspaceRoot: io.cwd,
+        workspaceRoot: effectiveWorkspaceRoot(filePath, io.cwd),
         explicitConfigPath
       });
     } catch (error) {
@@ -279,7 +290,13 @@ export async function runCli(argv: readonly string[], io: CliIO): Promise<0 | 1 
       resolvedConfig.configFilePath,
       filePath
     );
-    const source = await readFile(filePath, "utf8");
+    let source: string;
+    try {
+      source = await readFile(filePath, "utf8");
+    } catch (error) {
+      io.stderr(`[ERROR] ${rel} IO_ERROR: ${(error as Error).message}\n`);
+      return 2;
+    }
     const res = await formatDocument(registry, {
       source,
       filePath,
@@ -320,7 +337,7 @@ export async function runCli(argv: readonly string[], io: CliIO): Promise<0 | 1 
       try {
         resolvedConfig = await configLoader.resolveConfig({
           filePath,
-          workspaceRoot: io.cwd,
+          workspaceRoot: effectiveWorkspaceRoot(filePath, io.cwd),
           explicitConfigPath
         });
       } catch (error) {
@@ -340,7 +357,19 @@ export async function runCli(argv: readonly string[], io: CliIO): Promise<0 | 1 
         resolvedConfig.configFilePath,
         filePath
       );
-      const source = await readFile(filePath, "utf8");
+      let source: string;
+      try {
+        source = await readFile(filePath, "utf8");
+      } catch (error) {
+        return {
+          filePath,
+          relPath,
+          ok: false,
+          changed: false,
+          errorCode: "IO_ERROR",
+          errorMessage: (error as Error).message
+        };
+      }
       const res = await formatDocument(registry, {
         source,
         filePath,
@@ -362,7 +391,18 @@ export async function runCli(argv: readonly string[], io: CliIO): Promise<0 | 1 
       }
 
       if (args.mode === "write" && res.changed) {
-        await writeFile(filePath, res.formatted, "utf8");
+        try {
+          await writeFile(filePath, res.formatted, "utf8");
+        } catch (error) {
+          return {
+            filePath,
+            relPath,
+            ok: false,
+            changed: false,
+            errorCode: "IO_ERROR",
+            errorMessage: (error as Error).message
+          };
+        }
       }
 
       return {

@@ -21,6 +21,9 @@ export interface VsCodeConfigInspectResult<T> {
   readonly globalValue?: T | undefined;
   readonly workspaceValue?: T | undefined;
   readonly workspaceFolderValue?: T | undefined;
+  readonly globalLanguageValue?: T | undefined;
+  readonly workspaceLanguageValue?: T | undefined;
+  readonly workspaceFolderLanguageValue?: T | undefined;
 }
 
 export interface VsCodeConfigLike {
@@ -111,6 +114,11 @@ function readConfiguredValue<T>(workspaceConfig: VsCodeConfigLike, key: string):
   if (typeof workspaceConfig.inspect === "function") {
     const inspected = workspaceConfig.inspect<T>(key);
     if (inspected) {
+      if (inspected.workspaceFolderLanguageValue !== undefined) {
+        return inspected.workspaceFolderLanguageValue;
+      }
+      if (inspected.workspaceLanguageValue !== undefined) return inspected.workspaceLanguageValue;
+      if (inspected.globalLanguageValue !== undefined) return inspected.globalLanguageValue;
       if (inspected.workspaceFolderValue !== undefined) return inspected.workspaceFolderValue;
       if (inspected.workspaceValue !== undefined) return inspected.workspaceValue;
       if (inspected.globalValue !== undefined) return inspected.globalValue;

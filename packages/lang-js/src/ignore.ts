@@ -33,7 +33,8 @@ export function isNodeIgnored(node: t.Node, attachments: CommentAttachmentMap): 
 /** Pairs matching tzone-ignore-start / tzone-ignore-end directives across an ordered node list. */
 export function collectIgnoreRanges(
   comments: readonly (t.Comment | AttachedComment)[],
-  nodes: readonly t.Node[]
+  nodes: readonly t.Node[],
+  containerBounds?: { readonly start?: number | null | undefined; readonly end?: number | null | undefined }
 ): IgnoreSpan[] {
   if (nodes.length === 0 || comments.length === 0) {
     return [];
@@ -41,6 +42,8 @@ export function collectIgnoreRanges(
 
   const firstStart = nodes[0]!.start ?? 0;
   const lastEnd = nodes[nodes.length - 1]!.end ?? 0;
+  const boundStart = containerBounds?.start ?? undefined;
+  const boundEnd = containerBounds?.end ?? undefined;
 
   const spans: IgnoreSpan[] = [];
   let activeStartComment: t.Comment | undefined;
@@ -48,6 +51,12 @@ export function collectIgnoreRanges(
   for (const c of comments) {
     const cStart = c.start ?? 0;
     const cEnd = c.end ?? 0;
+    if (boundStart !== undefined && boundStart !== null && cStart < boundStart) {
+      continue;
+    }
+    if (boundEnd !== undefined && boundEnd !== null && cEnd > boundEnd) {
+      continue;
+    }
     // Ignore directives inside nested blocks are handled at that block's own level
     const insideChild = nodes.some((n) => (n.start ?? 0) < cStart && cEnd < (n.end ?? 0));
     if (insideChild) {

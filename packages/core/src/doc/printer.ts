@@ -14,6 +14,7 @@ export interface PrintOptions {
   readonly maxBlankLines: number;
   readonly trimTrailingWhitespace: boolean;
   readonly insertFinalNewline: boolean;
+  readonly initialIndentLevel?: number | undefined;
 }
 
 type PrintMode = "flat" | "break";
@@ -183,7 +184,10 @@ function computeBrokenGroups(root: Doc): WeakSet<GroupDoc> {
         stack.push((obj as IndentDoc).contents);
         break;
       case "if-break":
-        stack.push(obj.breakContents, obj.flatContents);
+        stack.push(obj.flatContents);
+        stack.push({ type: "__restore_groups__", saved: openGroups.slice() });
+        openGroups.length = 0;
+        stack.push(obj.breakContents);
         break;
       case "fill":
         for (let i = obj.parts.length - 1; i >= 0; i--) {
@@ -287,6 +291,41 @@ function hasOpenLineComment(pieces: readonly OutputPiece[]): boolean {
       i++;
     } else if (ch === "/" && next === "/") {
       return true;
+    } else if (ch === "/" && next !== undefined) {
+      // Skip regex literals like /'/ so quotes inside regexes don't mask a trailing // comment
+      let prevSig = "";
+      for (let p = i - 1; p >= 0; p--) {
+        const pc = lineText[p]!;
+        if (pc !== " " && pc !== "\t") {
+          prevSig = pc;
+          break;
+        }
+      }
+      if (prevSig === "" || "(=,[!&|?:;~+*%^<>/{}".includes(prevSig)) {
+        let j = i + 1;
+        let inClass = false;
+        let closedRegex = false;
+        while (j < lineText.length) {
+          const rc = lineText[j]!;
+          if (rc === "\\") {
+            j += 2;
+            continue;
+          }
+          if (rc === "[") {
+            inClass = true;
+          } else if (rc === "]" && inClass) {
+            inClass = false;
+          } else if (rc === "/" && !inClass) {
+            closedRegex = true;
+            i = j;
+            break;
+          }
+          j++;
+        }
+        if (closedRegex) {
+          continue;
+        }
+      }
     } else if (templateExprBraceDepths.length > 0) {
       if (ch === "{") {
         templateExprBraceDepths[templateExprBraceDepths.length - 1]!++;
@@ -316,10 +355,18 @@ function expandedStateFits(
   let width = widthRemaining;
   const stack: Command[] = [{ indent: initialIndent, mode: "break", doc: stateDoc }];
   const groupModes = new Map(initialGroupModes);
+  const suffixStack: Command[] = [];
+  let pendingSuffix = hasBufferedSuffix;
 
-  while (stack.length > 0) {
+  while (stack.length > 0 || suffixStack.length > 0) {
     if (width < 0) {
       return false;
+    }
+    if (stack.length === 0) {
+      while (suffixStack.length > 0) {
+        stack.push(suffixStack.pop()!);
+      }
+      continue;
     }
     const cmd = stack.pop()!;
     const { indent, mode, doc } = cmd;
@@ -365,7 +412,7 @@ function expandedStateFits(
             options,
             brokenGroups,
             groupModes,
-            hasBufferedSuffix,
+            pendingSuffix,
             width < options.printWidth
           )
             ? "flat"
@@ -402,7 +449,35 @@ function expandedStateFits(
             width -= 1;
           }
         } else {
+          if (suffixStack.length > 0) {
+            stack.push(cmd);
+            while (suffixStack.length > 0) {
+              stack.push(suffixStack.pop()!);
+            }
+            break;
+          }
           width = options.printWidth - (lineDoc.literal ? 0 : indent.value);
+        }
+        break;
+      }
+      case "line-suffix":
+        pendingSuffix = true;
+        suffixStack.push({ indent, mode, doc: node.contents });
+        break;
+      case "line-suffix-boundary":
+        if (suffixStack.length > 0) {
+          while (suffixStack.length > 0) {
+            stack.push(suffixStack.pop()!);
+          }
+        }
+        break;
+      case "fill": {
+        const fillNode = node as FillDoc;
+        for (let i = fillNode.parts.length - 1; i >= 0; i--) {
+          const part = fillNode.parts[i];
+          if (part !== undefined) {
+            stack.push({ indent, mode, doc: part });
+          }
         }
         break;
       }
@@ -410,6 +485,10 @@ function expandedStateFits(
         const lines = node.text.split("\n");
         if (width - lines[0]!.length < 0) {
           return false;
+        }
+        if (lines.length === 1) {
+          width -= lines[0]!.length;
+          break;
         }
         for (let i = 1; i < lines.length; i++) {
           if (options.printWidth - lines[i]!.length < 0) {
@@ -589,7 +668,8 @@ function fits(
   return false;
 }
 
-function trimTrailingSpacesOnLastPiece(pieces: OutputPiece[]): void {
+function trimTrailingSpacesOnLastPiece(pieces: OutputPiece[]): number {
+  let trimmed = 0;
   while (pieces.length > 0) {
     const last = pieces[pieces.length - 1]!;
     if (last.verbatim) {
@@ -605,6 +685,7 @@ function trimTrailingSpacesOnLastPiece(pieces: OutputPiece[]): void {
         break;
       }
     }
+    trimmed += text.length - end;
     if (end === 0) {
       pieces.pop();
       continue;
@@ -615,6 +696,7 @@ function trimTrailingSpacesOnLastPiece(pieces: OutputPiece[]): void {
     // Stop once we hit non-space characters or a newline boundary
     break;
   }
+  return trimmed;
 }
 
 function finalizePieces(
@@ -627,10 +709,10 @@ function finalizePieces(
   interface LineEntry {
     text: string;
     hasVerbatim: boolean;
-    endsWithVerbatim: boolean;
+    verbatimEndOffset: number;
   }
 
-  const lines: LineEntry[] = [{ text: "", hasVerbatim: false, endsWithVerbatim: false }];
+  const lines: LineEntry[] = [{ text: "", hasVerbatim: false, verbatimEndOffset: 0 }];
 
   for (const piece of pieces) {
     const text = piece.text;
@@ -640,13 +722,11 @@ function finalizePieces(
         current.text += text;
         if (piece.verbatim) {
           current.hasVerbatim = true;
-          current.endsWithVerbatim = true;
-        } else {
-          current.endsWithVerbatim = false;
+          current.verbatimEndOffset = current.text.length;
         }
       } else if (piece.verbatim) {
         current.hasVerbatim = true;
-        current.endsWithVerbatim = true;
+        current.verbatimEndOffset = current.text.length;
       }
       continue;
     }
@@ -660,27 +740,33 @@ function finalizePieces(
         current.text += part;
         if (piece.verbatim) {
           current.hasVerbatim = true;
-          current.endsWithVerbatim = true;
-        } else {
-          current.endsWithVerbatim = false;
+          current.verbatimEndOffset = current.text.length;
         }
       } else if (piece.verbatim) {
         current.hasVerbatim = true;
-        current.endsWithVerbatim = true;
+        current.verbatimEndOffset = current.text.length;
       }
       if (i < split.length - 1) {
-        lines.push({ text: "", hasVerbatim: piece.verbatim, endsWithVerbatim: piece.verbatim });
+        lines.push({ text: "", hasVerbatim: piece.verbatim, verbatimEndOffset: 0 });
       }
     }
   }
 
-  // Trim trailing whitespace on non-verbatim line tails
+  // Trim trailing whitespace on non-verbatim line tails (never trimming into verbatim content)
   if (options.trimTrailingWhitespace) {
     for (const entry of lines) {
-      if (!entry.endsWithVerbatim && entry.text.length > 0) {
-        const last = entry.text.charCodeAt(entry.text.length - 1);
-        if (last === 32 || last === 9) {
-          entry.text = entry.text.replace(/[ \t]+$/g, "");
+      if (entry.text.length > entry.verbatimEndOffset) {
+        let end = entry.text.length;
+        while (end > entry.verbatimEndOffset) {
+          const ch = entry.text.charCodeAt(end - 1);
+          if (ch === 32 || ch === 9) {
+            end--;
+          } else {
+            break;
+          }
+        }
+        if (end < entry.text.length) {
+          entry.text = entry.text.slice(0, end);
         }
       }
     }
@@ -726,14 +812,24 @@ export function printDocToString(
 ): string {
   const brokenGroups = computeBrokenGroups(doc);
   const pieces: OutputPiece[] = [];
-  const commands: Command[] = [{ indent: ROOT_INDENT, mode: "break", doc }];
+  const initialLevel = Math.max(0, options.initialIndentLevel ?? 0);
+  let initialIndent = ROOT_INDENT;
+  for (let i = 0; i < initialLevel; i++) {
+    initialIndent = makeIndent(initialIndent, options.tabWidth, options.useTabs);
+  }
+  const commands: Command[] = [{ indent: initialIndent, mode: "break", doc }];
   const lineSuffixes: Command[] = [];
   const groupModes = new Map<symbol, PrintMode>();
-  let pos = 0;
+  let pos = initialIndent.value;
+  let pendingInitialIndent = initialIndent.rendered;
 
   const pushPiece = (text: string, isVerbatim = false): void => {
     if (text.length === 0) {
       return;
+    }
+    if (pendingInitialIndent.length > 0) {
+      pieces.push({ text: pendingInitialIndent, verbatim: false });
+      pendingInitialIndent = "";
     }
     pieces.push({ text, verbatim: isVerbatim });
   };
@@ -885,10 +981,14 @@ export function printDocToString(
           break;
         }
         if (lineDoc.literal) {
+          pendingInitialIndent = "";
           pushPiece("\n", false);
           pos = 0;
         } else {
-          trimTrailingSpacesOnLastPiece(pieces);
+          pendingInitialIndent = "";
+          if (options.trimTrailingWhitespace) {
+            trimTrailingSpacesOnLastPiece(pieces);
+          }
           const indentStr = renderIndent(indent);
           pushPiece("\n" + indentStr, false);
           pos = indent.value;
@@ -917,9 +1017,11 @@ export function printDocToString(
       case "break-parent":
         break;
 
-      case "trim":
-        trimTrailingSpacesOnLastPiece(pieces);
+      case "trim": {
+        const trimmed = trimTrailingSpacesOnLastPiece(pieces);
+        pos = Math.max(0, pos - trimmed);
         break;
+      }
 
       case "verbatim":
         pushPiece(node.text, true);
@@ -945,8 +1047,8 @@ export function printDocToString(
         }
 
         const restFill: Doc = parts.length > 2 ? { type: "fill", parts: parts.slice(2) } : [];
-        const contentAndSepFit = fits(
-          { indent, mode: "flat", doc: [content, sep] },
+        const contentFits = fits(
+          { indent, mode: "flat", doc: content },
           [],
           remaining,
           options,
@@ -955,6 +1057,18 @@ export function printDocToString(
           lineSuffixes.length > 0,
           pos > 0
         );
+        const contentAndSepFit =
+          contentFits &&
+          fits(
+            { indent, mode: "flat", doc: [content, sep] },
+            [],
+            remaining,
+            options,
+            brokenGroups,
+            groupModes,
+            lineSuffixes.length > 0,
+            pos > 0
+          );
         const tripletFits =
           contentAndSepFit &&
           nextContent !== undefined &&
@@ -978,7 +1092,7 @@ export function printDocToString(
           });
           commands.push({
             indent,
-            mode: contentAndSepFit ? "flat" : "break",
+            mode: contentFits ? "flat" : "break",
             doc: content
           });
         } else {
@@ -989,7 +1103,7 @@ export function printDocToString(
           });
           commands.push({
             indent,
-            mode: contentAndSepFit ? "flat" : "break",
+            mode: contentFits ? "flat" : "break",
             doc: content
           });
         }

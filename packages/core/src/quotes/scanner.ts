@@ -125,6 +125,7 @@ function scanHtmlQuotes(
 ): void {
   let i = 0;
   const len = source.length;
+  const lowerSource = source.toLowerCase();
 
   while (i < len) {
     if (source.startsWith("<!--", i)) {
@@ -135,12 +136,35 @@ function scanHtmlQuotes(
 
     if (source[i] === "<") {
       const after = source[i + 1];
-      if (after && /[A-Za-z!]/.test(after)) {
+      if (after === "!") {
+        if (source.startsWith("<![CDATA[", i)) {
+          const close = source.indexOf("]]>", i + 9);
+          i = close === -1 ? len : close + 3;
+          continue;
+        }
+        let j = i + 2;
+        let quote: string | undefined;
+        while (j < len) {
+          const ch = source[j]!;
+          if (quote) {
+            if (ch === quote) quote = undefined;
+          } else if (ch === '"' || ch === "'") {
+            quote = ch;
+          } else if (ch === ">") {
+            j++;
+            break;
+          }
+          j++;
+        }
+        i = j;
+        continue;
+      }
+      if (after && /[A-Za-z]/.test(after)) {
         let j = i + 1;
         while (j < len && /[^\s/>]/.test(source[j]!)) {
           j++;
         }
-        const tagLower = source.slice(i + 1, j).toLowerCase();
+        const tagLower = lowerSource.slice(i + 1, j);
 
         while (j < len && source[j] !== ">") {
           const ch = source[j]!;
@@ -158,10 +182,12 @@ function scanHtmlQuotes(
 
         if (tagLower === "script" || tagLower === "style") {
           const closeTag = `</${tagLower}`;
-          const closeIdx = source.toLowerCase().indexOf(closeTag, i);
+          const closeIdx = lowerSource.indexOf(closeTag, i);
           if (closeIdx !== -1) {
             const gt = source.indexOf(">", closeIdx);
             i = gt === -1 ? len : gt + 1;
+          } else {
+            i = len;
           }
         }
         continue;
@@ -250,7 +276,7 @@ function looksLikeTypeScriptGenericParams(source: string, ltIdx: number): boolea
 
 type JsScanScope =
   | { kind: "js"; baseBraceDepth: number; inTemplateAfterBrace?: boolean }
-  | { kind: "jsxTag" }
+  | { kind: "jsxTag"; typeDepth: number }
   | { kind: "jsxChild" };
 
 function scanJsQuotes(
@@ -265,6 +291,7 @@ function scanJsQuotes(
   let lastPunct = "";
   let inImportOrExportFrom = false;
   let pendingFromKeyword = false;
+  let importBraceBase = 0;
   let braceDepth = 0;
 
   const scopes: JsScanScope[] = [{ kind: "js", baseBraceDepth: 0 }];
@@ -315,7 +342,7 @@ function scanJsQuotes(
           continue;
         }
         if (next !== undefined && /[A-Za-z_]/.test(next)) {
-          scopes.push({ kind: "jsxTag" });
+          scopes.push({ kind: "jsxTag", typeDepth: 0 });
           i++;
           continue;
         }
@@ -333,7 +360,22 @@ function scanJsQuotes(
     }
 
     if (top.kind === "jsxTag") {
-      if (ch === "/" && next === ">") {
+      if (ch === "/" && next === "/") {
+        const nl = source.indexOf("\n", i + 2);
+        i = nl === -1 ? len : nl + 1;
+        continue;
+      }
+      if (ch === "/" && next === "*") {
+        const close = source.indexOf("*/", i + 2);
+        i = close === -1 ? len : close + 2;
+        continue;
+      }
+      if (ch === "<") {
+        top.typeDepth++;
+        i++;
+        continue;
+      }
+      if (top.typeDepth === 0 && ch === "/" && next === ">") {
         scopes.pop();
         i += 2;
         lastWord = "";
@@ -341,6 +383,11 @@ function scanJsQuotes(
         continue;
       }
       if (ch === ">") {
+        if (top.typeDepth > 0) {
+          top.typeDepth--;
+          i++;
+          continue;
+        }
         scopes[scopes.length - 1] = { kind: "jsxChild" };
         i++;
         continue;
@@ -420,13 +467,16 @@ function scanJsQuotes(
 
     if (ch === '"' || ch === "'") {
       const { endIdx, innerRaw, closed } = scanQuotedString(source, i, false, true);
+      const inSpecifiers = inImportOrExportFrom && braceDepth > importBraceBase;
       if (closed) {
         const isImport =
           inImportOrExportFrom && (pendingFromKeyword || (lastWord === "import" && lastPunct === ""));
         recordQuote(anchors, counts, isImport ? "jsImports" : "jsStrings", ch, innerRaw, true);
       }
-      inImportOrExportFrom = false;
-      pendingFromKeyword = false;
+      if (!inSpecifiers) {
+        inImportOrExportFrom = false;
+        pendingFromKeyword = false;
+      }
       lastWord = "";
       lastPunct = ch;
       i = endIdx + 1;
@@ -442,14 +492,15 @@ function scanJsQuotes(
       let j = i + 1;
       while (j < len && /[A-Za-z0-9_$]/.test(source[j]!)) j++;
       const word = source.slice(i, j);
-      if ((word === "import" || word === "export") && top.baseBraceDepth === 0) {
+      if ((word === "import" || word === "export") && lastPunct !== ".") {
         inImportOrExportFrom = true;
         pendingFromKeyword = false;
-      } else if (word === "from" && inImportOrExportFrom && braceDepth === top.baseBraceDepth) {
+        importBraceBase = braceDepth;
+      } else if (word === "from" && inImportOrExportFrom && braceDepth === importBraceBase) {
         pendingFromKeyword = true;
       } else if (
         inImportOrExportFrom &&
-        braceDepth === top.baseBraceDepth &&
+        braceDepth === importBraceBase &&
         (word === "const" ||
           word === "let" ||
           word === "var" ||
@@ -495,7 +546,7 @@ function scanJsQuotes(
         i += 2;
         continue;
       }
-      scopes.push({ kind: "jsxTag" });
+      scopes.push({ kind: "jsxTag", typeDepth: 0 });
       lastWord = "";
       lastPunct = "<";
       i++;

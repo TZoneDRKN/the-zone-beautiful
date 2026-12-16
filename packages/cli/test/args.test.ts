@@ -60,5 +60,10 @@ describe("CLI parseArgs argument parser & conflict validation", () => {
 
     const bogus = parseCliArgs(["--bogus"]);
     expect(bogus.ok).toBe(false);
+
+    const stdinCheck = parseCliArgs(["--stdin", "--check", "--stdin-filepath", "a.ts"]);
+    expect(stdinCheck.ok).toBe(false);
+    const stdinWrite = parseCliArgs(["--stdin", "--write", "--stdin-filepath", "a.ts"]);
+    expect(stdinWrite.ok).toBe(false);
   });
 });

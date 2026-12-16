@@ -89,4 +89,16 @@ describe("VS Code extension commands", () => {
       "editor.defaultFormatter": "TZoneDRKN.the-zone-beautiful"
     });
   });
+
+  it("overwrites existing .tzonebeautiful.jsonc in place instead of creating a second .json file", async () => {
+    const dir = makeTempDir();
+    const jsoncPath = join(dir, ".tzonebeautiful.jsonc");
+    writeFileSync(jsoncPath, "// old\n{\n  \"tabWidth\": 2\n}\n", "utf8");
+
+    const res = await createWorkspaceConfigFile(dir, async () => true);
+    expect(res.written).toBe(true);
+    expect(res.path).toBe(jsoncPath);
+    expect(existsSync(join(dir, ".tzonebeautiful.json"))).toBe(false);
+    expect(readFileSync(jsoncPath, "utf8")).toContain('"tabWidth": 4');
+  });
 });

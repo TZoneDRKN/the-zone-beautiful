@@ -55,6 +55,7 @@ export interface FormatEmbeddedOptions {
   readonly baseIndentLevel?: number | undefined;
   readonly rangeOffset?: number | undefined;
   readonly autoQuoteHints?: AutoQuoteHints | undefined;
+  readonly indentOutput?: boolean | undefined;
 }
 
 export interface FormatContext {

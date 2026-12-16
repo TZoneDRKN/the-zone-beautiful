@@ -34,16 +34,18 @@ export function findHtmlEnclosingRange(
       }
       const el = item as HtmlElement;
       const loc = el.sourceCodeLocation;
+      const tplContent = (el as unknown as { content?: HtmlDocumentFragment }).content;
+      const children = tplContent ? tplContent.childNodes : el.childNodes;
       if (loc && loc.startOffset <= selStart && loc.endOffset >= selEnd) {
         best = el;
         bestDepth = depth;
-        if (el.childNodes && el.childNodes.length > 0) {
-          visit(el.childNodes, depth + 1);
+        if (children && children.length > 0) {
+          visit(children, depth + 1);
         }
         return;
       }
-      if (!loc && el.childNodes && el.childNodes.length > 0) {
-        visit(el.childNodes, depth);
+      if (!loc && children && children.length > 0) {
+        visit(children, depth);
       }
     }
   };
@@ -73,7 +75,7 @@ export function findHtmlEnclosingRange(
         return {
           startOffset: bodyStart,
           endOffset: bodyEnd,
-          baseIndentLevel: bestDepth + 1,
+          baseIndentLevel: computeIndentLevel(ctx.source, loc.startOffset, ctx.config.tabWidth) + 1,
           embedded: {
             languageId: embeddedLang,
             startOffset: bodyStart,

@@ -27,6 +27,38 @@ export function getRawCssString(
   return (isScss ? rawObj?.scss : undefined) ?? rawObj?.raw;
 }
 
+function skipScssInterpolation(raw: string, startIdx: number): number {
+  let i = startIdx + 2;
+  let depth = 1;
+  while (i < raw.length && depth > 0) {
+    const ch = raw[i];
+    if (ch === "'" || ch === '"') {
+      const q = ch;
+      i++;
+      while (i < raw.length) {
+        if (raw[i] === "\\") {
+          i += 2;
+          continue;
+        }
+        if (raw[i] === "#" && raw[i + 1] === "{") {
+          i = skipScssInterpolation(raw, i);
+          continue;
+        }
+        if (raw[i] === q) {
+          i++;
+          break;
+        }
+        i++;
+      }
+      continue;
+    }
+    if (ch === "{") depth++;
+    else if (ch === "}") depth--;
+    i++;
+  }
+  return i;
+}
+
 /**
  * Counts CSS block comments and (in SCSS mode) inline `//` comments inside a
  * PostCSS raw string while respecting quoted strings and unquoted `url(...)`.
@@ -50,6 +82,10 @@ export function countRawCssComments(raw: string | undefined, isScss: boolean): n
         i += 2;
         continue;
       }
+      if (isScss && ch === "#" && next === "{") {
+        i = skipScssInterpolation(raw, i);
+        continue;
+      }
       if (ch === "'") {
         inSingle = false;
       }
@@ -60,6 +96,10 @@ export function countRawCssComments(raw: string | undefined, isScss: boolean): n
     if (inDouble) {
       if (ch === "\\") {
         i += 2;
+        continue;
+      }
+      if (isScss && ch === "#" && next === "{") {
+        i = skipScssInterpolation(raw, i);
         continue;
       }
       if (ch === '"') {
@@ -145,7 +185,7 @@ export function countCommentsInCssRoot(root: Root, isScss: boolean): number {
     }
 
     if (node.type === "rule") {
-      count += countRawCssComments(node.raws.selector?.raw, isScss);
+      count += countRawCssComments(getRawCssString(node.raws.selector, isScss), isScss);
       count += countRawCssComments(node.raws.between, isScss);
       return;
     }
@@ -225,7 +265,8 @@ function findDisallowedLineComment(source: string): { line: number; column: numb
     if ((ch === "u" || ch === "U") && source.slice(i, i + 4).toLowerCase() === "url(") {
       i += 4;
       let urlQuote: string | null = null;
-      while (i < source.length) {
+      let parenDepth = 1;
+      while (i < source.length && parenDepth > 0) {
         const uCh = source[i];
         if (uCh === "\n") {
           line++;
@@ -240,11 +281,28 @@ function findDisallowedLineComment(source: string): { line: number; column: numb
             urlQuote = null;
           }
         } else {
+          if (uCh === "/" && source[i + 1] === "*") {
+            i += 2;
+            while (i < source.length && !(source[i] === "*" && source[i + 1] === "/")) {
+              if (source[i] === "\n") {
+                line++;
+                lineStart = i + 1;
+              }
+              i++;
+            }
+            i += 2;
+            continue;
+          }
           if (uCh === "'" || uCh === '"') {
             urlQuote = uCh;
+          } else if (uCh === "(") {
+            parenDepth++;
           } else if (uCh === ")") {
-            i++;
-            break;
+            parenDepth--;
+            if (parenDepth === 0) {
+              i++;
+              break;
+            }
           }
         }
         i++;
@@ -266,6 +324,11 @@ function findDisallowedLineComment(source: string): { line: number; column: numb
     }
 
     if (ch === "/" && next === "/") {
+      // Allow URI schemes such as https://example.com in unquoted custom properties
+      if (i > 0 && source[i - 1] === ":") {
+        i += 2;
+        continue;
+      }
       return { line, column: i - lineStart + 1 };
     }
 

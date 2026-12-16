@@ -10,7 +10,7 @@ import {
   softline,
   type Doc
 } from "@the-zone-beautiful/core";
-import { withComments, type JsPrintContext } from "./context.js";
+import { printCommentNode, withComments, type JsPrintContext } from "./context.js";
 import { printDelimitedList } from "./collections.js";
 import { needsParens } from "./parens.js";
 
@@ -84,6 +84,14 @@ export function tryPrintMethodChain(
         break;
       }
     }
+    if (
+      link.node !== expr &&
+      ((ctx.attachments.leading.get(link.node)?.length ?? 0) > 0 ||
+        (ctx.attachments.trailing.get(link.node)?.length ?? 0) > 0)
+    ) {
+      hasSourceBreak = true;
+      break;
+    }
   }
 
   const rootKey = chain.links[0]!.kind === "call" ? "callee" : "object";
@@ -98,10 +106,35 @@ export function tryPrintMethodChain(
     if (link.kind === "member") {
       const m = link.node as t.MemberExpression | t.OptionalMemberExpression;
       const opt = m.type === "OptionalMemberExpression" && m.optional ? "?." : "";
-      const propDoc = m.computed
-        ? concat(["[", ctx.printNode(m.property, m, "property"), "]"])
-        : ctx.printNode(m.property, m, "property");
-      const memberSeg = m.computed ? [opt, propDoc] : [opt || ".", propDoc];
+      const propLeading =
+        !m.computed ? ctx.attachments.leading.get(m.property) : undefined;
+      let propDoc: Doc;
+      let preDotComments: Doc[] = [];
+      if (!m.computed && propLeading && propLeading.length > 0 && m.property.type === "Identifier") {
+        preDotComments = propLeading.map((c) => [printCommentNode(c, ctx), hardline]);
+        const propTrailing = ctx.attachments.trailing.get(m.property);
+        if (propTrailing && propTrailing.length > 0) {
+          const savedLeading = propLeading.slice();
+          // Print Identifier with only its trailing comments via printNodeCore fallback
+          const trailingParts: Doc[] = [];
+          for (const tc of propTrailing) {
+            trailingParts.push(
+              tc.type === "CommentLine" ? [" ", printCommentNode(tc, ctx)] : [" ", printCommentNode(tc, ctx)]
+            );
+          }
+          void savedLeading;
+          propDoc = concat([m.property.name, ...trailingParts]);
+        } else {
+          propDoc = m.property.name;
+        }
+      } else {
+        propDoc = m.computed
+          ? concat(["[", ctx.printNode(m.property, m, "property"), "]"])
+          : ctx.printNode(m.property, m, "property");
+      }
+      const memberSegCore = m.computed ? [opt, propDoc] : [...preDotComments, opt || ".", propDoc];
+      const memberSeg: Doc =
+        m !== expr ? withComments(m, concat(memberSegCore), ctx) : concat(memberSegCore);
 
       // Keep trailing call arguments attached to this member link (e.g., .map(fn))
       const next = chain.links[i + 1];
@@ -109,12 +142,14 @@ export function tryPrintMethodChain(
         const call = next.node as t.CallExpression | t.OptionalCallExpression;
         const callOpt = call.type === "OptionalCallExpression" && call.optional ? "?." : "";
         const typeArgs = call.typeParameters ? ctx.printNode(call.typeParameters, call) : "";
+        const openSearchFrom = call.typeParameters?.end ?? call.callee.end ?? 0;
+        const openParenIdx = ctx.source.indexOf("(", openSearchFrom);
         const argsDoc = printDelimitedList(
           {
             items: call.arguments,
             openDelim: "(",
             closeDelim: ")",
-            openEndOffset: (call.typeParameters?.end ?? call.callee.end ?? 0) + 1,
+            openEndOffset: openParenIdx >= 0 ? openParenIdx + 1 : openSearchFrom + 1,
             closeStartOffset: (call.end ?? 1) - 1,
             mode: ctx.config.lineBreaks.callArgs,
             bracketSpacing: false,
@@ -124,12 +159,14 @@ export function tryPrintMethodChain(
           },
           ctx
         );
-        linkDocs.push(breakBeforeMember, ...memberSeg, callOpt, typeArgs, argsDoc);
+        const callCore = concat([memberSeg, callOpt, typeArgs, argsDoc]);
+        const wrappedCall = call !== expr ? withComments(call, callCore, ctx) : callCore;
+        linkDocs.push(breakBeforeMember, wrappedCall);
         i += 2;
         continue;
       }
 
-      linkDocs.push(breakBeforeMember, ...memberSeg);
+      linkDocs.push(breakBeforeMember, memberSeg);
       i++;
       continue;
     }
@@ -138,12 +175,14 @@ export function tryPrintMethodChain(
     const call = link.node as t.CallExpression | t.OptionalCallExpression;
     const callOpt = call.type === "OptionalCallExpression" && call.optional ? "?." : "";
     const typeArgs = call.typeParameters ? ctx.printNode(call.typeParameters, call) : "";
+    const openSearchFrom = call.typeParameters?.end ?? call.callee.end ?? 0;
+    const openParenIdx = ctx.source.indexOf("(", openSearchFrom);
     const argsDoc = printDelimitedList(
       {
         items: call.arguments,
         openDelim: "(",
         closeDelim: ")",
-        openEndOffset: (call.typeParameters?.end ?? call.callee.end ?? 0) + 1,
+        openEndOffset: openParenIdx >= 0 ? openParenIdx + 1 : openSearchFrom + 1,
         closeStartOffset: (call.end ?? 1) - 1,
         mode: ctx.config.lineBreaks.callArgs,
         bracketSpacing: false,
@@ -153,7 +192,8 @@ export function tryPrintMethodChain(
       },
       ctx
     );
-    linkDocs.push(callOpt, typeArgs, argsDoc);
+    const callCore = concat([callOpt, typeArgs, argsDoc]);
+    linkDocs.push(call !== expr ? withComments(call, callCore, ctx) : callCore);
     i++;
   }
 

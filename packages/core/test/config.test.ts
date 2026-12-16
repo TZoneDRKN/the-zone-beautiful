@@ -233,5 +233,39 @@ describe("Configuration discovery, validation, overrides & ignore engine", () =>
         explicitIgnorePath: altIgnore
       })
     ).toBe(true);
+
+    // Negation patterns across .gitignore and .tzonebeautifulignore + ..foo.ts filename
+    writeFileSync(join(root, ".gitignore"), "*.gen.ts\n", "utf8");
+    writeFileSync(join(root, ".tzonebeautifulignore"), "generated/\n*.min.js\n!keep.gen.ts\n", "utf8");
+    resolver.invalidateCache();
+    expect(
+      await resolver.isIgnored(join(root, "keep.gen.ts"), {
+        workspaceRoot: root,
+        includeGitIgnore: true
+      })
+    ).toBe(false);
+    expect(
+      await resolver.isIgnored(join(root, "..foo.ts"), {
+        workspaceRoot: root,
+        includeGitIgnore: true
+      })
+    ).toBe(false);
+  });
+
+  it("handles UTF-8 BOM in .tzonebeautiful.jsonc, ..foo paths, and backslash override globs", async () => {
+    const root = createTempDir();
+    mkdirSync(join(root, "src"), { recursive: true });
+    writeFileSync(
+      join(root, ".tzonebeautiful.jsonc"),
+      `\uFEFF{\n  // BOM + comment\n  "tabWidth": 2,\n  "overrides": [{ "files": ["src\\\\*.ts"], "options": { "tabWidth": 6 } }]\n}\n`,
+      "utf8"
+    );
+    const loader = new ConfigLoader();
+    const res = await loader.resolveConfig({
+      filePath: join(root, "src", "..foo.ts"),
+      workspaceRoot: root
+    });
+    expect(res.source).toBe("project");
+    expect(res.config.tabWidth).toBe(6);
   });
 });

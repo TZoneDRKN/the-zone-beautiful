@@ -19,6 +19,7 @@ export interface FormatDocumentInput {
   readonly filePath?: string | undefined;
   readonly config: ResolvedConfig;
   readonly autoQuoteHints?: AutoQuoteHints | undefined;
+  readonly baseIndentLevel?: number | undefined;
 }
 
 function offsetToLineColumn(source: string, offset: number): { line: number; column: number } {
@@ -153,10 +154,10 @@ export async function formatDocument(
       opts?: FormatEmbeddedOptions
     ): Promise<FormatResult> {
       const baseIndentLevel = opts?.baseIndentLevel ?? 0;
-      const effectivePrintWidth = Math.max(
-        40,
-        input.config.printWidth - baseIndentLevel * input.config.tabWidth
-      );
+      const indentOutput = Boolean(opts?.indentOutput && baseIndentLevel > 0);
+      const effectivePrintWidth = indentOutput
+        ? input.config.printWidth
+        : Math.max(40, input.config.printWidth - baseIndentLevel * input.config.tabWidth);
       const embeddedConfig: ResolvedConfig = {
         ...input.config,
         printWidth: effectivePrintWidth,
@@ -171,7 +172,8 @@ export async function formatDocument(
         languageId: embeddedLang,
         ...(filePath !== undefined ? { filePath } : {}),
         config: embeddedConfig,
-        ...(mergedHints !== undefined ? { autoQuoteHints: mergedHints } : {})
+        ...(mergedHints !== undefined ? { autoQuoteHints: mergedHints } : {}),
+        ...(indentOutput ? { baseIndentLevel } : {})
       });
       if (!embeddedResult.ok) {
         const mapped = mapEmbeddedPosition(
@@ -193,9 +195,21 @@ export async function formatDocument(
   };
 
   // Stage 2: Plugin initialization & fail-closed input parse
-  let parsed: ParsedUnit;
   try {
     await registry.ensureInitialized(plugin);
+  } catch (err) {
+    const loc = extractLocation(err);
+    return makeFailure(source, {
+      code: "INTERNAL_ERROR",
+      message: loc.message,
+      languageId,
+      ...(loc.line !== undefined ? { line: loc.line } : {}),
+      ...(loc.column !== undefined ? { column: loc.column } : {})
+    });
+  }
+
+  let parsed: ParsedUnit;
+  try {
     parsed = plugin.parse(source, ctx);
   } catch (err) {
     const loc = extractLocation(err);
@@ -233,7 +247,25 @@ export async function formatDocument(
 
   // Stage 4: Doc-to-string rendering
   const detectedEol = detectEndOfLine(source);
-  const formatted = printDocToString(printedDoc.doc, input.config, detectedEol);
+  let formatted: string;
+  try {
+    formatted = printDocToString(
+      printedDoc.doc,
+      input.baseIndentLevel !== undefined
+        ? { ...input.config, initialIndentLevel: input.baseIndentLevel }
+        : input.config,
+      detectedEol
+    );
+  } catch (err) {
+    const loc = extractLocation(err);
+    return makeFailure(source, {
+      code: "INTERNAL_ERROR",
+      message: loc.message,
+      languageId,
+      ...(loc.line !== undefined ? { line: loc.line } : {}),
+      ...(loc.column !== undefined ? { column: loc.column } : {})
+    });
+  }
 
   // Stage 5: Post-format syntax re-parse guard & comment parity check
   let reparsed: { commentCount: number };

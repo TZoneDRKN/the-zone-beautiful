@@ -47,5 +47,14 @@ describe("CLI --init starter configuration writer", () => {
     const forced = await writeStarterConfig(dir, true);
     expect(forced.ok).toBe(true);
     expect(readFileSync(join(dir, ".tzonebeautiful.json"), "utf8")).toBe(STARTER_CONFIG_JSON);
+
+    // Force overwrite on existing .tzonebeautiful.jsonc overwrites .jsonc instead of creating shadowing .json
+    const forcedJsonc = await writeStarterConfig(dirJsonc, true);
+    expect(forcedJsonc.ok).toBe(true);
+    if (forcedJsonc.ok) {
+      expect(forcedJsonc.path).toBe(join(dirJsonc, ".tzonebeautiful.jsonc"));
+      expect(existsSync(join(dirJsonc, ".tzonebeautiful.json"))).toBe(false);
+      expect(readFileSync(forcedJsonc.path, "utf8")).toBe(STARTER_CONFIG_JSON);
+    }
   });
 });

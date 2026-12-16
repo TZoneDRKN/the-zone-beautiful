@@ -1,22 +1,83 @@
 import * as t from "@babel/types";
 import type { EnclosingRangeMatch, FormatContext } from "@the-zone-beautiful/core";
 
-function isFormattableRangeNode(node: t.Node): boolean {
+function isFormattableRangeNode(node: t.Node, parent?: t.Node): boolean {
   if (node.type === "Program") {
     return false;
   }
+  if (
+    node.type === "ReturnStatement" ||
+    node.type === "BreakStatement" ||
+    node.type === "ContinueStatement"
+  ) {
+    return false;
+  }
+  if (
+    node.type === "VariableDeclaration" &&
+    parent &&
+    (parent.type === "ForStatement" ||
+      parent.type === "ForInStatement" ||
+      parent.type === "ForOfStatement")
+  ) {
+    return false;
+  }
+  if (
+    (node.type === "FunctionDeclaration" || node.type === "ClassDeclaration") &&
+    parent?.type === "ExportDefaultDeclaration" &&
+    !node.id
+  ) {
+    return false;
+  }
   if (t.isStatement(node) || t.isDeclaration(node)) {
-    return true;
+    return !hasUnenclosedJump(node);
   }
   return (
     node.type === "ObjectExpression" ||
     node.type === "ArrayExpression" ||
     node.type === "JSXElement" ||
-    node.type === "JSXFragment" ||
-    node.type === "ClassMethod" ||
-    node.type === "ClassProperty" ||
-    node.type === "ObjectMethod"
+    node.type === "JSXFragment"
   );
+}
+
+function hasUnenclosedJump(root: t.Node): boolean {
+  const visit = (node: t.Node, inFunction: boolean, inLoop: boolean, inSwitch: boolean): boolean => {
+    if (node !== root) {
+      if (node.type === "ReturnStatement" && !inFunction) {
+        return true;
+      }
+      if (node.type === "BreakStatement" && !inLoop && !inSwitch && !node.label) {
+        return true;
+      }
+      if (node.type === "ContinueStatement" && !inLoop && !node.label) {
+        return true;
+      }
+      if (
+        node.type === "FunctionDeclaration" ||
+        node.type === "FunctionExpression" ||
+        node.type === "ArrowFunctionExpression" ||
+        node.type === "ClassMethod" ||
+        node.type === "ClassPrivateMethod" ||
+        node.type === "ObjectMethod"
+      ) {
+        return false;
+      }
+    }
+    const nextInLoop =
+      inLoop ||
+      node.type === "ForStatement" ||
+      node.type === "ForInStatement" ||
+      node.type === "ForOfStatement" ||
+      node.type === "WhileStatement" ||
+      node.type === "DoWhileStatement";
+    const nextInSwitch = inSwitch || node.type === "SwitchStatement";
+    for (const child of getDirectChildren(node)) {
+      if (visit(child, inFunction, nextInLoop, nextInSwitch)) {
+        return true;
+      }
+    }
+    return false;
+  };
+  return visit(root, false, false, false);
 }
 
 function getDirectChildren(node: t.Node): t.Node[] {
@@ -65,7 +126,7 @@ export function findJsEnclosingRange(
 
   let best: t.Node | null = null;
 
-  const visit = (node: t.Node): void => {
+  const visit = (node: t.Node, parent?: t.Node): void => {
     const nStart = node.start;
     const nEnd = node.end;
     if (typeof nStart !== "number" || typeof nEnd !== "number") {
@@ -74,11 +135,11 @@ export function findJsEnclosingRange(
     if (nStart > selStart || nEnd < selEnd) {
       return;
     }
-    if (isFormattableRangeNode(node)) {
+    if (isFormattableRangeNode(node, parent)) {
       best = node;
     }
     for (const child of getDirectChildren(node)) {
-      visit(child);
+      visit(child, node);
     }
   };
 

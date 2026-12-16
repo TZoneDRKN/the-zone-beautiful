@@ -89,6 +89,13 @@ export function parseCliArgs(argv: readonly string[]): ParseCliArgsResult {
     };
   }
 
+  if (values.stdin && (values.write || values.check)) {
+    return {
+      ok: false,
+      error: "Cannot combine --stdin with --write (-w) or --check (-c)."
+    };
+  }
+
   if (values.stdin && positionals.length > 0) {
     return {
       ok: false,

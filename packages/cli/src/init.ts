@@ -14,22 +14,27 @@ export async function writeStarterConfig(
 ): Promise<WriteStarterConfigResult> {
   const targetJson = join(cwd, ".tzonebeautiful.json");
   const targetJsonc = join(cwd, ".tzonebeautiful.jsonc");
+  const existing = existsSync(targetJson)
+    ? targetJson
+    : existsSync(targetJsonc)
+      ? targetJsonc
+      : undefined;
 
-  if (!force) {
-    if (existsSync(targetJson)) {
-      return {
-        ok: false,
-        message: `Configuration file already exists at ${targetJson}. Re-run with --force to overwrite.`
-      };
-    }
-    if (existsSync(targetJsonc)) {
-      return {
-        ok: false,
-        message: `Configuration file already exists at ${targetJsonc}. Re-run with --force to overwrite.`
-      };
-    }
+  if (!force && existing !== undefined) {
+    return {
+      ok: false,
+      message: `Configuration file already exists at ${existing}. Re-run with --force to overwrite.`
+    };
   }
 
-  writeFileSync(targetJson, STARTER_CONFIG_JSON, "utf8");
-  return { ok: true, path: targetJson };
+  const writePath = existing ?? targetJson;
+  try {
+    writeFileSync(writePath, STARTER_CONFIG_JSON, "utf8");
+  } catch (error) {
+    return {
+      ok: false,
+      message: `Unable to write configuration file at ${writePath}: ${(error as Error).message}`
+    };
+  }
+  return { ok: true, path: writePath };
 }

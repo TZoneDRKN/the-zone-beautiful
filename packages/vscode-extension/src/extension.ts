@@ -22,8 +22,8 @@ function getExtensionVersion(): string {
   return typeof __EXT_VERSION__ !== "undefined" ? __EXT_VERSION__ : "0.0.0-dev";
 }
 
-function getWorkspaceConfig(uri?: vscode.Uri): VsCodeConfigLike {
-  const cfg = vscode.workspace.getConfiguration("theZoneBeautiful", uri);
+function getWorkspaceConfig(scope?: vscode.ConfigurationScope): VsCodeConfigLike {
+  const cfg = vscode.workspace.getConfiguration("theZoneBeautiful", scope);
   return {
     get<T>(section: string, defaultValue?: T): T | undefined {
       return defaultValue !== undefined ? cfg.get<T>(section, defaultValue) : cfg.get<T>(section);
@@ -97,9 +97,10 @@ export async function activate(context: vscode.ExtensionContext): Promise<void> 
 
   const outputChannel = vscode.window.createOutputChannel("The Zone Beautiful");
   const statusBar = vscode.window.createStatusBarItem(vscode.StatusBarAlignment.Right, 100);
+  statusBar.command = "theZoneBeautiful.showOutput";
   const diagnostics = new DiagnosticsController(outputChannel, statusBar, () => {
-    const uri = vscode.window.activeTextEditor?.document.uri;
-    return vscode.workspace.getConfiguration("theZoneBeautiful", uri).get<boolean>("debugLogs", false);
+    const doc = vscode.window.activeTextEditor?.document;
+    return vscode.workspace.getConfiguration("theZoneBeautiful", doc).get<boolean>("debugLogs", false);
   });
   activeDiagnostics = diagnostics;
   diagnostics.logInfo(`The Zone Beautiful activated (v${getExtensionVersion()}).`);
@@ -119,7 +120,7 @@ export async function activate(context: vscode.ExtensionContext): Promise<void> 
         registry,
         configLoader,
         ignoreResolver,
-        workspaceConfig: getWorkspaceConfig(document.uri),
+        workspaceConfig: getWorkspaceConfig(document),
         diagnostics,
         quoteTracker
       });
@@ -143,7 +144,7 @@ export async function activate(context: vscode.ExtensionContext): Promise<void> 
           registry,
           configLoader,
           ignoreResolver,
-          workspaceConfig: getWorkspaceConfig(document.uri),
+          workspaceConfig: getWorkspaceConfig(document),
           diagnostics,
           quoteTracker
         }

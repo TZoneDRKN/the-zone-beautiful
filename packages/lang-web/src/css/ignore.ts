@@ -2,7 +2,7 @@ import type { ChildNode } from "postcss";
 import { countRawCssComments, getRawCssString } from "./parser.js";
 
 export function isCssIgnoreComment(text: string): boolean {
-  return /^\s*tzone-ignore\s*$/i.test(text);
+  return /^\s*tzone-ignore(?:\s|$)/i.test(text);
 }
 
 export function isCssIgnoreStart(text: string): boolean {
@@ -23,7 +23,7 @@ export function countCommentsInCssNode(node: ChildNode, isScss: boolean): number
     }
 
     if (cur.type === "rule") {
-      count += countRawCssComments(cur.raws.selector?.raw, isScss);
+      count += countRawCssComments(getRawCssString(cur.raws.selector, isScss), isScss);
       count += countRawCssComments(cur.raws.between, isScss);
       cur.each(visit);
       return;

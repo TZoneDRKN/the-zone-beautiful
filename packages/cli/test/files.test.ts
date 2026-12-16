@@ -75,4 +75,26 @@ describe("CLI file discovery & nested ignore resolution", () => {
     expect(res.files).toEqual([]);
     expect(res.unsupportedExplicit).toEqual([resolve(dir, "README.md")]);
   });
+
+  it("discovers literal files and directories containing glob metacharacters like [id] and (group)", async () => {
+    const dir = makeTempDir();
+    const routeDir = join(dir, "app", "(marketing)", "users", "[id]");
+    mkdirSync(routeDir, { recursive: true });
+    const pagePath = join(routeDir, "page.tsx");
+    writeFileSync(pagePath, "export const Page = () => <div />;\n", "utf8");
+
+    const registry = createRegistry();
+    const ignoreResolver = new IgnoreResolver();
+
+    const byFile = await discoverTargetFiles(
+      ["app/(marketing)/users/[id]/page.tsx"],
+      dir,
+      registry,
+      ignoreResolver
+    );
+    expect(byFile.files).toEqual([resolve(pagePath)]);
+
+    const byDir = await discoverTargetFiles(["app/(marketing)/users/[id]"], dir, registry, ignoreResolver);
+    expect(byDir.files).toEqual([resolve(pagePath)]);
+  });
 });

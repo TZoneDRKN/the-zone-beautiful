@@ -38,6 +38,68 @@ export function getPrecedence(node: t.Node): number {
   return 20;
 }
 
+function containsCallExpression(node: t.Node): boolean {
+  let cur: t.Node | undefined = node;
+  while (cur) {
+    if (cur.type === "CallExpression" || cur.type === "OptionalCallExpression") {
+      return true;
+    }
+    if (cur.type === "MemberExpression" || cur.type === "OptionalMemberExpression") {
+      cur = cur.object;
+      continue;
+    }
+    break;
+  }
+  return false;
+}
+
+function leftmostUnwrappedNode(node: t.Node): t.Node {
+  let cur: t.Node = node;
+  while (true) {
+    let next: t.Node | undefined;
+    let key: string | undefined;
+    if (cur.type === "MemberExpression" || cur.type === "OptionalMemberExpression") {
+      next = cur.object;
+      key = "object";
+    } else if (cur.type === "CallExpression" || cur.type === "OptionalCallExpression") {
+      next = cur.callee;
+      key = "callee";
+    } else if (cur.type === "TaggedTemplateExpression") {
+      next = cur.tag;
+      key = "tag";
+    } else if (
+      cur.type === "BinaryExpression" ||
+      cur.type === "LogicalExpression" ||
+      cur.type === "AssignmentExpression"
+    ) {
+      next = cur.left;
+      key = "left";
+    } else if (cur.type === "ConditionalExpression") {
+      next = cur.test;
+      key = "test";
+    } else if (cur.type === "SequenceExpression") {
+      next = cur.expressions[0];
+    } else if (cur.type === "UpdateExpression" && !cur.prefix) {
+      next = cur.argument;
+      key = "argument";
+    } else if (
+      cur.type === "TSAsExpression" ||
+      cur.type === "TSSatisfiesExpression" ||
+      cur.type === "TSNonNullExpression" ||
+      cur.type === "TSInstantiationExpression"
+    ) {
+      next = cur.expression;
+      key = "expression";
+    } else {
+      return cur;
+    }
+    if (!next || (t.isExpression(next) && needsParens(next, cur, key))) {
+      return cur;
+    }
+    cur = next;
+  }
+}
+
 /** Determines whether an expression requires parentheses inside its parent AST node. */
 export function needsParens(node: t.Expression | t.TSType, parent?: t.Node, key?: string): boolean {
   if (!parent) {
@@ -45,20 +107,87 @@ export function needsParens(node: t.Expression | t.TSType, parent?: t.Node, key?
   }
 
   // Object literal or function expression at start of ExpressionStatement / ArrowFunction body
-  if (
-    parent.type === "ArrowFunctionExpression" &&
-    key === "body" &&
-    (node.type === "ObjectExpression" || node.type === "SequenceExpression")
-  ) {
-    return true;
+  if (parent.type === "ArrowFunctionExpression" && key === "body") {
+    if (node.type === "ObjectExpression" || node.type === "SequenceExpression") {
+      return true;
+    }
+    if (leftmostUnwrappedNode(node).type === "ObjectExpression") {
+      return true;
+    }
   }
 
   if (parent.type === "ExpressionStatement" && key === "expression") {
+    const left = leftmostUnwrappedNode(node);
     if (
       node.type === "ObjectExpression" ||
       node.type === "FunctionExpression" ||
       node.type === "ClassExpression" ||
-      node.type === "SequenceExpression"
+      node.type === "SequenceExpression" ||
+      left.type === "ObjectExpression" ||
+      left.type === "FunctionExpression" ||
+      left.type === "ClassExpression" ||
+      left.type === "ObjectPattern"
+    ) {
+      return true;
+    }
+  }
+
+  if (parent.type === "Decorator" && key === "expression") {
+    if (
+      node.type !== "Identifier" &&
+      node.type !== "MemberExpression" &&
+      node.type !== "CallExpression" &&
+      node.type !== "OptionalMemberExpression" &&
+      node.type !== "OptionalCallExpression"
+    ) {
+      return true;
+    }
+  }
+
+  if ((parent.type === "ClassDeclaration" || parent.type === "ClassExpression") && key === "superClass") {
+    if (
+      node.type === "BinaryExpression" ||
+      node.type === "LogicalExpression" ||
+      node.type === "ConditionalExpression" ||
+      node.type === "AssignmentExpression" ||
+      node.type === "SequenceExpression" ||
+      node.type === "ArrowFunctionExpression" ||
+      node.type === "UnaryExpression" ||
+      node.type === "UpdateExpression" ||
+      node.type === "AwaitExpression" ||
+      node.type === "YieldExpression" ||
+      node.type === "TSAsExpression" ||
+      node.type === "TSSatisfiesExpression"
+    ) {
+      return true;
+    }
+  }
+
+  if (parent.type === "ForOfStatement" && key === "left") {
+    if (node.type === "Identifier" && node.name === "async") {
+      return true;
+    }
+  }
+
+  if (parent.type === "TaggedTemplateExpression" && key === "tag") {
+    if (
+      node.type === "BinaryExpression" ||
+      node.type === "LogicalExpression" ||
+      node.type === "ConditionalExpression" ||
+      node.type === "UnaryExpression" ||
+      node.type === "UpdateExpression" ||
+      node.type === "AwaitExpression" ||
+      node.type === "AssignmentExpression" ||
+      node.type === "SequenceExpression" ||
+      node.type === "ArrowFunctionExpression" ||
+      node.type === "FunctionExpression" ||
+      node.type === "ClassExpression" ||
+      node.type === "YieldExpression" ||
+      node.type === "OptionalMemberExpression" ||
+      node.type === "OptionalCallExpression" ||
+      node.type === "TSAsExpression" ||
+      node.type === "TSSatisfiesExpression" ||
+      node.type === "TSTypeAssertion"
     ) {
       return true;
     }
@@ -89,13 +218,14 @@ export function needsParens(node: t.Expression | t.TSType, parent?: t.Node, key?
       node.type === "AwaitExpression" ||
       node.type === "AssignmentExpression" ||
       node.type === "SequenceExpression" ||
+      node.type === "YieldExpression" ||
       node.type === "TSAsExpression" ||
       node.type === "TSSatisfiesExpression" ||
       node.type === "TSTypeAssertion"
     ) {
       return true;
     }
-    if (parent.type === "NewExpression" && node.type === "CallExpression") {
+    if (parent.type === "NewExpression" && containsCallExpression(node)) {
       return true;
     }
   }
@@ -107,7 +237,11 @@ export function needsParens(node: t.Expression | t.TSType, parent?: t.Node, key?
   ) {
     if (
       parent.type === "MemberExpression" &&
-      (node.type === "OptionalMemberExpression" || node.type === "OptionalCallExpression")
+      (node.type === "OptionalMemberExpression" ||
+        node.type === "OptionalCallExpression" ||
+        (node.type === "TSNonNullExpression" &&
+          (node.expression.type === "OptionalMemberExpression" ||
+            node.expression.type === "OptionalCallExpression")))
     ) {
       return true;
     }
@@ -123,11 +257,13 @@ export function needsParens(node: t.Expression | t.TSType, parent?: t.Node, key?
       node.type === "UnaryExpression" ||
       node.type === "UpdateExpression" ||
       node.type === "AwaitExpression" ||
+      node.type === "YieldExpression" ||
       node.type === "AssignmentExpression" ||
       node.type === "SequenceExpression" ||
       node.type === "TSAsExpression" ||
       node.type === "TSSatisfiesExpression" ||
-      node.type === "TSTypeAssertion"
+      node.type === "TSTypeAssertion" ||
+      node.type === "TSInstantiationExpression"
     ) {
       return true;
     }
@@ -169,7 +305,25 @@ export function needsParens(node: t.Expression | t.TSType, parent?: t.Node, key?
         if (parent.operator === "**" && key === "right") {
           return false;
         }
-        if (node.operator !== parent.operator || parent.operator === "-" || parent.operator === "/" || parent.operator === "%") {
+        if (
+          node.operator !== parent.operator ||
+          parent.operator === "-" ||
+          parent.operator === "/" ||
+          parent.operator === "%" ||
+          parent.operator === "<<" ||
+          parent.operator === ">>" ||
+          parent.operator === ">>>" ||
+          parent.operator === "==" ||
+          parent.operator === "!=" ||
+          parent.operator === "===" ||
+          parent.operator === "!==" ||
+          parent.operator === "<" ||
+          parent.operator === "<=" ||
+          parent.operator === ">" ||
+          parent.operator === ">=" ||
+          parent.operator === "in" ||
+          parent.operator === "instanceof"
+        ) {
           return true;
         }
       }
@@ -179,7 +333,25 @@ export function needsParens(node: t.Expression | t.TSType, parent?: t.Node, key?
     }
   }
 
-  // Unary / Await / Update wrapping lower-precedence expressions
+  // Unary / Await / Update wrapping lower-precedence or colliding-sign expressions
+  if (parent.type === "UnaryExpression" && key === "argument") {
+    if (
+      node.type === "UnaryExpression" &&
+      ((parent.operator === "-" && node.operator === "-") ||
+        (parent.operator === "+" && node.operator === "+"))
+    ) {
+      return true;
+    }
+    if (
+      node.type === "UpdateExpression" &&
+      node.prefix &&
+      ((parent.operator === "-" && node.operator === "--") ||
+        (parent.operator === "+" && node.operator === "++"))
+    ) {
+      return true;
+    }
+  }
+
   if (
     (parent.type === "UnaryExpression" || parent.type === "AwaitExpression") &&
     key === "argument"
@@ -199,9 +371,13 @@ export function needsParens(node: t.Expression | t.TSType, parent?: t.Node, key?
     }
   }
 
-  // Exponentiation base cannot be unparenthesized UnaryExpression
+  // Exponentiation base cannot be unparenthesized UnaryExpression / AwaitExpression / TSTypeAssertion
   if (parent.type === "BinaryExpression" && parent.operator === "**" && key === "left") {
-    if (node.type === "UnaryExpression" || node.type === "AwaitExpression") {
+    if (
+      node.type === "UnaryExpression" ||
+      node.type === "AwaitExpression" ||
+      node.type === "TSTypeAssertion"
+    ) {
       return true;
     }
   }
@@ -237,15 +413,27 @@ export function needsParens(node: t.Expression | t.TSType, parent?: t.Node, key?
     if (
       (parent.type === "VariableDeclarator" && key === "init") ||
       (parent.type === "AssignmentExpression" && key === "right") ||
+      (parent.type === "AssignmentPattern" && key === "right") ||
+      parent.type === "ExportDefaultDeclaration" ||
+      ((parent.type === "ClassProperty" ||
+        parent.type === "ClassPrivateProperty" ||
+        parent.type === "ClassAccessorProperty") &&
+        key === "value") ||
+      (parent.type === "ForOfStatement" && key === "right") ||
       parent.type === "CallExpression" ||
       parent.type === "OptionalCallExpression" ||
       parent.type === "NewExpression" ||
       parent.type === "ArrayExpression" ||
-      (parent.type === "ObjectProperty" && key === "value") ||
-      parent.type === "SpreadElement"
+      (parent.type === "ObjectProperty" && (key === "value" || key === "key")) ||
+      parent.type === "SpreadElement" ||
+      (parent.type === "Decorator" && key === "expression")
     ) {
       return true;
     }
+  }
+
+  if (node.type === "BinaryExpression" && node.operator === "in" && parent.type === "ForStatement" && key === "init") {
+    return true;
   }
 
   // TSUnionType / TSIntersectionType / TSFunctionType / TSConditionalType precedence in TS type operators
@@ -294,6 +482,41 @@ export function needsParens(node: t.Expression | t.TSType, parent?: t.Node, key?
       node.type === "UnaryExpression" ||
       node.type === "UpdateExpression" ||
       node.type === "AwaitExpression" ||
+      node.type === "AssignmentExpression" ||
+      node.type === "SequenceExpression" ||
+      node.type === "ArrowFunctionExpression" ||
+      node.type === "YieldExpression"
+    ) {
+      return true;
+    }
+  }
+
+  // TSAsExpression / TSSatisfiesExpression wrapping lower-precedence expressions
+  if (
+    (parent.type === "TSAsExpression" || parent.type === "TSSatisfiesExpression") &&
+    key === "expression"
+  ) {
+    if (
+      node.type === "ArrowFunctionExpression" ||
+      node.type === "ConditionalExpression" ||
+      node.type === "AssignmentExpression" ||
+      node.type === "SequenceExpression" ||
+      node.type === "YieldExpression" ||
+      node.type === "BinaryExpression" ||
+      node.type === "LogicalExpression" ||
+      node.type === "UnaryExpression" ||
+      node.type === "AwaitExpression"
+    ) {
+      return true;
+    }
+  }
+
+  // TSTypeAssertion wrapping lower-precedence expressions
+  if (parent.type === "TSTypeAssertion" && key === "expression") {
+    if (
+      node.type === "BinaryExpression" ||
+      node.type === "LogicalExpression" ||
+      node.type === "ConditionalExpression" ||
       node.type === "AssignmentExpression" ||
       node.type === "SequenceExpression" ||
       node.type === "ArrowFunctionExpression" ||

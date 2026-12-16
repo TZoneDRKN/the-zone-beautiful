@@ -201,4 +201,50 @@ describe("Iterative Wadler-Lindig Doc IR printer", () => {
       "fn(\n    x1\n    y\n)\n"
     );
   });
+
+  it("handles ifBreak breakContents, trimTrailingWhitespace: false, trim pos, expandedStateFits verbatim, regex in lineSuffixBoundary, verbatim tail spaces, and initialIndentLevel", () => {
+    expect(
+      printDocToString(group(["a", ifBreak(hardline, " "), "b"]), { ...DEFAULT_OPTS, printWidth: 80 })
+    ).toBe("a b\n");
+
+    expect(
+      printDocToString(["// comment   ", hardline, "const x = 1;   "], {
+        ...DEFAULT_OPTS,
+        trimTrailingWhitespace: false
+      })
+    ).toBe("// comment   \nconst x = 1;   \n");
+
+    expect(
+      printDocToString(indent([hardline, trim, "a".repeat(74), group([line, "b".repeat(5)])]), {
+        ...DEFAULT_OPTS,
+        printWidth: 80
+      })
+    ).toBe(`${"a".repeat(74)} ${"b".repeat(5)}\n`);
+
+    const expVerbatim = group("fallback", {
+      expandedStates: [
+        "a".repeat(90),
+        ["p".repeat(40), verbatim("x".repeat(30)), "y".repeat(30)],
+        "fits-third"
+      ]
+    });
+    expect(printDocToString(expVerbatim, { ...DEFAULT_OPTS, printWidth: 80 })).toBe("fits-third\n");
+
+    expect(
+      printDocToString(["const r = /'/; ", lineSuffix("// comment"), lineSuffixBoundary, "const y = 1;"], {
+        ...DEFAULT_OPTS,
+        printWidth: 120
+      })
+    ).toBe("const r = /'/; // comment\nconst y = 1;\n");
+
+    expect(printDocToString([verbatim("foo  "), " "], DEFAULT_OPTS)).toBe("foo  \n");
+
+    expect(
+      printDocToString(["const s = ", verbatim("`line1\nline2`"), ";"], {
+        ...DEFAULT_OPTS,
+        initialIndentLevel: 1,
+        insertFinalNewline: false
+      })
+    ).toBe("    const s = `line1\nline2`;");
+  });
 });

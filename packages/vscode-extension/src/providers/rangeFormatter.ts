@@ -178,7 +178,7 @@ export async function provideRangeEdits(
     if (!wrappedRes.ok) {
       return [];
     }
-    const extracted = wrappedRes.formatted.replace(/^const __tzb_expr__ = /, "").replace(/;$/, "");
+    const extracted = wrappedRes.formatted.replace(/^const __tzb_expr__ =\s*/, "").replace(/;$/, "");
     formattedReplacement = reindentFollowingLines(extracted, baseIndentStr, eol);
   } else if (match.embedded) {
     const trimmed = rawSlice.trim();

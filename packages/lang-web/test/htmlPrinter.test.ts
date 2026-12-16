@@ -32,9 +32,18 @@ async function formatHtml(
     languageId: "html",
     config,
     warnings,
-    async formatEmbedded(lang, code) {
+    async formatEmbedded(lang, code, opts) {
       if (mockEmbedded) {
-        return mockEmbedded(lang, code);
+        const res = mockEmbedded(lang, code);
+        if (res.ok && opts?.indentOutput && (opts.baseIndentLevel ?? 0) > 0) {
+          const pad = " ".repeat((opts.baseIndentLevel ?? 0) * config.tabWidth);
+          const indented = res.formatted
+            .split("\n")
+            .map((l) => (l.length > 0 ? `${pad}${l}` : ""))
+            .join("\n");
+          return { ...res, formatted: indented };
+        }
+        return res;
       }
       return { ok: true, formatted: code.trim(), changed: true, languageId: lang };
     }

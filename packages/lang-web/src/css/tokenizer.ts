@@ -15,6 +15,46 @@ export interface CssValueToken {
   hasNewlineBefore: boolean;
 }
 
+function consumeScssInterp(rawValue: string, startIdx: number): number {
+  let i = startIdx + 2;
+  let depth = 1;
+  while (i < rawValue.length && depth > 0) {
+    const ic = rawValue[i];
+    if (ic === "'" || ic === '"') {
+      i = consumeQuotedString(rawValue, i, true);
+      continue;
+    }
+    if (ic === "{") {
+      depth++;
+    } else if (ic === "}") {
+      depth--;
+    }
+    i++;
+  }
+  return i;
+}
+
+function consumeQuotedString(rawValue: string, startIdx: number, isScss: boolean): number {
+  const quote = rawValue[startIdx]!;
+  let i = startIdx + 1;
+  while (i < rawValue.length) {
+    if (rawValue[i] === "\\") {
+      i += 2;
+      continue;
+    }
+    if (isScss && rawValue[i] === "#" && rawValue[i + 1] === "{") {
+      i = consumeScssInterp(rawValue, i);
+      continue;
+    }
+    if (rawValue[i] === quote) {
+      i++;
+      break;
+    }
+    i++;
+  }
+  return i;
+}
+
 /**
  * Tokenizes a CSS or SCSS property value / at-rule parameter string while
  * preserving `url(...)`, quoted strings, `#{...}` interpolations, and comments intact.
@@ -64,22 +104,10 @@ export function tokenizeCssValue(rawValue: string, isScss: boolean): CssValueTok
       continue;
     }
 
-    // Quoted string
+    // Quoted string (respecting SCSS #{...} interpolations)
     if (ch === "'" || ch === '"') {
-      const quote = ch;
       const start = i;
-      i++;
-      while (i < rawValue.length) {
-        if (rawValue[i] === "\\") {
-          i += 2;
-          continue;
-        }
-        if (rawValue[i] === quote) {
-          i++;
-          break;
-        }
-        i++;
-      }
+      i = consumeQuotedString(rawValue, i, isScss);
       push("string", rawValue.slice(start, i));
       continue;
     }
@@ -98,8 +126,18 @@ export function tokenizeCssValue(rawValue: string, isScss: boolean): CssValueTok
       continue;
     }
 
-    // Single-character slash or operators surrounded by whitespace
-    if (ch === "/" || ch === "+" || ch === "*") {
+    // Binary operators surrounded by whitespace (keep unary +1/+10px attached as a word token)
+    const prevTok = tokens[tokens.length - 1];
+    const isUnaryPlus =
+      ch === "+" &&
+      next !== undefined &&
+      /[0-9.]/.test(next) &&
+      (!prevTok ||
+        prevTok.type === "operator" ||
+        prevTok.type === "comma" ||
+        prevTok.type === "function-open" ||
+        (prevTok.type === "paren" && prevTok.raw === "("));
+    if (ch === "/" || ch === "*" || (ch === "+" && !isUnaryPlus)) {
       push("operator", ch);
       i++;
       continue;
@@ -115,34 +153,14 @@ export function tokenizeCssValue(rawValue: string, isScss: boolean): CssValueTok
       const c = rawValue[i];
       const n = rawValue[i + 1];
 
+      if (c === "'" || c === '"') {
+        i = consumeQuotedString(rawValue, i, isScss);
+        continue;
+      }
+
       if (c === "#" && n === "{") {
         isInterpolation = true;
-        i += 2;
-        let depth = 1;
-        while (i < rawValue.length && depth > 0) {
-          const ic = rawValue[i];
-          if (ic === "'" || ic === '"') {
-            i++;
-            while (i < rawValue.length) {
-              if (rawValue[i] === "\\") {
-                i += 2;
-                continue;
-              }
-              if (rawValue[i] === ic) {
-                i++;
-                break;
-              }
-              i++;
-            }
-            continue;
-          }
-          if (ic === "{") {
-            depth++;
-          } else if (ic === "}") {
-            depth--;
-          }
-          i++;
-        }
+        i = consumeScssInterp(rawValue, i);
         continue;
       }
 

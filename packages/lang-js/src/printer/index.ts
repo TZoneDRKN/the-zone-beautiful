@@ -33,7 +33,7 @@ export function printAstToDoc(
       return printProgram(node, ctx);
     }
 
-    const tsDoc = printTypeScriptNode(node, ctx);
+    const tsDoc = printTypeScriptNode(node, ctx, parent);
     if (tsDoc !== undefined) {
       const wrapped =
         (t.isExpression(node) || t.isTSType(node)) && needsParens(node, parent, key)
@@ -64,7 +64,7 @@ export function printAstToDoc(
     comments: parsed.comments,
     tracker,
     printNode,
-    printTsNode: (node) => printTypeScriptNode(node, ctx)
+    printTsNode: (node, parent) => printTypeScriptNode(node, ctx, parent)
   };
 
   const doc = printNode(parsed.file.program);

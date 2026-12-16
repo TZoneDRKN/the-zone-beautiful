@@ -6,6 +6,7 @@ import {
   indent,
   join,
   line,
+  literalline,
   rewriteStringLiteralWithSmartQuotes,
   scanSourceQuotes,
   verbatim,
@@ -211,10 +212,128 @@ function needsSpaceBetweenTokens(prev: CssValueToken | undefined, curr: CssValue
   if (curr.type === "paren" && curr.raw === ")") {
     return false;
   }
+  if (prev.type === "paren" && prev.raw === ")" && curr.raw === "...") {
+    return false;
+  }
+  if (prev.type === "string" && curr.raw === ":") {
+    return false;
+  }
   return true;
 }
 
-function splitSelectorList(rawSelector: string): string[] {
+interface RawCommentToken {
+  readonly text: string;
+  readonly isLine: boolean;
+}
+
+function extractRawComments(raw: string | undefined, isScss: boolean): RawCommentToken[] {
+  if (!raw) {
+    return [];
+  }
+  const out: RawCommentToken[] = [];
+  let i = 0;
+  while (i < raw.length) {
+    const ch = raw[i];
+    const next = raw[i + 1];
+    if (ch === "/" && next === "*") {
+      const start = i;
+      i += 2;
+      while (i < raw.length && !(raw[i] === "*" && raw[i + 1] === "/")) {
+        i++;
+      }
+      i = Math.min(raw.length, i + 2);
+      out.push({ text: raw.slice(start, i), isLine: false });
+      continue;
+    }
+    if (isScss && ch === "/" && next === "/") {
+      const start = i;
+      i += 2;
+      while (i < raw.length && raw[i] !== "\n") {
+        i++;
+      }
+      out.push({ text: raw.slice(start, i).replace(/\r$/, ""), isLine: true });
+      continue;
+    }
+    i++;
+  }
+  return out;
+}
+
+function splitBetweenCommentsForDecl(
+  rawBetween: string | undefined,
+  isScss: boolean
+): { beforeColon: RawCommentToken[]; afterColon: RawCommentToken[] } {
+  if (!rawBetween) {
+    return { beforeColon: [], afterColon: [] };
+  }
+  const beforeColon: RawCommentToken[] = [];
+  const afterColon: RawCommentToken[] = [];
+  let seenColon = false;
+  let i = 0;
+  while (i < rawBetween.length) {
+    const ch = rawBetween[i];
+    const next = rawBetween[i + 1];
+    if (ch === "/" && next === "*") {
+      const start = i;
+      i += 2;
+      while (i < rawBetween.length && !(rawBetween[i] === "*" && rawBetween[i + 1] === "/")) {
+        i++;
+      }
+      i = Math.min(rawBetween.length, i + 2);
+      (seenColon ? afterColon : beforeColon).push({ text: rawBetween.slice(start, i), isLine: false });
+      continue;
+    }
+    if (isScss && ch === "/" && next === "/") {
+      const start = i;
+      i += 2;
+      while (i < rawBetween.length && rawBetween[i] !== "\n") {
+        i++;
+      }
+      (seenColon ? afterColon : beforeColon).push({
+        text: rawBetween.slice(start, i).replace(/\r$/, ""),
+        isLine: true
+      });
+      continue;
+    }
+    if (ch === ":") {
+      seenColon = true;
+    }
+    i++;
+  }
+  return { beforeColon, afterColon };
+}
+
+function splitImportantAndTrailingLineComment(
+  rawImportant: string,
+  isScss: boolean
+): { importantText: string; trailingLineComment?: string } {
+  if (!isScss) {
+    return { importantText: rawImportant.trim() };
+  }
+  let i = 0;
+  while (i < rawImportant.length) {
+    const ch = rawImportant[i];
+    const next = rawImportant[i + 1];
+    if (ch === "/" && next === "*") {
+      i += 2;
+      while (i < rawImportant.length && !(rawImportant[i] === "*" && rawImportant[i + 1] === "/")) {
+        i++;
+      }
+      i += 2;
+      continue;
+    }
+    if (ch === "/" && next === "/") {
+      return {
+        importantText: rawImportant.slice(0, i).trim(),
+        trailingLineComment: rawImportant.slice(i).replace(/\r$/, "").trimEnd()
+      };
+    }
+    i++;
+  }
+  return { importantText: rawImportant.trim() };
+}
+
+function splitSelectorList(rawSelector: string, isScss: boolean): string[] {
   const parts: string[] = [];
   let start = 0;
   let i = 0;
@@ -253,6 +372,14 @@ function splitSelectorList(rawSelector: string): string[] {
       continue;
     }
 
+    if (isScss && ch === "/" && next === "/") {
+      i += 2;
+      while (i < rawSelector.length && rawSelector[i] !== "\n") {
+        i++;
+      }
+      continue;
+    }
+
     if (ch === "(") {
       parenDepth++;
     } else if (ch === ")" && parenDepth > 0) {
@@ -276,44 +403,54 @@ function splitSelectorList(rawSelector: string): string[] {
   return parts;
 }
 
-function normalizeSelectorItem(item: string): string {
-  // Collapse internal newlines/multiple spaces outside comments/quotes into single spaces.
+function normalizeSelectorItem(
+  item: string,
+  isScss: boolean,
+  quotePref: Exclude<QuoteMode, "auto">
+): Doc {
+  // Collapse internal newlines/multiple spaces outside comments/quotes into single spaces,
+  // preserving SCSS // line comments with hardline and normalizing quoted attribute strings.
+  const segments: Doc[] = [];
   let out = "";
   let i = 0;
-  let quote: string | null = null;
   let pendingSpace = false;
+
+  const flushOut = (): void => {
+    if (out.length > 0) {
+      segments.push(out);
+      out = "";
+    }
+  };
 
   while (i < item.length) {
     const ch = item[i];
     const next = item[i + 1];
 
-    if (quote) {
-      out += ch;
-      if (ch === "\\" && next !== undefined) {
-        out += next;
-        i += 2;
-        continue;
-      }
-      if (ch === quote) {
-        quote = null;
-      }
-      i++;
-      continue;
-    }
-
     if (ch === "'" || ch === '"') {
-      if (pendingSpace && out.length > 0) {
+      if (pendingSpace && (out.length > 0 || segments.length > 0)) {
         out += " ";
       }
       pendingSpace = false;
-      quote = ch;
-      out += ch;
+      const start = i;
+      const quote = ch;
       i++;
+      while (i < item.length) {
+        if (item[i] === "\\") {
+          i += 2;
+          continue;
+        }
+        if (item[i] === quote) {
+          i++;
+          break;
+        }
+        i++;
+      }
+      out += normalizeCssString(item.slice(start, i), quotePref);
       continue;
     }
 
     if (ch === "/" && next === "*") {
-      if (pendingSpace && out.length > 0) {
+      if (pendingSpace && (out.length > 0 || segments.length > 0)) {
         out += " ";
       }
       pendingSpace = false;
@@ -324,6 +461,25 @@ function normalizeSelectorItem(item: string): string {
       }
       i = Math.min(item.length, i + 2);
       out += item.slice(start, i);
+      continue;
+    }
+
+    if (isScss && ch === "/" && next === "/") {
+      if (pendingSpace && (out.length > 0 || segments.length > 0)) {
+        out += " ";
+      }
+      pendingSpace = false;
+      const start = i;
+      i += 2;
+      while (i < item.length && item[i] !== "\n") {
+        i++;
+      }
+      out += item.slice(start, i).replace(/\r$/, "");
+      flushOut();
+      if (i < item.length && item[i] === "\n") {
+        segments.push(hardline);
+        i++;
+      }
       continue;
     }
 
@@ -341,7 +497,15 @@ function normalizeSelectorItem(item: string): string {
     i++;
   }
 
-  return out.trim();
+  out = out.trimEnd();
+  flushOut();
+  if (segments.length === 0) {
+    return "";
+  }
+  if (segments.length === 1 && typeof segments[0] === "string") {
+    return segments[0].trim();
+  }
+  return concat(segments);
 }
 
 export function printCssToDoc(
@@ -363,17 +527,35 @@ export function printCssToDoc(
     if (isScss && node.raws.inline) {
       const text = typeof node.raws.text === "string" ? node.raws.text : node.text;
       const trimmedRight = text.replace(/[ \t]+$/, "");
+      if (trimmedRight.startsWith("/")) {
+        return `//${trimmedRight}`;
+      }
       return trimmedRight.length > 0 ? `// ${trimmedRight.trimStart()}` : "//";
     }
-    return `/*${node.raws.left ?? " "}${node.text.trim()}${node.raws.right ?? " "}*/`;
+    const rendered = `/*${node.raws.left ?? " "}${node.text.trim()}${node.raws.right ?? " "}*/`;
+    return rendered.includes("\n") ? verbatim(rendered) : rendered;
+  }
+
+  function printBetweenCommentsDoc(comments: readonly RawCommentToken[]): { doc: Doc[]; endsWithLine: boolean } {
+    if (comments.length === 0) {
+      return { doc: [], endsWithLine: false };
+    }
+    const out: Doc[] = [];
+    for (let idx = 0; idx < comments.length; idx++) {
+      const c = comments[idx]!;
+      out.push(idx === 0 || !comments[idx - 1]!.isLine ? " " : hardline, c.isLine ? c.text : c.text);
+    }
+    return { doc: out, endsWithLine: comments[comments.length - 1]!.isLine };
   }
 
   function printRule(node: Rule): Doc {
-    const rawSelector = node.raws.selector?.raw ?? node.selector;
-    printedCommentCount += countRawCssComments(node.raws.selector?.raw, isScss);
+    const rawSelector = getRawCssString(node.raws.selector, isScss) ?? node.selector;
+    printedCommentCount += countRawCssComments(rawSelector, isScss);
     printedCommentCount += countRawCssComments(node.raws.between, isScss);
 
-    const selectorParts = splitSelectorList(rawSelector).map(normalizeSelectorItem);
+    const selectorParts = splitSelectorList(rawSelector, isScss).map((part) =>
+      normalizeSelectorItem(part, isScss, resolvedCssQuote)
+    );
     const hasSourceBreak = rawSelector.includes("\n");
     const mode = config.lineBreaks.cssRules;
 
@@ -388,10 +570,12 @@ export function printCssToDoc(
       selectorDoc = group(join(concat([",", line]), selectorParts));
     }
 
+    const between = printBetweenCommentsDoc(extractRawComments(node.raws.between, isScss));
     const bodyDoc = printContainerChildren(node);
-    const openBrace: Doc = config.placeOpenBraceOnNewLine
-      ? concat([hardline, "{"])
-      : " {";
+    const openBrace: Doc =
+      config.placeOpenBraceOnNewLine || between.endsWithLine
+        ? concat([...between.doc, hardline, "{"])
+        : concat([...between.doc, " {"]);
 
     if (!node.nodes || node.nodes.length === 0) {
       return concat([selectorDoc, openBrace, "}"]);
@@ -417,27 +601,61 @@ export function printCssToDoc(
       preserveNewlines
     });
 
+    const betweenParts = splitBetweenCommentsForDecl(node.raws.between, isScss);
+    const beforeColonInfo = printBetweenCommentsDoc(betweenParts.beforeColon);
+    const afterColonInfo = printBetweenCommentsDoc(betweenParts.afterColon);
+
     let importantSuffix = "";
+    let trailingLineComment: string | undefined;
     if (node.important) {
       if (typeof node.raws.important === "string") {
         printedCommentCount += countRawCssComments(node.raws.important, isScss);
-        importantSuffix = ` ${node.raws.important.trim()}`;
+        const splitImp = splitImportantAndTrailingLineComment(node.raws.important, isScss);
+        importantSuffix = ` ${splitImp.importantText}`;
+        trailingLineComment = splitImp.trailingLineComment;
       } else {
         importantSuffix = " !important";
       }
     }
 
-    if ((preserveNewlines && betweenHasNewline) || formatted.hasTopLevelNewline) {
+    const propAndColon: Doc[] = [
+      node.prop,
+      ...beforeColonInfo.doc,
+      ...(beforeColonInfo.endsWithLine ? [hardline] : []),
+      ":"
+    ];
+    const afterColonPrefix: Doc[] =
+      afterColonInfo.doc.length > 0
+        ? [...afterColonInfo.doc, ...(afterColonInfo.endsWithLine ? [hardline] : [" "])]
+        : [];
+    const trailingAfterSemi: Doc[] =
+      trailingLineComment !== undefined ? [hardline, trailingLineComment] : [];
+
+    if ((preserveNewlines && betweenHasNewline && afterColonInfo.doc.length === 0) || formatted.hasTopLevelNewline) {
       return concat([
-        node.prop,
-        ":",
-        indent(concat([preserveNewlines && betweenHasNewline ? hardline : " ", formatted.doc])),
+        ...propAndColon,
+        indent(
+          concat([
+            ...(afterColonInfo.doc.length > 0
+              ? afterColonPrefix
+              : [preserveNewlines && betweenHasNewline ? hardline : " "]),
+            formatted.doc
+          ])
+        ),
         importantSuffix,
-        ";"
+        ";",
+        ...trailingAfterSemi
       ]);
     }
 
-    return concat([node.prop, ": ", formatted.doc, importantSuffix, ";"]);
+    return concat([
+      ...propAndColon,
+      ...(afterColonPrefix.length > 0 ? afterColonPrefix : [" "]),
+      formatted.doc,
+      importantSuffix,
+      ";",
+      ...trailingAfterSemi
+    ]);
   }
 
   function printAtRule(node: AtRule): Doc {
@@ -450,6 +668,8 @@ export function printCssToDoc(
     const isCharset = lowerName === "charset";
     const afterNameComments = countRawCssComments(node.raws.afterName, isScss);
     const hasAfterNameComment = afterNameComments > 0 && node.raws.afterName;
+    const afterNameHasLineComment =
+      isScss && Boolean(hasAfterNameComment && node.raws.afterName!.includes("//"));
 
     let paramsDoc: Doc = "";
     if (rawParams.trim().length > 0) {
@@ -460,19 +680,35 @@ export function printCssToDoc(
         preserveNewlines: config.lineBreaks.cssRules === "preserve" && rawParams.includes("\n"),
         forceDoubleQuote: isCharset
       });
-      const prefix = hasAfterNameComment ? ` ${node.raws.afterName!.trim()} ` : " ";
-      paramsDoc = concat([prefix, formatted.doc]);
+      if (afterNameHasLineComment) {
+        paramsDoc = concat([" ", node.raws.afterName!.trim(), hardline, formatted.doc]);
+      } else {
+        const prefix = hasAfterNameComment ? ` ${node.raws.afterName!.trim()} ` : " ";
+        paramsDoc = concat([prefix, formatted.doc]);
+      }
     } else if (hasAfterNameComment) {
-      paramsDoc = ` ${node.raws.afterName!.trim()}`;
+      paramsDoc = afterNameHasLineComment
+        ? concat([" ", node.raws.afterName!.trim(), hardline])
+        : ` ${node.raws.afterName!.trim()}`;
     }
+
+    const between = printBetweenCommentsDoc(extractRawComments(node.raws.between, isScss));
 
     if (!node.nodes) {
-      return concat(["@", node.name, paramsDoc, ";"]);
+      return concat([
+        "@",
+        node.name,
+        paramsDoc,
+        ...between.doc,
+        ...(between.endsWithLine ? [hardline] : []),
+        ";"
+      ]);
     }
 
-    const openBrace: Doc = config.placeOpenBraceOnNewLine
-      ? concat([hardline, "{"])
-      : " {";
+    const openBrace: Doc =
+      config.placeOpenBraceOnNewLine || between.endsWithLine
+        ? concat([...between.doc, hardline, "{"])
+        : concat([...between.doc, " {"]);
 
     if (node.nodes.length === 0) {
       return concat(["@", node.name, paramsDoc, openBrace, "}"]);
@@ -499,7 +735,7 @@ export function printCssToDoc(
     const docs: Doc[] = [];
     for (let idx = 0; idx < lines.length; idx++) {
       if (idx > 0) {
-        docs.push(hardline);
+        docs.push(literalline);
       }
       docs.push(verbatim(lines[idx] ?? ""));
     }
@@ -627,7 +863,7 @@ export function printCssToDoc(
     const parts: Doc[] = [];
     if (config.preserveEdgeBlankLines && nodes[0]?.raws.before) {
       const leadingBlanks = Math.min(
-        countBlankLines(nodes[0].raws.before) + (nodes[0].raws.before.startsWith("\n") ? 1 : 0),
+        countBlankLines(nodes[0].raws.before) + (/^\r?\n/.test(nodes[0].raws.before) ? 1 : 0),
         config.maxBlankLines
       );
       for (let b = 0; b < leadingBlanks; b++) {

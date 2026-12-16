@@ -61,4 +61,32 @@ describe("Minimal-diff line-granular LineEdit engine", () => {
       expect(applyLineEdits(orig, edits)).toBe(fmt);
     }
   });
+
+  it("handles EOF pure deletions, LF->CRLF transitions without dangling CR, and full round-trip matrix", () => {
+    const lfToCrlf = computeLineEdits("a\nb\n", "a\r\nb\r\n");
+    expect(lfToCrlf.some((e) => e.newText.endsWith("\r"))).toBe(false);
+    expect(applyLineEdits("a\nb\n", lfToCrlf)).toBe("a\r\nb\r\n");
+
+    const samples = [
+      "",
+      "\n",
+      "a",
+      "a\n",
+      "a\n\n",
+      "a\nb",
+      "a\nb\n",
+      "a\nb\nc\n",
+      "\na\n",
+      "a\r\n",
+      "a\r\nb\r\n",
+      "a\r\nb\r\n\r\n"
+    ];
+
+    for (const orig of samples) {
+      for (const fmt of samples) {
+        const edits = computeLineEdits(orig, fmt);
+        expect(applyLineEdits(orig, edits)).toBe(fmt);
+      }
+    }
+  });
 });

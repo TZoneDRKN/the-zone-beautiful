@@ -15,6 +15,7 @@ import {
   indent,
   join,
   line,
+  literalline,
   preserveGroup,
   scanSourceQuotes,
   softline,
@@ -86,7 +87,7 @@ const SKIPPED_SCRIPT_TYPES = new Set([
   "text/html"
 ]);
 
-function isWhitespaceOnlyText(node: HtmlChildNode): node is HtmlTextNode {
+function isWhitespaceOnlyText(node: HtmlChildNode): boolean {
   if (node.nodeName !== "#text") {
     return false;
   }
@@ -134,13 +135,19 @@ export function resolveEmbeddedScriptLanguage(el: HtmlElement): LanguageId | und
   return undefined;
 }
 
-export function resolveEmbeddedStyleLanguage(el: HtmlElement): LanguageId {
+export function resolveEmbeddedStyleLanguage(el: HtmlElement): LanguageId | undefined {
   const typeAttr = getAttrValue(el, "type")?.trim().toLowerCase();
   const langAttr = getAttrValue(el, "lang")?.trim().toLowerCase();
   if (langAttr === "scss" || typeAttr === "text/scss") {
     return "scss";
   }
-  return "css";
+  if (
+    (langAttr === undefined || langAttr === "" || langAttr === "css") &&
+    (typeAttr === undefined || typeAttr === "" || typeAttr === "text/css")
+  ) {
+    return "css";
+  }
+  return undefined;
 }
 
 function printOpeningTag(
@@ -203,13 +210,20 @@ function printOpeningTag(
   ]);
 }
 
-function printTextNode(node: HtmlTextNode, trimEdges: boolean): string {
+function printTextNode(
+  node: HtmlTextNode,
+  trimLeading: boolean,
+  trimTrailing: boolean
+): string {
   const text = node.value;
   if (!/[\r\n]/.test(text)) {
-    return escapeHtmlText(trimEdges ? text.trim() : text);
+    let out = text;
+    if (trimLeading) out = out.trimStart();
+    if (trimTrailing) out = out.trimEnd();
+    return escapeHtmlText(out);
   }
-  const hasLeadingSpace = !trimEdges && /^[ \t\r\n]/.test(text);
-  const hasTrailingSpace = !trimEdges && /[ \t\r\n]$/.test(text);
+  const hasLeadingSpace = !trimLeading && /^[ \t\r\n]/.test(text);
+  const hasTrailingSpace = !trimTrailing && /[ \t\r\n]$/.test(text);
   const collapsed = text.replace(/[\t \r\n]+/g, " ").trim();
   if (collapsed.length === 0) {
     return "";
@@ -265,12 +279,12 @@ export async function printHtmlToDoc(
         i++;
         continue;
       }
+      if (skipNext) {
+        skipNext = false;
+        i++;
+        continue;
+      }
       if ("tagName" in node) {
-        if (skipNext) {
-          skipNext = false;
-          i++;
-          continue;
-        }
         const el = node as HtmlElement;
         const tagLower = el.tagName.toLowerCase();
         const loc = el.sourceCodeLocation;
@@ -284,7 +298,10 @@ export async function printHtmlToDoc(
           const bodyEnd = loc?.endTag?.startOffset;
           if (bodyStart !== undefined && bodyEnd !== undefined && bodyEnd >= bodyStart) {
             const rawBody = ctx.source.slice(bodyStart, bodyEnd);
-            if (rawBody.trim().length > 0) {
+            if (
+              rawBody.trim().length > 0 &&
+              !(tagLower === "style" && rawBody.trimStart().startsWith("<![CDATA["))
+            ) {
               const targetLang =
                 tagLower === "script"
                   ? resolveEmbeddedScriptLanguage(el)
@@ -357,6 +374,7 @@ export async function printHtmlToDoc(
     const res = await ctx.formatEmbedded(task.targetLang, task.rawBody, {
       baseIndentLevel: task.depth + 1,
       rangeOffset: task.bodyStart,
+      indentOutput: true,
       ...(embeddedHints !== undefined ? { autoQuoteHints: embeddedHints } : {})
     });
     resolvedEmbedded.set(task.el, {
@@ -366,17 +384,24 @@ export async function printHtmlToDoc(
     });
   }
 
+  const isInlineSensitiveNode = (n: HtmlChildNode): boolean =>
+    n.nodeName === "#text" || ("tagName" in n && INLINE_TAGS.has((n as HtmlElement).tagName.toLowerCase()));
+
   const printNodeList = (
     nodes: readonly HtmlChildNode[],
     opts: {
       readonly depth: number;
       readonly parentWillBreak: boolean;
+      readonly isBlockGroup?: boolean | undefined;
+      readonly inlineContentSensitive?: boolean | undefined;
       readonly isRoot?: boolean | undefined;
     }
   ): Doc[] => {
     const out: Doc[] = [];
     let skipNextElement = false;
     let prevSignificant: HtmlChildNode | undefined;
+    let sawNewlineSincePrev = false;
+    let sawWhitespaceSincePrev = false;
     let i = 0;
 
     while (i < nodes.length) {
@@ -397,6 +422,8 @@ export async function printHtmlToDoc(
           const endComment = nodes[endIdx] as HtmlCommentNode;
           if (opts.parentWillBreak && prevSignificant) {
             out.push(hardline);
+          } else if (opts.isBlockGroup && prevSignificant) {
+            out.push(softline);
           }
           out.push(`<!--${startComment.data}-->`);
           printedCommentCount++;
@@ -410,16 +437,22 @@ export async function printHtmlToDoc(
           out.push(`<!--${endComment.data}-->`);
           printedCommentCount++;
           prevSignificant = endComment;
+          sawNewlineSincePrev = false;
+          sawWhitespaceSincePrev = false;
           i = endIdx + 1;
           continue;
         }
       }
 
       if (isWhitespaceOnlyText(node)) {
-        const val = node.value;
+        const val = (node as HtmlTextNode).value;
         const hasNewline = val.indexOf("\n") !== -1 || val.indexOf("\r") !== -1;
-        if (!hasNewline && !opts.parentWillBreak && ctx.config.htmlWhitespaceSensitivity !== "ignore") {
-          // Preserve single significant space between inline siblings
+        if (hasNewline) {
+          sawNewlineSincePrev = true;
+        }
+        sawWhitespaceSincePrev = true;
+        if (!opts.parentWillBreak && ctx.config.htmlWhitespaceSensitivity !== "ignore") {
+          // Preserve single significant space between inline siblings (including newline-separated inline nodes)
           const prevEl = prevSignificant && "tagName" in prevSignificant ? (prevSignificant as HtmlElement) : undefined;
           let nextNonWs: HtmlChildNode | undefined;
           for (let j = i + 1; j < nodes.length; j++) {
@@ -434,7 +467,9 @@ export async function printHtmlToDoc(
             (nextEl && INLINE_TAGS.has(nextEl.tagName.toLowerCase())) ||
             ctx.config.htmlWhitespaceSensitivity === "strict"
           ) {
-            out.push(" ");
+            if (prevSignificant && nextNonWs) {
+              out.push(" ");
+            }
           }
         } else if (opts.parentWillBreak && prevSignificant && hasNewline) {
           let nlCount = 0;
@@ -463,17 +498,69 @@ export async function printHtmlToDoc(
         continue;
       }
 
-      if (opts.parentWillBreak && prevSignificant) {
-        out.push(hardline);
+      // Skip empty synthetic html/head/body nodes before emitting any separator
+      if ("tagName" in node) {
+        const el = node as HtmlElement;
+        const tagLower = el.tagName.toLowerCase();
+        if (!el.sourceCodeLocation && (tagLower === "html" || tagLower === "head" || tagLower === "body")) {
+          const synthDocs = printNodeList(el.childNodes, {
+            depth: opts.depth,
+            parentWillBreak: true
+          });
+          if (synthDocs.length > 0) {
+            if (opts.parentWillBreak && prevSignificant) {
+              out.push(hardline);
+            } else if (opts.isBlockGroup && prevSignificant) {
+              out.push(softline);
+            }
+            out.push(...synthDocs);
+            prevSignificant = node;
+            sawNewlineSincePrev = false;
+            sawWhitespaceSincePrev = false;
+          }
+          i++;
+          continue;
+        }
       }
 
-      if (skipNextElement && "tagName" in node) {
+      if (prevSignificant) {
+        if (opts.parentWillBreak) {
+          if (
+            opts.inlineContentSensitive &&
+            (isInlineSensitiveNode(prevSignificant) || isInlineSensitiveNode(node))
+          ) {
+            if (sawNewlineSincePrev) {
+              out.push(hardline);
+            } else if (sawWhitespaceSincePrev) {
+              out.push(" ");
+            }
+          } else {
+            out.push(hardline);
+          }
+        } else if (opts.isBlockGroup) {
+          out.push(softline);
+        }
+      }
+
+      if (skipNextElement) {
         skipNextElement = false;
-        const el = node as HtmlElement;
-        if (el.sourceCodeLocation) {
-          printedCommentCount += countHtmlCommentsInNode(el);
-          out.push(verbatim(ctx.source.slice(el.sourceCodeLocation.startOffset, el.sourceCodeLocation.endOffset)));
+        if ("tagName" in node) {
+          const el = node as HtmlElement;
+          if (el.sourceCodeLocation) {
+            printedCommentCount += countHtmlCommentsInNode(el);
+            out.push(verbatim(ctx.source.slice(el.sourceCodeLocation.startOffset, el.sourceCodeLocation.endOffset)));
+            prevSignificant = node;
+            sawNewlineSincePrev = false;
+            sawWhitespaceSincePrev = false;
+            i++;
+            continue;
+          }
+        } else if (node.nodeName === "#text" && "value" in node) {
+          const txt = node as HtmlTextNode;
+          out.push(verbatim(txt.value));
           prevSignificant = node;
+          sawNewlineSincePrev = false;
+          sawWhitespaceSincePrev = false;
           i++;
           continue;
         }
@@ -487,21 +574,46 @@ export async function printHtmlToDoc(
         }
         out.push(`<!--${comment.data}-->`);
         prevSignificant = node;
+        sawNewlineSincePrev = false;
+        sawWhitespaceSincePrev = false;
         i++;
         continue;
       }
 
       if (node.nodeName === "#documentType") {
         const dt = node as DefaultTreeAdapterMap["documentType"];
-        out.push(`<!DOCTYPE ${dt.name || "html"}>`);
+        const dtParts = [`<!DOCTYPE ${dt.name || "html"}`];
+        if (dt.publicId) {
+          dtParts.push(` PUBLIC "${dt.publicId}"`);
+          if (dt.systemId) {
+            dtParts.push(` "${dt.systemId}"`);
+          }
+        } else if (dt.systemId) {
+          dtParts.push(` SYSTEM "${dt.systemId}"`);
+        }
+        dtParts.push(">");
+        out.push(dtParts.join(""));
         prevSignificant = node;
+        sawNewlineSincePrev = false;
+        sawWhitespaceSincePrev = false;
         i++;
         continue;
       }
 
       if (node.nodeName === "#text" && "value" in node) {
-        out.push(printTextNode(node as HtmlTextNode, opts.parentWillBreak));
+        let hasNextSignificant = false;
+        for (let j = i + 1; j < nodes.length; j++) {
+          if (!isWhitespaceOnlyText(nodes[j]!)) {
+            hasNextSignificant = true;
+            break;
+          }
+        }
+        const trimLeading = opts.parentWillBreak && (!prevSignificant || sawNewlineSincePrev || !opts.inlineContentSensitive);
+        const trimTrailing = opts.parentWillBreak && (!hasNextSignificant || !opts.inlineContentSensitive);
+        out.push(printTextNode(node as HtmlTextNode, trimLeading, trimTrailing));
         prevSignificant = node;
+        sawNewlineSincePrev = false;
+        sawWhitespaceSincePrev = false;
         i++;
         continue;
       }
@@ -509,6 +621,8 @@ export async function printHtmlToDoc(
       if ("tagName" in node) {
         out.push(printElement(node as HtmlElement, opts.depth));
         prevSignificant = node;
+        sawNewlineSincePrev = false;
+        sawWhitespaceSincePrev = false;
         i++;
         continue;
       }
@@ -571,10 +685,10 @@ export async function printHtmlToDoc(
           return concat([openingDoc, verbatim(rawBody), `</${el.tagName}>`]);
         }
 
-        const embeddedLines = embeddedRes.formatted.replace(/\r\n/g, "\n").split("\n");
         return concat([
           openingDoc,
-          indent([hardline, join(hardline, embeddedLines.map((l) => verbatim(l)))]),
+          literalline,
+          verbatim(embeddedRes.formatted.replace(/\r\n/g, "\n")),
           hardline,
           `</${el.tagName}>`
         ]);
@@ -619,11 +733,20 @@ export async function printHtmlToDoc(
       hasLineBreakBetween(ctx.source, loc.startTag.endOffset, loc.endTag.startOffset);
 
     let shouldBreak: boolean;
+    let inlineContentSensitive = false;
     if (sensitivity === "strict") {
       shouldBreak = hasSourceBreak && !hasInlineElementChild && !hasInlineTextChild;
+      inlineContentSensitive = hasInlineElementChild || hasInlineTextChild;
     } else if (sensitivity === "css") {
       if (INLINE_TAGS.has(tagLower)) {
         shouldBreak = hasSourceBreak && !hasInlineElementChild && !hasInlineTextChild;
+        inlineContentSensitive = true;
+      } else if (hasInlineElementChild || hasInlineTextChild) {
+        shouldBreak =
+          ctx.config.lineBreaks.htmlElements === "expand" && !hasInlineElementChild
+            ? true
+            : hasSourceBreak;
+        inlineContentSensitive = true;
       } else {
         shouldBreak =
           ctx.config.lineBreaks.htmlElements === "expand" ||
@@ -636,9 +759,16 @@ export async function printHtmlToDoc(
         (ctx.config.lineBreaks.htmlElements === "preserve" && hasSourceBreak);
     }
 
+    const useInlineFlow =
+      !shouldBreak &&
+      sensitivity !== "ignore" &&
+      (INLINE_TAGS.has(tagLower) || hasInlineElementChild || hasInlineTextChild);
+
     const childDocs = printNodeList(children, {
       depth: depth + 1,
-      parentWillBreak: shouldBreak
+      parentWillBreak: shouldBreak,
+      isBlockGroup: !shouldBreak && !useInlineFlow,
+      inlineContentSensitive
     });
 
     if (childDocs.length === 0) {
@@ -646,11 +776,7 @@ export async function printHtmlToDoc(
     }
 
     if (!shouldBreak) {
-      // Keep inline contents directly inside tags when whitespace-sensitive
-      if (
-        sensitivity !== "ignore" &&
-        (INLINE_TAGS.has(tagLower) || hasInlineElementChild || hasInlineTextChild)
-      ) {
+      if (useInlineFlow) {
         return concat([openingDoc, ...childDocs, `</${el.tagName}>`]);
       }
       return preserveGroup(ctx.config.lineBreaks.htmlElements, hasSourceBreak, [

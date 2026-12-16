@@ -292,4 +292,51 @@ describe("FormatterRegistry & 6-stage fail-closed orchestrator", () => {
       htmlAttributes: "double"
     });
   });
+
+  it("fails closed with INTERNAL_ERROR when plugin.init() or doc printing throws", async () => {
+    const initErrRegistry = new FormatterRegistry();
+    initErrRegistry.register(
+      createMockJsPlugin({
+        async init() {
+          throw new Error("WASM load failed");
+        }
+      })
+    );
+    const initRes = await formatDocument(initErrRegistry, {
+      source: "const a = 1;",
+      languageId: "javascript",
+      config: BUILT_IN_DEFAULTS
+    });
+    expect(initRes.ok).toBe(false);
+    if (!initRes.ok) {
+      expect(initRes.error.code).toBe("INTERNAL_ERROR");
+    }
+
+    const printDocThrowRegistry = new FormatterRegistry();
+    printDocThrowRegistry.register(
+      createMockJsPlugin({
+        async printToDoc() {
+          return {
+            doc: {
+              get type(): "group" {
+                throw new Error("Bad doc getter");
+              },
+              contents: "",
+              shouldBreak: false
+            } as never,
+            printedCommentCount: 0
+          };
+        }
+      })
+    );
+    const docRes = await formatDocument(printDocThrowRegistry, {
+      source: "const a = 1;",
+      languageId: "javascript",
+      config: BUILT_IN_DEFAULTS
+    });
+    expect(docRes.ok).toBe(false);
+    if (!docRes.ok) {
+      expect(docRes.error.code).toBe("INTERNAL_ERROR");
+    }
+  });
 });

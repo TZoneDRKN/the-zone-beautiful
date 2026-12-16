@@ -19,6 +19,7 @@ import {
 } from "./context.js";
 import { printDelimitedList } from "./collections.js";
 import { printBlockOpen, printStatementSequence } from "./statements.js";
+import { formatJsStringLiteral } from "../quotes.js";
 
 function printTsTypeMembers(
   members: readonly t.TSTypeElement[],
@@ -26,19 +27,52 @@ function printTsTypeMembers(
   hasSourceBreak: boolean,
   ctx: JsPrintContext
 ): Doc {
-  const dangling = printDanglingComments(containerNode, ctx, { inline: true });
+  const danglingComments = ctx.attachments.dangling.get(containerNode);
+  const hasLineBreakDangling =
+    danglingComments?.some((c) => c.type === "CommentLine" || c.value.includes("\n")) ?? false;
+
   if (members.length === 0) {
-    return dangling.length > 0 ? concat(["{ ", ...dangling, " }"]) : "{}";
+    const dangling = printDanglingComments(containerNode, ctx, { inline: !hasLineBreakDangling });
+    if (dangling.length === 0) {
+      return "{}";
+    }
+    if (hasLineBreakDangling) {
+      return concat(["{", indent([hardline, ...dangling]), hardline, "}"]);
+    }
+    return concat(["{ ", ...dangling, " }"]);
   }
 
+  const dangling = printDanglingComments(containerNode, ctx);
   const pad = ctx.config.bracketSpacing ? " " : "";
-  const isMultiLine = hasSourceBreak || members.length > 3;
+  const isMultiLine = hasSourceBreak || members.length > 3 || dangling.length > 0;
 
   if (isMultiLine) {
-    const memberDocs = members.map((m) => ctx.printNode(m, containerNode));
+    const lines: Doc[] = [];
+    for (let i = 0; i < members.length; i++) {
+      const m = members[i]!;
+      if (i > 0) {
+        const prev = members[i - 1]!;
+        const prevEndLine =
+          ctx.attachments.trailing.get(prev)?.at(-1)?.loc?.end.line ?? prev.loc?.end.line ?? 0;
+        const currStartLine =
+          ctx.attachments.leading.get(m)?.[0]?.loc?.start.line ?? m.loc?.start.line ?? prevEndLine + 1;
+        lines.push(hardline);
+        const gap = currStartLine - prevEndLine;
+        if (gap > 1) {
+          const extra = Math.min(gap - 1, ctx.config.maxBlankLines);
+          for (let b = 0; b < extra; b++) {
+            lines.push(hardline);
+          }
+        }
+      }
+      lines.push(ctx.printNode(m, containerNode));
+    }
+    if (dangling.length > 0) {
+      lines.push(hardline, ...dangling);
+    }
     return concat([
       "{",
-      indent([hardline, join(hardline, memberDocs)]),
+      indent([hardline, ...lines]),
       hardline,
       "}"
     ]);
@@ -79,9 +113,13 @@ function printTypeElementCore(
     }
 
     case "TSMethodSignature": {
-      const parts: Doc[] = [
+      const parts: Doc[] = [];
+      if (el.kind === "get" || el.kind === "set") {
+        parts.push(el.kind, " ");
+      }
+      parts.push(
         el.computed ? ["[", ctx.printNode(el.key, el), "]"] : ctx.printNode(el.key, el)
-      ];
+      );
       if (el.optional) parts.push("?");
       if (el.typeParameters) parts.push(ctx.printNode(el.typeParameters, el));
       parts.push("(", join(", ", el.parameters.map((p) => ctx.printNode(p, el))), ")");
@@ -126,7 +164,11 @@ function printTypeElementCore(
   }
 }
 
-export function printTypeScriptNode(node: t.Node, ctx: JsPrintContext): Doc | undefined {
+export function printTypeScriptNode(
+  node: t.Node,
+  ctx: JsPrintContext,
+  parent?: t.Node
+): Doc | undefined {
 
   switch (node.type) {
     case "TSStringKeyword":
@@ -161,6 +203,7 @@ export function printTypeScriptNode(node: t.Node, ctx: JsPrintContext): Doc | un
 
     case "TSTypeParameter": {
       const parts: Doc[] = [];
+      if (node.const) parts.push("const ");
       if (node.in) parts.push("in ");
       if (node.out) parts.push("out ");
       parts.push(node.name);
@@ -169,7 +212,21 @@ export function printTypeScriptNode(node: t.Node, ctx: JsPrintContext): Doc | un
       return concat(parts);
     }
 
-    case "TSTypeParameterDeclaration":
+    case "TSTypeParameterDeclaration": {
+      const needsTsxArrowComma =
+        ctx.languageId === "typescriptreact" &&
+        parent?.type === "ArrowFunctionExpression" &&
+        node.params.length === 1 &&
+        !node.params[0]!.constraint &&
+        !node.params[0]!.default;
+      return concat([
+        "<",
+        join(", ", node.params.map((p) => ctx.printNode(p, node))),
+        needsTsxArrowComma ? "," : "",
+        ">"
+      ]);
+    }
+
     case "TSTypeParameterInstantiation":
       return concat(["<", join(", ", node.params.map((p) => ctx.printNode(p, node))), ">"]);
 
@@ -243,7 +300,7 @@ export function printTypeScriptNode(node: t.Node, ctx: JsPrintContext): Doc | un
 
     case "TSNamedTupleMember":
       return concat([
-        node.label.name,
+        ctx.printNode(node.label, node),
         node.optional ? "?" : "",
         ": ",
         ctx.printNode(node.elementType, node)
@@ -252,7 +309,7 @@ export function printTypeScriptNode(node: t.Node, ctx: JsPrintContext): Doc | un
     case "TSFunctionType":
     case "TSConstructorType":
       return concat([
-        node.type === "TSConstructorType" ? "new " : "",
+        node.type === "TSConstructorType" ? (node.abstract ? "abstract new " : "new ") : "",
         node.typeParameters ? ctx.printNode(node.typeParameters, node) : "",
         "(",
         join(", ", node.parameters.map((p) => ctx.printNode(p, node))),
@@ -312,12 +369,18 @@ export function printTypeScriptNode(node: t.Node, ctx: JsPrintContext): Doc | un
         node.typeParameters ? ctx.printNode(node.typeParameters, node) : ""
       ]);
 
+    case "TSExpressionWithTypeArguments":
+      return concat([
+        ctx.printNode(node.expression, node),
+        node.typeParameters ? ctx.printNode(node.typeParameters, node) : ""
+      ]);
+
     case "TSTypeAliasDeclaration": {
       const semi = statementNeedsSemicolon(node as unknown as t.Statement, ctx) ? ";" : "";
       return concat([
         node.declare ? "declare " : "",
         "type ",
-        node.id.name,
+        ctx.printNode(node.id, node),
         node.typeParameters ? ctx.printNode(node.typeParameters, node) : "",
         " = ",
         ctx.printNode(node.typeAnnotation, node),
@@ -328,7 +391,7 @@ export function printTypeScriptNode(node: t.Node, ctx: JsPrintContext): Doc | un
     case "TSInterfaceDeclaration": {
       const parts: Doc[] = [];
       if (node.declare) parts.push("declare ");
-      parts.push("interface ", node.id.name);
+      parts.push("interface ", ctx.printNode(node.id, node));
       if (node.typeParameters) parts.push(ctx.printNode(node.typeParameters, node));
       if (node.extends && node.extends.length > 0) {
         parts.push(" extends ", join(", ", node.extends.map((e) => ctx.printNode(e, node))));
@@ -337,7 +400,7 @@ export function printTypeScriptNode(node: t.Node, ctx: JsPrintContext): Doc | un
         (node.body.loc?.start.line ?? 0) !== (node.body.loc?.end.line ?? 0);
       parts.push(
         ctx.config.placeOpenBraceOnNewLine ? hardline : " ",
-        printTsTypeMembers(node.body.body, node.body, hasBodyBreak, ctx)
+        withComments(node.body, printTsTypeMembers(node.body.body, node.body, hasBodyBreak, ctx), ctx)
       );
       return concat(parts);
     }
@@ -412,13 +475,17 @@ export function printTypeScriptNode(node: t.Node, ctx: JsPrintContext): Doc | un
     case "TSModuleDeclaration": {
       const parts: Doc[] = [];
       if (node.declare) parts.push("declare ");
-      if (!node.global) parts.push(node.kind, " ");
+      if (!node.global && node.kind && parent?.type !== "TSModuleDeclaration") {
+        parts.push(node.kind, " ");
+      }
       parts.push(ctx.printNode(node.id, node));
       if (node.body) {
         if (node.body.type === "TSModuleBlock") {
           const bodyDocs = printStatementSequence(node.body.body, ctx, {
             containerStartLine: node.body.loc?.start.line,
-            containerEndLine: node.body.loc?.end.line
+            containerEndLine: node.body.loc?.end.line,
+            containerStartOffset: node.body.start,
+            containerEndOffset: node.body.end
           });
           const danglingComments = ctx.attachments.dangling.get(node.body);
           const hasLineBreakDangling =
@@ -450,6 +517,9 @@ export function printTypeScriptNode(node: t.Node, ctx: JsPrintContext): Doc | un
         } else {
           parts.push(".", ctx.printNode(node.body, node));
         }
+      } else {
+        const semi = statementNeedsSemicolon(node as unknown as t.Statement, ctx) ? ";" : "";
+        parts.push(semi);
       }
       return concat(parts);
     }
@@ -459,8 +529,9 @@ export function printTypeScriptNode(node: t.Node, ctx: JsPrintContext): Doc | un
       return concat([
         node.declare ? "declare " : "",
         node.async ? "async " : "",
-        "function ",
-        node.id ? node.id.name : "",
+        "function",
+        node.generator ? "*" : "",
+        node.id ? [" ", ctx.printNode(node.id, node)] : "",
         node.typeParameters ? ctx.printNode(node.typeParameters, node) : "",
         "(",
         join(", ", node.params.map((p) => ctx.printNode(p, node))),
@@ -468,6 +539,44 @@ export function printTypeScriptNode(node: t.Node, ctx: JsPrintContext): Doc | un
         node.returnType ? ctx.printNode(node.returnType, node) : "",
         semi
       ]);
+    }
+
+    case "TSImportEqualsDeclaration": {
+      const semi = statementNeedsSemicolon(node as unknown as t.Statement, ctx) ? ";" : "";
+      return concat([
+        node.isExport ? "export " : "",
+        "import ",
+        node.importKind === "type" ? "type " : "",
+        ctx.printNode(node.id, node),
+        " = ",
+        ctx.printNode(node.moduleReference, node),
+        semi
+      ]);
+    }
+
+    case "TSExternalModuleReference":
+      return concat([
+        "require(",
+        withComments(
+          node.expression,
+          formatJsStringLiteral(
+            (node.expression.extra as { raw?: string } | undefined)?.raw,
+            node.expression.value,
+            ctx.resolvedQuotes.jsImports
+          ),
+          ctx
+        ),
+        ")"
+      ]);
+
+    case "TSExportAssignment": {
+      const semi = statementNeedsSemicolon(node as unknown as t.Statement, ctx) ? ";" : "";
+      return concat(["export = ", ctx.printNode(node.expression, node), semi]);
+    }
+
+    case "TSNamespaceExportDeclaration": {
+      const semi = statementNeedsSemicolon(node as unknown as t.Statement, ctx) ? ";" : "";
+      return concat(["export as namespace ", ctx.printNode(node.id, node), semi]);
     }
 
     default:

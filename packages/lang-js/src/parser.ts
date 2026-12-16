@@ -81,7 +81,7 @@ function createParserOptions(
     tokens: collectTokens,
     attachComment: false,
     createParenthesizedExpressions: false,
-    allowReturnOutsideFunction: false,
+    allowReturnOutsideFunction: Boolean(filePath?.toLowerCase().endsWith(".cjs")),
     plugins: buildPlugins(languageId, filePath, legacyDecorators)
   };
 }

@@ -49,26 +49,61 @@ function getTrailingLineOffset(node: t.Node, ctx: JsPrintContext): number {
   return node.loc?.end.line ?? 0;
 }
 
+function printTrailingCommentsWithNewlines(
+  node: t.Node,
+  parts: Doc[],
+  ctx: JsPrintContext
+): void {
+  const trailing = ctx.attachments.trailing.get(node);
+  if (!trailing || trailing.length === 0) {
+    return;
+  }
+  let brokeLine = false;
+  for (const c of trailing) {
+    if (!ctx.tracker.hasPrinted(c.id)) {
+      const nEnd = node.end ?? 0;
+      const cStart = c.start ?? 0;
+      const onSameLine =
+        !brokeLine && cStart >= nEnd && !ctx.source.slice(nEnd, cStart).includes("\n");
+      if (onSameLine) {
+        parts.push(" ", printCommentNode(c, ctx));
+        if (c.type === "CommentLine") {
+          brokeLine = true;
+        }
+      } else {
+        parts.push(hardline, printCommentNode(c, ctx));
+        brokeLine = true;
+      }
+    }
+  }
+}
+
 export function statementEndsWithSemicolon(node: t.Statement, ctx: JsPrintContext): boolean {
   if (
     node.type === "BlockStatement" ||
     node.type === "FunctionDeclaration" ||
     node.type === "ClassDeclaration" ||
-    node.type === "IfStatement" ||
-    node.type === "ForStatement" ||
-    node.type === "ForInStatement" ||
-    node.type === "ForOfStatement" ||
-    node.type === "WhileStatement" ||
     node.type === "SwitchStatement" ||
     node.type === "TryStatement" ||
-    node.type === "LabeledStatement" ||
-    node.type === "WithStatement" ||
     node.type === "TSInterfaceDeclaration" ||
     node.type === "TSEnumDeclaration" ||
     node.type === "TSModuleDeclaration" ||
     node.type === "EmptyStatement"
   ) {
     return true;
+  }
+  if (node.type === "IfStatement") {
+    return statementEndsWithSemicolon(node.alternate ?? node.consequent, ctx);
+  }
+  if (
+    node.type === "WhileStatement" ||
+    node.type === "ForStatement" ||
+    node.type === "ForInStatement" ||
+    node.type === "ForOfStatement" ||
+    node.type === "LabeledStatement" ||
+    node.type === "WithStatement"
+  ) {
+    return statementEndsWithSemicolon(node.body, ctx);
   }
   if (node.type === "ExportNamedDeclaration" && (node.declaration?.type === "FunctionDeclaration" || node.declaration?.type === "ClassDeclaration" || node.declaration?.type === "TSInterfaceDeclaration" || node.declaration?.type === "TSEnumDeclaration" || node.declaration?.type === "TSModuleDeclaration")) {
     return true;
@@ -90,13 +125,20 @@ export function printStatementSequence(
   options?: {
     readonly containerStartLine?: number | undefined;
     readonly containerEndLine?: number | undefined;
+    readonly containerStartOffset?: number | null | undefined;
+    readonly containerEndOffset?: number | null | undefined;
+    readonly initialPrevHasSemi?: boolean | undefined;
     readonly isProgram?: boolean | undefined;
   }
 ): Doc[] {
-  const ignoreSpans = collectIgnoreRanges(ctx.comments, stmts);
+  const ignoreSpans = collectIgnoreRanges(ctx.comments, stmts, {
+    start: options?.containerStartOffset,
+    end: options?.containerEndOffset
+  });
   const parts: Doc[] = [];
   let prevNode: t.Statement | undefined;
-  let prevHasSemi = true;
+  let prevHasSemi = options?.initialPrevHasSemi ?? true;
+  let pendingBreakAfterSuppressed = false;
   let idx = 0;
 
   while (idx < stmts.length) {
@@ -113,7 +155,10 @@ export function printStatementSequence(
         if (gap > 1) {
           parts.push(hardline);
         }
+      } else if (pendingBreakAfterSuppressed) {
+        parts.push(hardline);
       }
+      pendingBreakAfterSuppressed = false;
 
       // Emit leading comments of firstNode if outside rawStart
       const sliceText = ctx.source.slice(rawStart, rawEnd);
@@ -140,14 +185,7 @@ export function printStatementSequence(
             }
           }
         }
-        const trailingN = ctx.attachments.trailing.get(n);
-        if (trailingN) {
-          for (const c of trailingN) {
-            if (!ctx.tracker.hasPrinted(c.id)) {
-              parts.push(" ", printCommentNode(c, ctx));
-            }
-          }
-        }
+        printTrailingCommentsWithNewlines(n, parts, ctx);
       }
 
       prevNode = lastNode;
@@ -172,6 +210,7 @@ export function printStatementSequence(
                 parts.push(hardline);
               }
               parts.push(printCommentNode(c, ctx));
+              pendingBreakAfterSuppressed = true;
             }
           }
         }
@@ -189,7 +228,10 @@ export function printStatementSequence(
         if (gap > 1) {
           parts.push(hardline);
         }
+      } else if (pendingBreakAfterSuppressed) {
+        parts.push(hardline);
       }
+      pendingBreakAfterSuppressed = false;
       const leading = ctx.attachments.leading.get(stmt) ?? [];
       for (const c of leading) {
         if (!ctx.tracker.hasPrinted(c.id)) {
@@ -198,12 +240,7 @@ export function printStatementSequence(
       }
       ctx.tracker.markRangePrinted(ctx.comments, rawNodeStart, rawNodeEnd);
       parts.push(verbatim(ctx.source.slice(rawNodeStart, rawNodeEnd)));
-      const trailing = ctx.attachments.trailing.get(stmt) ?? [];
-      for (const c of trailing) {
-        if (!ctx.tracker.hasPrinted(c.id)) {
-          parts.push(" ", printCommentNode(c, ctx));
-        }
-      }
+      printTrailingCommentsWithNewlines(stmt, parts, ctx);
       prevNode = stmt;
       prevHasSemi = ctx.source.slice(rawNodeStart, rawNodeEnd).trimEnd().endsWith(";");
       continue;
@@ -217,8 +254,7 @@ export function printStatementSequence(
     const needsDefensiveSemi =
       !prevHasSemi &&
       firstChar !== undefined &&
-      (ASI_HAZARD_CHARS.has(firstChar) ||
-        (firstChar === "<" && ctx.languageId === "typescript"));
+      (ASI_HAZARD_CHARS.has(firstChar) || firstChar === "<");
 
     const wrappedDoc = withComments(
       stmt,
@@ -227,7 +263,10 @@ export function printStatementSequence(
     );
 
     if (!prevNode) {
-      if (
+      if (pendingBreakAfterSuppressed) {
+        parts.push(hardline);
+        pendingBreakAfterSuppressed = false;
+      } else if (
         !options?.isProgram &&
         ctx.config.preserveEdgeBlankLines &&
         options?.containerStartLine !== undefined
@@ -238,6 +277,7 @@ export function printStatementSequence(
         }
       }
     } else {
+      pendingBreakAfterSuppressed = false;
       parts.push(hardline);
       const gap = getLeadingLineOffset(stmt, ctx) - getTrailingLineOffset(prevNode, ctx);
       if (gap > 1) {
@@ -285,11 +325,37 @@ export function printProgram(program: t.Program, ctx: JsPrintContext): Doc {
     parts.push(`#!${program.interpreter.value}`, hardline);
   }
 
-  for (const dir of program.directives) {
-    parts.push(printDirective(dir, ctx), hardline);
+  const lastDirective =
+    program.directives.length > 0 ? program.directives[program.directives.length - 1]! : undefined;
+  const lastDirectiveHasSemi = lastDirective
+    ? statementNeedsSemicolon(lastDirective as unknown as t.Statement, ctx)
+    : true;
+
+  for (let i = 0; i < program.directives.length; i++) {
+    const dir = program.directives[i]!;
+    if (i > 0) {
+      parts.push(hardline);
+    }
+    parts.push(printDirective(dir, ctx));
   }
 
-  const bodyDocs = printStatementSequence(program.body, ctx, { isProgram: true });
+  const bodyDocs = printStatementSequence(program.body, ctx, {
+    containerStartOffset: program.start,
+    containerEndOffset: program.end,
+    initialPrevHasSemi: lastDirectiveHasSemi,
+    isProgram: true
+  });
+
+  if (lastDirective && bodyDocs.length > 0) {
+    parts.push(hardline);
+    const firstStmt = program.body[0];
+    if (firstStmt) {
+      const gap = getLeadingLineOffset(firstStmt, ctx) - getTrailingLineOffset(lastDirective, ctx);
+      if (gap > 1 && ctx.config.maxBlankLines > 0) {
+        parts.push(hardline);
+      }
+    }
+  }
   parts.push(...bodyDocs);
 
   const dangling = printDanglingComments(program, ctx);
@@ -305,13 +371,34 @@ export function printProgram(program: t.Program, ctx: JsPrintContext): Doc {
 
 export function printBlockStatement(block: t.BlockStatement, ctx: JsPrintContext): Doc {
   const innerParts: Doc[] = [];
-  for (const dir of block.directives) {
-    innerParts.push(printDirective(dir, ctx), hardline);
+  const lastDirective =
+    block.directives.length > 0 ? block.directives[block.directives.length - 1]! : undefined;
+  const lastDirectiveHasSemi = lastDirective
+    ? statementNeedsSemicolon(lastDirective as unknown as t.Statement, ctx)
+    : true;
+
+  if (block.directives.length > 0) {
+    innerParts.push(join(hardline, block.directives.map((dir) => printDirective(dir, ctx))));
   }
+
   const bodyDocs = printStatementSequence(block.body, ctx, {
     containerStartLine: block.loc?.start.line,
-    containerEndLine: block.loc?.end.line
+    containerEndLine: block.loc?.end.line,
+    containerStartOffset: block.start,
+    containerEndOffset: block.end,
+    initialPrevHasSemi: lastDirectiveHasSemi
   });
+
+  if (lastDirective && bodyDocs.length > 0) {
+    innerParts.push(hardline);
+    const firstStmt = block.body[0];
+    if (firstStmt) {
+      const gap = getLeadingLineOffset(firstStmt, ctx) - getTrailingLineOffset(lastDirective, ctx);
+      if (gap > 1 && ctx.config.maxBlankLines > 0) {
+        innerParts.push(hardline);
+      }
+    }
+  }
   innerParts.push(...bodyDocs);
 
   const dangling = printDanglingComments(block, ctx);
@@ -332,15 +419,30 @@ export function printBlockStatement(block: t.BlockStatement, ctx: JsPrintContext
 export function printBodyWithBraces(body: t.Statement, ctx: JsPrintContext): Doc {
   if (body.type === "BlockStatement") {
     const innerParts: Doc[] = [];
+    const lastDirective =
+      body.directives.length > 0 ? body.directives[body.directives.length - 1]! : undefined;
+    const lastDirectiveHasSemi = lastDirective
+      ? statementNeedsSemicolon(lastDirective as unknown as t.Statement, ctx)
+      : true;
     const dirDocs = body.directives.map((dir) => printDirective(dir, ctx));
     const bodyDocs = printStatementSequence(body.body, ctx, {
       containerStartLine: body.loc?.start.line,
-      containerEndLine: body.loc?.end.line
+      containerEndLine: body.loc?.end.line,
+      containerStartOffset: body.start,
+      containerEndOffset: body.end,
+      initialPrevHasSemi: lastDirectiveHasSemi
     });
     if (dirDocs.length > 0) {
       innerParts.push(join(hardline, dirDocs));
       if (bodyDocs.length > 0) {
         innerParts.push(hardline);
+        const firstStmt = body.body[0];
+        if (firstStmt && lastDirective) {
+          const gap = getLeadingLineOffset(firstStmt, ctx) - getTrailingLineOffset(lastDirective, ctx);
+          if (gap > 1 && ctx.config.maxBlankLines > 0) {
+            innerParts.push(hardline);
+          }
+        }
       }
     }
     innerParts.push(...bodyDocs);
@@ -363,13 +465,17 @@ export function printBodyWithBraces(body: t.Statement, ctx: JsPrintContext): Doc
   return indent([hardline, ctx.printNode(body)]);
 }
 
-function formatExportName(node: t.Identifier | t.StringLiteral, ctx: JsPrintContext): string {
+function formatExportNameDoc(node: t.Identifier | t.StringLiteral, ctx: JsPrintContext): Doc {
   return node.type === "Identifier"
-    ? node.name
-    : formatStringLiteral(
-        (node.extra as { raw?: string } | undefined)?.raw,
-        node.value,
-        ctx.resolvedQuotes.jsImports
+    ? ctx.printNode(node)
+    : withComments(
+        node,
+        formatStringLiteral(
+          (node.extra as { raw?: string } | undefined)?.raw,
+          node.value,
+          ctx.resolvedQuotes.jsImports
+        ),
+        ctx
       );
 }
 
@@ -407,16 +513,24 @@ function printImportAttributes(
   const items = attributes.map((attr) => {
     const keyDoc =
       attr.key.type === "Identifier"
-        ? attr.key.name
-        : formatStringLiteral(
-            (attr.key.extra as { raw?: string } | undefined)?.raw,
-            attr.key.value,
-            ctx.resolvedQuotes.jsImports
+        ? ctx.printNode(attr.key, attr)
+        : withComments(
+            attr.key,
+            formatStringLiteral(
+              (attr.key.extra as { raw?: string } | undefined)?.raw,
+              attr.key.value,
+              ctx.resolvedQuotes.jsImports
+            ),
+            ctx
           );
-    const valDoc = formatStringLiteral(
-      (attr.value.extra as { raw?: string } | undefined)?.raw,
-      attr.value.value,
-      ctx.resolvedQuotes.jsImports
+    const valDoc = withComments(
+      attr.value,
+      formatStringLiteral(
+        (attr.value.extra as { raw?: string } | undefined)?.raw,
+        attr.value.value,
+        ctx.resolvedQuotes.jsImports
+      ),
+      ctx
     );
     return withComments(attr, concat([keyDoc, ": ", valDoc]), ctx);
   });
@@ -459,19 +573,41 @@ function printSingleStatement(
       return concat([ctx.printNode(stmt.expression, stmt, "expression"), semi]);
 
     case "VariableDeclaration": {
-      const decls = stmt.declarations.map((d) => ctx.printNode(d, stmt));
-      const declarePrefix = stmt.declare ? "declare " : "";
+      const isForInit = parent?.type === "ForStatement" && key === "init";
       const isForClause =
-        (parent?.type === "ForStatement" && key === "init") ||
+        isForInit ||
         ((parent?.type === "ForInStatement" || parent?.type === "ForOfStatement") && key === "left");
+      const decls = stmt.declarations.map((d) => {
+        if (isForInit && d.init?.type === "BinaryExpression" && d.init.operator === "in") {
+          return withComments(
+            d,
+            concat([
+              ctx.printNode(d.id, d, "id"),
+              d.definite ? "!" : "",
+              " = (",
+              ctx.printNode(d.init, d, "init"),
+              ")"
+            ]),
+            ctx
+          );
+        }
+        return ctx.printNode(d, stmt);
+      });
+      const declarePrefix = stmt.declare ? "declare " : "";
       return concat([declarePrefix, stmt.kind, " ", join([",", line], decls), isForClause ? "" : semi]);
     }
 
     case "ReturnStatement": {
-      const dangling = printDanglingComments(stmt, ctx, { inline: true });
       if (!stmt.argument) {
+        const danglingComments = ctx.attachments.dangling.get(stmt);
+        const hasLineComment =
+          danglingComments?.some((c) => c.type === "CommentLine" || c.value.includes("\n")) ??
+          false;
+        const dangling = printDanglingComments(stmt, ctx, { inline: !hasLineComment });
         if (dangling.length > 0) {
-          return concat(["return ", ...dangling, semi]);
+          return hasLineComment
+            ? concat(["return", semi, " ", ...dangling])
+            : concat(["return ", ...dangling, semi]);
         }
         return concat(["return", semi]);
       }
@@ -494,10 +630,13 @@ function printSingleStatement(
     }
 
     case "BreakStatement":
-      return concat([stmt.label ? `break ${stmt.label.name}` : "break", semi]);
+      return concat([stmt.label ? ["break ", ctx.printNode(stmt.label, stmt)] : "break", semi]);
 
     case "ContinueStatement":
-      return concat([stmt.label ? `continue ${stmt.label.name}` : "continue", semi]);
+      return concat([
+        stmt.label ? ["continue ", ctx.printNode(stmt.label, stmt)] : "continue",
+        semi
+      ]);
 
     case "DebuggerStatement":
       return concat(["debugger", semi]);
@@ -517,8 +656,9 @@ function printSingleStatement(
       ];
       if (stmt.alternate) {
         const elseSep =
+          stmt.consequent.type !== "BlockStatement" ||
           consequentHasTrailingLineComment ||
-          (ctx.config.placeOpenBraceOnNewLine && stmt.consequent.type === "BlockStatement")
+          ctx.config.placeOpenBraceOnNewLine
             ? hardline
             : " ";
         parts.push(elseSep, "else");
@@ -539,7 +679,7 @@ function printSingleStatement(
         ctx.printNode(stmt.test, stmt, "test"),
         ")",
         stmt.body.type === "EmptyStatement"
-          ? ";"
+          ? withComments(stmt.body, ";", ctx)
           : stmt.body.type === "BlockStatement"
             ? printBodyWithBraces(stmt.body, ctx)
             : indent([hardline, ctx.printNode(stmt.body, stmt, "body")])
@@ -549,7 +689,9 @@ function printSingleStatement(
       return concat([
         "do",
         printBodyWithBraces(stmt.body, ctx),
-        ctx.config.placeOpenBraceOnNewLine || hasTrailingLineComment(stmt.body, ctx)
+        stmt.body.type !== "BlockStatement" ||
+        ctx.config.placeOpenBraceOnNewLine ||
+        hasTrailingLineComment(stmt.body, ctx)
           ? hardline
           : " ",
         "while (",
@@ -558,17 +700,46 @@ function printSingleStatement(
         semi
       ]);
 
-    case "ForStatement":
+    case "ForStatement": {
+      const dangling = ctx.attachments.dangling.get(stmt) ?? [];
+      let initSlot: Doc = stmt.init ? ctx.printNode(stmt.init, stmt, "init") : "";
+      let testSlot: Doc = stmt.test ? ctx.printNode(stmt.test, stmt, "test") : "";
+      let updateSlot: Doc = stmt.update ? ctx.printNode(stmt.update, stmt, "update") : "";
+      if (dangling.length > 0) {
+        const startOff = stmt.start ?? 0;
+        const bodyStart = stmt.body.start ?? stmt.end ?? startOff;
+        const headerSlice = ctx.source.slice(startOff, bodyStart);
+        const firstSemiRel = headerSlice.indexOf(";");
+        const secondSemiRel = firstSemiRel >= 0 ? headerSlice.indexOf(";", firstSemiRel + 1) : -1;
+        const semi1 = firstSemiRel >= 0 ? startOff + firstSemiRel : bodyStart;
+        const semi2 = secondSemiRel >= 0 ? startOff + secondSemiRel : bodyStart;
+        const initComments: Doc[] = [];
+        const testComments: Doc[] = [];
+        const updateComments: Doc[] = [];
+        for (const c of dangling) {
+          const cDoc = printCommentNode(c, ctx);
+          const cStart = c.start ?? 0;
+          if (cStart < semi1) initComments.push(cDoc);
+          else if (cStart < semi2) testComments.push(cDoc);
+          else updateComments.push(cDoc);
+        }
+        if (initComments.length > 0) initSlot = concat([initSlot, ...join(" ", initComments)]);
+        if (testComments.length > 0) testSlot = concat([testSlot, ...join(" ", testComments)]);
+        if (updateComments.length > 0) updateSlot = concat([updateSlot, ...join(" ", updateComments)]);
+      }
       return concat([
         "for (",
-        stmt.init ? ctx.printNode(stmt.init, stmt, "init") : "",
+        initSlot,
         "; ",
-        stmt.test ? ctx.printNode(stmt.test, stmt, "test") : "",
+        testSlot,
         "; ",
-        stmt.update ? ctx.printNode(stmt.update, stmt, "update") : "",
+        updateSlot,
         ")",
-        stmt.body.type === "EmptyStatement" ? ";" : printBodyWithBraces(stmt.body, ctx)
+        stmt.body.type === "EmptyStatement"
+          ? withComments(stmt.body, ";", ctx)
+          : printBodyWithBraces(stmt.body, ctx)
       ]);
+    }
 
     case "ForInStatement":
       return concat([
@@ -577,7 +748,9 @@ function printSingleStatement(
         " in ",
         ctx.printNode(stmt.right, stmt, "right"),
         ")",
-        stmt.body.type === "EmptyStatement" ? ";" : printBodyWithBraces(stmt.body, ctx)
+        stmt.body.type === "EmptyStatement"
+          ? withComments(stmt.body, ";", ctx)
+          : printBodyWithBraces(stmt.body, ctx)
       ]);
 
     case "ForOfStatement":
@@ -587,7 +760,9 @@ function printSingleStatement(
         " of ",
         ctx.printNode(stmt.right, stmt, "right"),
         ")",
-        stmt.body.type === "EmptyStatement" ? ";" : printBodyWithBraces(stmt.body, ctx)
+        stmt.body.type === "EmptyStatement"
+          ? withComments(stmt.body, ";", ctx)
+          : printBodyWithBraces(stmt.body, ctx)
       ]);
 
     case "TryStatement": {
@@ -630,7 +805,13 @@ function printSingleStatement(
         const header: Doc = c.test ? ["case ", ctx.printNode(c.test, c), ":"] : "default:";
         const body =
           c.consequent.length > 0
-            ? indent([hardline, ...printStatementSequence(c.consequent, ctx)])
+            ? indent([
+                hardline,
+                ...printStatementSequence(c.consequent, ctx, {
+                  containerStartOffset: c.start,
+                  containerEndOffset: c.end
+                })
+              ])
             : "";
         return withComments(c, concat([header, body]), ctx);
       });
@@ -666,14 +847,16 @@ function printSingleStatement(
     }
 
     case "LabeledStatement":
-      return concat([stmt.label.name, ": ", ctx.printNode(stmt.body, stmt, "body")]);
+      return concat([ctx.printNode(stmt.label, stmt), ": ", ctx.printNode(stmt.body, stmt, "body")]);
 
     case "WithStatement":
       return concat([
         "with (",
         ctx.printNode(stmt.object, stmt, "object"),
         ")",
-        stmt.body.type === "EmptyStatement" ? ";" : printBodyWithBraces(stmt.body, ctx)
+        stmt.body.type === "EmptyStatement"
+          ? withComments(stmt.body, ";", ctx)
+          : printBodyWithBraces(stmt.body, ctx)
       ]);
 
     case "FunctionDeclaration": {
@@ -682,7 +865,7 @@ function printSingleStatement(
       if (stmt.async) parts.push("async ");
       parts.push("function");
       if (stmt.generator) parts.push("*");
-      if (stmt.id) parts.push(" ", stmt.id.name);
+      if (stmt.id) parts.push(" ", ctx.printNode(stmt.id, stmt));
       if (stmt.typeParameters) parts.push(ctx.printNode(stmt.typeParameters, stmt));
       parts.push(printFunctionParamsDoc(stmt.params, ctx, stmt));
       if (stmt.returnType) parts.push(ctx.printNode(stmt.returnType, stmt));
@@ -697,9 +880,23 @@ function printSingleStatement(
       const parts: Doc[] = ["import "];
       if (stmt.importKind === "type") parts.push("type ");
       if (stmt.specifiers.length === 0) {
-        const dangling = printDanglingComments(stmt, ctx, { inline: true });
+        const danglingComments = ctx.attachments.dangling.get(stmt);
+        const hasLineBreakDangling =
+          danglingComments?.some((c) => c.type === "CommentLine" || c.value.includes("\n")) ??
+          false;
+        const dangling = printDanglingComments(stmt, ctx, { inline: !hasLineBreakDangling });
+        const hasBracesInSource = ctx.source
+          .slice(stmt.start ?? 0, stmt.source.start ?? stmt.end ?? 0)
+          .includes("{");
         if (dangling.length > 0) {
-          parts.push("{ ", ...dangling, " } from ");
+          if (hasLineBreakDangling) {
+            parts.push(concat(["{", indent([hardline, ...dangling]), hardline, "} from "]));
+          } else {
+            const pad = ctx.config.bracketSpacing ? " " : "";
+            parts.push(concat(["{", pad, ...dangling, pad, "} from "]));
+          }
+        } else if (hasBracesInSource) {
+          parts.push("{} from ");
         }
       } else {
         const defaults = stmt.specifiers.filter((s) => s.type === "ImportDefaultSpecifier");
@@ -729,12 +926,21 @@ function printSingleStatement(
                 containerNode: stmt,
                 printItem: (s) => {
                   const typePrefix = s.importKind === "type" ? "type " : "";
-                  const impName = formatExportName(s.imported, ctx);
+                  const importedName =
+                    s.imported.type === "Identifier" ? s.imported.name : s.imported.value;
+                  const impDoc = formatExportNameDoc(s.imported, ctx);
                   return withComments(
                     s,
-                    impName === s.local.name
-                      ? `${typePrefix}${impName}`
-                      : `${typePrefix}${impName} as ${s.local.name}`,
+                    s.imported.type === "Identifier" &&
+                      importedName === s.local.name &&
+                      !(ctx.attachments.leading.get(s.imported)?.length ||
+                        ctx.attachments.trailing.get(s.imported)?.length ||
+                        ctx.attachments.leading.get(s.local)?.length ||
+                        ctx.attachments.trailing.get(s.local)?.length)
+                      ? `${typePrefix}${importedName}`
+                      : s.imported.type === "Identifier" && importedName === s.local.name
+                        ? concat([typePrefix, ctx.printNode(s.local, s)])
+                        : concat([typePrefix, impDoc, " as ", ctx.printNode(s.local, s)]),
                     ctx
                   );
                 }
@@ -746,10 +952,14 @@ function printSingleStatement(
         parts.push(join(", ", segs), " from ");
       }
       parts.push(
-        formatStringLiteral(
-          (stmt.source.extra as { raw?: string } | undefined)?.raw,
-          stmt.source.value,
-          ctx.resolvedQuotes.jsImports
+        withComments(
+          stmt.source,
+          formatStringLiteral(
+            (stmt.source.extra as { raw?: string } | undefined)?.raw,
+            stmt.source.value,
+            ctx.resolvedQuotes.jsImports
+          ),
+          ctx
         ),
         printImportAttributes(stmt.attributes, ctx),
         semi
@@ -758,11 +968,30 @@ function printSingleStatement(
     }
 
     case "ExportNamedDeclaration": {
-      const parts: Doc[] = ["export "];
+      const parts: Doc[] = [];
       if (stmt.declaration) {
-        parts.push(ctx.printNode(stmt.declaration, stmt));
+        if (
+          stmt.declaration.type === "ClassDeclaration" &&
+          stmt.declaration.decorators &&
+          stmt.declaration.decorators.length > 0 &&
+          !ctx.source
+            .slice(stmt.start ?? 0, stmt.declaration.decorators[0]!.start ?? 0)
+            .trimStart()
+            .startsWith("export")
+        ) {
+          for (const dec of stmt.declaration.decorators) {
+            parts.push(withComments(dec, ["@", ctx.printNode(dec.expression, dec)], ctx), hardline);
+          }
+          parts.push(
+            "export ",
+            withComments(stmt.declaration, printClassLike(stmt.declaration, ctx, { skipDecorators: true }), ctx)
+          );
+          return concat(parts);
+        }
+        parts.push("export ", ctx.printNode(stmt.declaration, stmt));
         return concat(parts);
       }
+      parts.push("export ");
       if (stmt.exportKind === "type") parts.push("type ");
 
       if (stmt.specifiers.length === 0) {
@@ -786,14 +1015,14 @@ function printSingleStatement(
         const segs: Doc[] = [];
 
         for (const d of defaultSpecs) {
-          segs.push(withComments(d, d.exported.name, ctx));
+          segs.push(withComments(d, ctx.printNode(d.exported, d), ctx));
         }
         for (const ns of nsSpecs) {
-          const exportedDoc = formatExportName(
+          const exportedDoc = formatExportNameDoc(
             ns.exported as t.Identifier | t.StringLiteral,
             ctx
           );
-          segs.push(withComments(ns, `* as ${exportedDoc}`, ctx));
+          segs.push(withComments(ns, concat(["* as ", exportedDoc]), ctx));
         }
         if (namedSpecs.length > 0) {
           const openStart = ctx.source.indexOf("{", stmt.start ?? 0);
@@ -813,17 +1042,37 @@ function printSingleStatement(
                 containerNode: stmt,
                 printItem: (s) => {
                   const typePrefix = s.exportKind === "type" ? "type " : "";
-                  const local = formatExportName(
+                  const localName =
+                    s.local.type === "Identifier"
+                      ? s.local.name
+                      : (s.local as unknown as t.StringLiteral).value;
+                  const exportedName =
+                    s.exported.type === "Identifier"
+                      ? s.exported.name
+                      : (s.exported as t.StringLiteral).value;
+                  const localDoc = formatExportNameDoc(
                     s.local as t.Identifier | t.StringLiteral,
                     ctx
                   );
-                  const exported = formatExportName(
+                  const exportedDoc = formatExportNameDoc(
                     s.exported as t.Identifier | t.StringLiteral,
                     ctx
                   );
+                  const sameName =
+                    localName === exportedName &&
+                    !(ctx.attachments.leading.get(s.local)?.length ||
+                      ctx.attachments.trailing.get(s.local)?.length ||
+                      ctx.attachments.leading.get(s.exported)?.length ||
+                      ctx.attachments.trailing.get(s.exported)?.length);
                   return withComments(
                     s,
-                    local === exported ? `${typePrefix}${local}` : `${typePrefix}${local} as ${exported}`,
+                    sameName
+                      ? concat([typePrefix, localDoc])
+                      : s.local.type === "Identifier" &&
+                          s.exported.type === "Identifier" &&
+                          localName === exportedName
+                        ? concat([typePrefix, ctx.printNode(s.local, s)])
+                        : concat([typePrefix, localDoc, " as ", exportedDoc]),
                     ctx
                   );
                 }
@@ -838,10 +1087,14 @@ function printSingleStatement(
       if (stmt.source) {
         parts.push(
           " from ",
-          formatStringLiteral(
-            (stmt.source.extra as { raw?: string } | undefined)?.raw,
-            stmt.source.value,
-            ctx.resolvedQuotes.jsImports
+          withComments(
+            stmt.source,
+            formatStringLiteral(
+              (stmt.source.extra as { raw?: string } | undefined)?.raw,
+              stmt.source.value,
+              ctx.resolvedQuotes.jsImports
+            ),
+            ctx
           ),
           printImportAttributes(stmt.attributes, ctx)
         );
@@ -866,10 +1119,14 @@ function printSingleStatement(
         "export ",
         stmt.exportKind === "type" ? "type " : "",
         "* from ",
-        formatStringLiteral(
-          (stmt.source.extra as { raw?: string } | undefined)?.raw,
-          stmt.source.value,
-          ctx.resolvedQuotes.jsImports
+        withComments(
+          stmt.source,
+          formatStringLiteral(
+            (stmt.source.extra as { raw?: string } | undefined)?.raw,
+            stmt.source.value,
+            ctx.resolvedQuotes.jsImports
+          ),
+          ctx
         ),
         printImportAttributes(stmt.attributes, ctx),
         semi
@@ -882,10 +1139,11 @@ function printSingleStatement(
 
 export function printClassLike(
   node: t.ClassDeclaration | t.ClassExpression,
-  ctx: JsPrintContext
+  ctx: JsPrintContext,
+  options?: { readonly skipDecorators?: boolean }
 ): Doc {
   const parts: Doc[] = [];
-  if (node.decorators && node.decorators.length > 0) {
+  if (!options?.skipDecorators && node.decorators && node.decorators.length > 0) {
     for (const dec of node.decorators) {
       parts.push(withComments(dec, ["@", ctx.printNode(dec.expression, dec)], ctx), hardline);
     }
@@ -893,10 +1151,10 @@ export function printClassLike(
   if (node.type === "ClassDeclaration" && node.declare) parts.push("declare ");
   if ("abstract" in node && node.abstract) parts.push("abstract ");
   parts.push("class");
-  if (node.id) parts.push(" ", node.id.name);
+  if (node.id) parts.push(" ", ctx.printNode(node.id, node));
   if (node.typeParameters) parts.push(ctx.printNode(node.typeParameters, node));
   if (node.superClass) {
-    parts.push(" extends ", ctx.printNode(node.superClass, node));
+    parts.push(" extends ", ctx.printNode(node.superClass, node, "superClass"));
     if (node.superTypeParameters) {
       parts.push(ctx.printNode(node.superTypeParameters, node));
     }
@@ -908,17 +1166,140 @@ export function printClassLike(
   const body = node.body;
   const members = body.body;
   const dangling = printDanglingComments(body, ctx);
+  const openSep: Doc = ctx.config.placeOpenBraceOnNewLine ? hardline : " ";
   if (members.length === 0 && dangling.length === 0) {
-    parts.push(printBlockOpen(ctx), "}");
+    parts.push(openSep, withComments(body, "{}", ctx));
     return concat(parts);
   }
 
-  const memberDocs = members.map((m) => ctx.printNode(m, body));
-  parts.push(
-    printBlockOpen(ctx),
-    indent([hardline, join(hardline, [...memberDocs, ...dangling])]),
-    hardline,
-    "}"
-  );
+  const ignoreSpans = collectIgnoreRanges(ctx.comments, members, {
+    start: body.start,
+    end: body.end
+  });
+  const memberParts: Doc[] = [];
+  let prevMember: t.Node | undefined;
+  let prevHasSemi = true;
+  let idx = 0;
+
+  while (idx < members.length) {
+    const span = ignoreSpans.find((s) => s.startIndex === idx);
+    if (span) {
+      const firstNode = members[span.startIndex]!;
+      const lastNode = members[span.endIndex]!;
+      const rawStart = firstNode.start ?? 0;
+      const rawEnd = lastNode.end ?? rawStart;
+
+      if (prevMember) {
+        memberParts.push(hardline);
+        const gap = getLeadingLineOffset(firstNode, ctx) - getTrailingLineOffset(prevMember, ctx);
+        if (gap > 1) {
+          const extraBlanks = Math.min(gap - 1, ctx.config.maxBlankLines);
+          for (let b = 0; b < extraBlanks; b++) memberParts.push(hardline);
+        }
+      }
+
+      const leadingFirst = ctx.attachments.leading.get(firstNode);
+      if (leadingFirst) {
+        for (const c of leadingFirst) {
+          if (!ctx.tracker.hasPrinted(c.id)) {
+            memberParts.push(printCommentNode(c, ctx), hardline);
+          }
+        }
+      }
+      ctx.tracker.markRangePrinted(ctx.comments, rawStart, rawEnd);
+      const sliceText = ctx.source.slice(rawStart, rawEnd);
+      memberParts.push(verbatim(sliceText));
+      for (let k = span.startIndex; k <= span.endIndex; k++) {
+        const n = members[k]!;
+        if (k > span.startIndex) {
+          for (const c of ctx.attachments.leading.get(n) ?? []) {
+            if (!ctx.tracker.hasPrinted(c.id)) ctx.tracker.markPrinted(c.id);
+          }
+        }
+        printTrailingCommentsWithNewlines(n, memberParts, ctx);
+      }
+      prevMember = lastNode;
+      prevHasSemi = sliceText.trimEnd().endsWith(";");
+      idx = span.endIndex + 1;
+      continue;
+    }
+
+    const member = members[idx]!;
+    idx++;
+
+    if (isNodeIgnored(member, ctx.attachments)) {
+      if (prevMember) {
+        memberParts.push(hardline);
+        const gap = getLeadingLineOffset(member, ctx) - getTrailingLineOffset(prevMember, ctx);
+        if (gap > 1) {
+          const extraBlanks = Math.min(gap - 1, ctx.config.maxBlankLines);
+          for (let b = 0; b < extraBlanks; b++) memberParts.push(hardline);
+        }
+      }
+      for (const c of ctx.attachments.leading.get(member) ?? []) {
+        if (!ctx.tracker.hasPrinted(c.id)) {
+          memberParts.push(printCommentNode(c, ctx), hardline);
+        }
+      }
+      const rawStart = member.start ?? 0;
+      const rawEnd = member.end ?? rawStart;
+      ctx.tracker.markRangePrinted(ctx.comments, rawStart, rawEnd);
+      const sliceText = ctx.source.slice(rawStart, rawEnd);
+      memberParts.push(verbatim(sliceText));
+      printTrailingCommentsWithNewlines(member, memberParts, ctx);
+      prevMember = member;
+      prevHasSemi = sliceText.trimEnd().endsWith(";");
+      continue;
+    }
+
+    if (!prevMember) {
+      if (ctx.config.preserveEdgeBlankLines && body.loc) {
+        const gapFromBrace = getLeadingLineOffset(member, ctx) - body.loc.start.line;
+        if (gapFromBrace > 1) {
+          memberParts.push(hardline);
+        }
+      }
+    } else {
+      memberParts.push(hardline);
+      const gap = getLeadingLineOffset(member, ctx) - getTrailingLineOffset(prevMember, ctx);
+      if (gap > 1) {
+        const extraBlanks = Math.min(gap - 1, ctx.config.maxBlankLines);
+        for (let b = 0; b < extraBlanks; b++) memberParts.push(hardline);
+      }
+    }
+
+    const memberDoc = ctx.printNode(member, body);
+    const firstChar = extractFirstDocChar(memberDoc);
+    const needsSemi = !prevHasSemi && (firstChar === "[" || firstChar === "*");
+    memberParts.push(needsSemi ? [";", memberDoc] : memberDoc);
+
+    prevMember = member;
+    if (
+      member.type === "ClassProperty" ||
+      member.type === "ClassPrivateProperty" ||
+      member.type === "ClassAccessorProperty"
+    ) {
+      prevHasSemi = statementNeedsSemicolon(member, ctx);
+    } else {
+      prevHasSemi = true;
+    }
+  }
+
+  if (prevMember && ctx.config.preserveEdgeBlankLines && body.loc) {
+    const gapToBrace = body.loc.end.line - getTrailingLineOffset(prevMember, ctx);
+    if (gapToBrace > 1) {
+      memberParts.push(hardline);
+    }
+  }
+
+  if (dangling.length > 0) {
+    if (memberParts.length > 0) {
+      memberParts.push(hardline);
+    }
+    memberParts.push(...dangling);
+  }
+
+  const blockDoc = concat(["{", indent([hardline, ...memberParts]), hardline, "}"]);
+  parts.push(openSep, withComments(body, blockDoc, ctx));
   return concat(parts);
 }

@@ -1,5 +1,5 @@
 import type { Token } from "parse5";
-import { chooseSmartQuote, type QuoteMode } from "@the-zone-beautiful/core";
+import { chooseSmartQuote, verbatim, type Doc, type QuoteMode } from "@the-zone-beautiful/core";
 import type { HtmlElement } from "./parser.js";
 
 export function escapeHtmlText(text: string): string {
@@ -36,15 +36,40 @@ function detectSourceQuote(
   return { hasEquals: true, quote: '"' };
 }
 
+function resolveSourceAttributeName(
+  defaultKey: string,
+  source: string,
+  attrLoc: { startOffset: number; endOffset: number } | undefined
+): string {
+  if (!attrLoc) {
+    return defaultKey;
+  }
+  const raw = source.slice(attrLoc.startOffset, attrLoc.endOffset);
+  const eqIdx = raw.indexOf("=");
+  const rawName = (eqIdx === -1 ? raw : raw.slice(0, eqIdx)).trim();
+  if (
+    rawName.length === defaultKey.length &&
+    rawName !== defaultKey &&
+    rawName.toLowerCase() === defaultKey.toLowerCase() &&
+    /[*\[\]()@:#]/.test(rawName)
+  ) {
+    return rawName;
+  }
+  return defaultKey;
+}
+
 /** Formats an HTML attribute preserving boolean attributes and fewest-escapes entities cleanly. */
 export function formatHtmlAttribute(
   attr: Token.Attribute,
   el: HtmlElement,
   source: string,
   quoteMode: Exclude<QuoteMode, "auto">
-): string {
-  const attrKey = attr.prefix ? `${attr.prefix}:${attr.name}` : attr.name;
-  const attrLoc = el.sourceCodeLocation?.attrs?.[attrKey] ?? el.sourceCodeLocation?.attrs?.[attr.name];
+): Doc {
+  const baseKey = attr.prefix ? `${attr.prefix}:${attr.name}` : attr.name;
+  const attrsLoc = el.sourceCodeLocation?.attrs;
+  const attrLoc =
+    attrsLoc?.[baseKey] ?? attrsLoc?.[baseKey.toLowerCase()] ?? attrsLoc?.[attr.name.toLowerCase()];
+  const attrKey = resolveSourceAttributeName(baseKey, source, attrLoc);
   const srcInfo = detectSourceQuote(source, attrLoc);
 
   if (!srcInfo.hasEquals && attr.value === "") {
@@ -58,5 +83,6 @@ export function formatHtmlAttribute(
     quoteChar = chooseSmartQuote(attr.value, quoteMode) === "single" ? "'" : '"';
   }
 
-  return `${attrKey}=${quoteChar}${escapeHtmlAttrContent(attr.value, quoteChar)}${quoteChar}`;
+  const formatted = `${attrKey}=${quoteChar}${escapeHtmlAttrContent(attr.value, quoteChar)}${quoteChar}`;
+  return formatted.includes("\n") ? verbatim(formatted) : formatted;
 }

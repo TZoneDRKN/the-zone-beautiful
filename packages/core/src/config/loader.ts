@@ -2,9 +2,10 @@ import { access, readFile, stat } from "node:fs/promises";
 import { dirname, isAbsolute, join, relative, resolve } from "node:path";
 import * as jsoncModule from "jsonc-parser";
 import type { ParseError } from "jsonc-parser";
-const parseJsonc =
-  jsoncModule.parse ??
-  (jsoncModule as unknown as { default: typeof jsoncModule }).default.parse;
+const defaultExport = Reflect.get(jsoncModule as object, "default") as
+  | typeof jsoncModule
+  | undefined;
+const parseJsonc = jsoncModule.parse ?? defaultExport?.parse ?? jsoncModule.parse;
 import picomatch from "picomatch";
 import { BUILT_IN_DEFAULTS, DEFAULT_LINE_BREAKS } from "./defaults.js";
 import type {
@@ -52,7 +53,10 @@ function mergeConfig(base: ResolvedConfig, patch: ConfigOverrideOptions): Resolv
 
 function isWithinOrEqual(dir: string, root: string): boolean {
   const rel = relative(resolve(root), resolve(dir));
-  return rel === "" || (!rel.startsWith("..") && !isAbsolute(rel));
+  return (
+    rel === "" ||
+    (!isAbsolute(rel) && rel !== ".." && !rel.startsWith("../") && !rel.startsWith("..\\"))
+  );
 }
 
 async function fileExists(filePath: string): Promise<boolean> {
@@ -117,7 +121,7 @@ export class ConfigLoader {
       return cached.parsed;
     }
 
-    const rawText = await readFile(absPath, "utf8");
+    const rawText = (await readFile(absPath, "utf8")).replace(/^\uFEFF/, "");
     const parseErrors: ParseError[] = [];
     const parsedJson: unknown = parseJsonc(rawText, parseErrors, {
       allowTrailingComma: true,
@@ -164,8 +168,9 @@ export class ConfigLoader {
         const relPath = toPosixPath(relative(configDir, resolve(filePath)));
         for (const rule of overrides) {
           const matched = rule.files.some((pattern) => {
-            const matcher = picomatch(pattern, {
-              matchBase: !pattern.includes("/"),
+            const posixPattern = toPosixPath(pattern);
+            const matcher = picomatch(posixPattern, {
+              matchBase: !posixPattern.includes("/"),
               dot: true
             });
             return matcher(relPath);

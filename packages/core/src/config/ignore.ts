@@ -22,9 +22,19 @@ function toPosixPath(p: string): string {
   return p.replaceAll("\\", "/");
 }
 
+function isRelativeInsideRoot(rel: string): boolean {
+  return (
+    rel.length > 0 &&
+    !isAbsolute(rel) &&
+    rel !== ".." &&
+    !rel.startsWith("../") &&
+    !rel.startsWith("..\\")
+  );
+}
+
 function isWithinOrEqual(dir: string, root: string): boolean {
   const rel = relative(resolve(root), resolve(dir));
-  return rel === "" || (!rel.startsWith("..") && !isAbsolute(rel));
+  return rel === "" || isRelativeInsideRoot(rel);
 }
 
 function collectAncestorDirs(startDir: string, workspaceRoot?: string): string[] {
@@ -85,34 +95,45 @@ export class IgnoreResolver {
     const absTarget = resolve(filePath);
     const targetDir = dirname(absTarget);
 
+    let ignored = false;
+    const dirs = collectAncestorDirs(targetDir, opts?.workspaceRoot);
+    const filenames = opts?.includeGitIgnore ? [".gitignore", ".tzonebeautifulignore"] : [".tzonebeautifulignore"];
+
+    for (const dir of dirs) {
+      const rel = toPosixPath(relative(dir, absTarget));
+      if (!isRelativeInsideRoot(rel)) {
+        continue;
+      }
+      for (const name of filenames) {
+        const entry = await this.getMatcher(join(dir, name), dir);
+        if (entry) {
+          const res = entry.matcher.test(rel);
+          if (res.ignored) {
+            ignored = true;
+          } else if (res.unignored) {
+            ignored = false;
+          }
+        }
+      }
+    }
+
     if (opts?.explicitIgnorePath !== undefined && opts.explicitIgnorePath.length > 0) {
       const explicitAbs = resolve(opts.explicitIgnorePath);
       const baseDir = opts.workspaceRoot !== undefined ? resolve(opts.workspaceRoot) : dirname(explicitAbs);
       const entry = await this.getMatcher(explicitAbs, baseDir);
       if (entry) {
         const rel = toPosixPath(relative(baseDir, absTarget));
-        if (rel.length > 0 && !rel.startsWith("..") && entry.matcher.ignores(rel)) {
-          return true;
+        if (isRelativeInsideRoot(rel)) {
+          const res = entry.matcher.test(rel);
+          if (res.ignored) {
+            ignored = true;
+          } else if (res.unignored) {
+            ignored = false;
+          }
         }
       }
     }
 
-    const dirs = collectAncestorDirs(targetDir, opts?.workspaceRoot);
-    const filenames = opts?.includeGitIgnore ? [".gitignore", ".tzonebeautifulignore"] : [".tzonebeautifulignore"];
-
-    for (const dir of dirs) {
-      const rel = toPosixPath(relative(dir, absTarget));
-      if (rel.length === 0 || rel.startsWith("..")) {
-        continue;
-      }
-      for (const name of filenames) {
-        const entry = await this.getMatcher(join(dir, name), dir);
-        if (entry && entry.matcher.ignores(rel)) {
-          return true;
-        }
-      }
-    }
-
-    return false;
+    return ignored;
   }
 }

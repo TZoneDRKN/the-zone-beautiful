@@ -25,7 +25,7 @@ import {
   type JsPrintContext
 } from "./context.js";
 import { getPrecedence, needsParens } from "./parens.js";
-import { printBodyWithBraces, printClassLike } from "./statements.js";
+import { printBodyWithBraces, printClassLike, printStatementSequence } from "./statements.js";
 import { formatJsStringLiteral } from "../quotes.js";
 
 function hasArrowParamParensInSource(
@@ -307,12 +307,28 @@ function printNodeCore(node: t.Node, ctx: JsPrintContext, file: t.File, parent?:
     case "AwaitExpression":
       return concat(["await ", ctx.printNode(node.argument, node, "argument")]);
 
-    case "YieldExpression":
-      return node.argument
-        ? concat([node.delegate ? "yield* " : "yield ", ctx.printNode(node.argument, node, "argument")])
-        : node.delegate
-          ? "yield*"
-          : "yield";
+    case "YieldExpression": {
+      if (!node.argument) {
+        return node.delegate ? "yield*" : "yield";
+      }
+      const argDoc = ctx.printNode(node.argument, node, "argument");
+      const leading = ctx.attachments.leading.get(node.argument);
+      const hasBreakLeading = Boolean(
+        leading?.some((c, idx) => {
+          if (c.type === "CommentLine" || c.value.includes("\n")) {
+            return true;
+          }
+          const nextStart =
+            idx + 1 < leading.length ? (leading[idx + 1]!.start ?? 0) : (node.argument!.start ?? 0);
+          const cEnd = c.end ?? 0;
+          return cEnd < nextStart && ctx.source.slice(cEnd, nextStart).includes("\n");
+        })
+      );
+      if (hasBreakLeading) {
+        return concat([node.delegate ? "yield* (" : "yield (", indent([hardline, argDoc]), hardline, ")"]);
+      }
+      return concat([node.delegate ? "yield* " : "yield ", argDoc]);
+    }
 
     case "SequenceExpression":
       return join(", ", node.expressions.map((e) => ctx.printNode(e, node)));
@@ -341,12 +357,14 @@ function printNodeCore(node: t.Node, ctx: JsPrintContext, file: t.File, parent?:
     case "OptionalCallExpression": {
       const opt = node.type === "OptionalCallExpression" && node.optional ? "?." : "";
       const typeArgs = node.typeParameters ? ctx.printNode(node.typeParameters, node) : "";
+      const openSearchFrom = node.typeParameters?.end ?? node.callee.end ?? 0;
+      const openParenIdx = ctx.source.indexOf("(", openSearchFrom);
       const argsDoc = printDelimitedList(
         {
           items: node.arguments,
           openDelim: "(",
           closeDelim: ")",
-          openEndOffset: (node.typeParameters?.end ?? node.callee.end ?? 0) + 1,
+          openEndOffset: openParenIdx >= 0 ? openParenIdx + 1 : openSearchFrom + 1,
           closeStartOffset: (node.end ?? 1) - 1,
           mode: ctx.config.lineBreaks.callArgs,
           bracketSpacing: false,
@@ -361,12 +379,14 @@ function printNodeCore(node: t.Node, ctx: JsPrintContext, file: t.File, parent?:
 
     case "NewExpression": {
       const typeArgs = node.typeParameters ? ctx.printNode(node.typeParameters, node) : "";
+      const openSearchFrom = node.typeParameters?.end ?? node.callee.end ?? 0;
+      const openParenIdx = ctx.source.indexOf("(", openSearchFrom);
       const argsDoc = printDelimitedList(
         {
           items: node.arguments,
           openDelim: "(",
           closeDelim: ")",
-          openEndOffset: (node.typeParameters?.end ?? node.callee.end ?? 0) + 1,
+          openEndOffset: openParenIdx >= 0 ? openParenIdx + 1 : openSearchFrom + 1,
           closeStartOffset: (node.end ?? 1) - 1,
           mode: ctx.config.lineBreaks.callArgs,
           bracketSpacing: false,
@@ -399,14 +419,22 @@ function printNodeCore(node: t.Node, ctx: JsPrintContext, file: t.File, parent?:
         }
       }
 
+      const paramSearchStart = node.typeParameters?.end ?? node.start ?? 0;
+      const openParenIdx = ctx.source.indexOf("(", paramSearchStart);
+      const arrowSearchLimit = node.returnType?.start ?? node.body.start ?? node.end ?? 0;
+      const arrowIdx = ctx.source.lastIndexOf("=>", arrowSearchLimit);
+      const closeLimit = arrowIdx >= 0 ? arrowIdx : arrowSearchLimit;
+      const closeParenIdx = ctx.source.lastIndexOf(")", closeLimit - 1);
+      const lastParamEnd = node.params[node.params.length - 1]?.end ?? (openParenIdx >= 0 ? openParenIdx + 1 : paramSearchStart);
+
       const paramDoc = useParens
         ? printDelimitedList(
             {
               items: node.params,
               openDelim: "(",
               closeDelim: ")",
-              openEndOffset: (node.typeParameters?.end ?? node.start ?? 0) + 1,
-              closeStartOffset: node.returnType?.start ?? node.body.start ?? (node.end ?? 0),
+              openEndOffset: openParenIdx >= 0 ? openParenIdx + 1 : paramSearchStart + 1,
+              closeStartOffset: closeParenIdx >= lastParamEnd ? closeParenIdx : closeLimit,
               mode: ctx.config.lineBreaks.functionParams,
               bracketSpacing: false,
               trailingCommaCategory: "all",
@@ -418,14 +446,11 @@ function printNodeCore(node: t.Node, ctx: JsPrintContext, file: t.File, parent?:
         : ctx.printNode(node.params[0]!, node);
 
       const retType = node.returnType ? ctx.printNode(node.returnType, node) : "";
-      return concat([
-        prefix,
-        typeParams,
-        paramDoc,
-        retType,
-        " => ",
-        ctx.printNode(node.body, node, "body")
-      ]);
+      const bodyDoc =
+        node.body.type === "BlockStatement"
+          ? [" =>", printBodyWithBraces(node.body, ctx)]
+          : [" => ", ctx.printNode(node.body, node, "body")];
+      return concat([prefix, typeParams, paramDoc, retType, ...bodyDoc]);
     }
 
     case "FunctionExpression": {
@@ -433,12 +458,32 @@ function printNodeCore(node: t.Node, ctx: JsPrintContext, file: t.File, parent?:
       if (node.async) parts.push("async ");
       parts.push("function");
       if (node.generator) parts.push("*");
-      if (node.id) parts.push(" ", node.id.name);
+      if (node.id) parts.push(" ", ctx.printNode(node.id, node));
       if (node.typeParameters) parts.push(ctx.printNode(node.typeParameters, node));
       parts.push(printFunctionParamsDoc(node.params, ctx, node));
       if (node.returnType) parts.push(ctx.printNode(node.returnType, node));
       parts.push(printBodyWithBraces(node.body, ctx));
       return concat(parts);
+    }
+
+    case "StaticBlock": {
+      const innerParts = printStatementSequence(node.body, ctx, {
+        containerStartLine: node.loc?.start.line,
+        containerEndLine: node.loc?.end.line,
+        containerStartOffset: node.start,
+        containerEndOffset: node.end
+      });
+      const dangling = printDanglingComments(node, ctx);
+      if (dangling.length > 0) {
+        if (innerParts.length > 0) innerParts.push(hardline);
+        innerParts.push(...dangling);
+      }
+      const openSep: Doc = ctx.config.placeOpenBraceOnNewLine ? hardline : " ";
+      const blockDoc: Doc =
+        innerParts.length === 0
+          ? "{}"
+          : concat(["{", indent([hardline, ...innerParts]), hardline, "}"]);
+      return concat(["static", openSep, blockDoc]);
     }
 
     case "ClassExpression":
@@ -507,14 +552,23 @@ function printNodeCore(node: t.Node, ctx: JsPrintContext, file: t.File, parent?:
     }
 
     case "ArrayExpression":
-    case "ArrayPattern":
-      return printDelimitedList<t.Node>(
+    case "ArrayPattern": {
+      const openEnd = (node.start ?? 0) + 1;
+      let closeStart = (node.end ?? 1) - 1;
+      if (node.type === "ArrayPattern") {
+        const limit = node.typeAnnotation?.start ?? node.end ?? 1;
+        const foundClose = ctx.source.lastIndexOf("]", limit - 1);
+        if (foundClose >= openEnd) {
+          closeStart = foundClose;
+        }
+      }
+      const listDoc = printDelimitedList<t.Node>(
         {
           items: node.elements,
           openDelim: "[",
           closeDelim: "]",
-          openEndOffset: (node.start ?? 0) + 1,
-          closeStartOffset: (node.end ?? 1) - 1,
+          openEndOffset: openEnd,
+          closeStartOffset: closeStart,
           mode: ctx.config.lineBreaks.arrayLiteral,
           bracketSpacing: false,
           trailingCommaCategory: "es5",
@@ -524,10 +578,40 @@ function printNodeCore(node: t.Node, ctx: JsPrintContext, file: t.File, parent?:
         },
         ctx
       );
+      if (node.type === "ArrayPattern") {
+        const decs =
+          node.decorators && node.decorators.length > 0
+            ? node.decorators.map((dec) =>
+                concat([withComments(dec, ["@", ctx.printNode(dec.expression, dec)], ctx), " "])
+              )
+            : [];
+        return concat([
+          ...decs,
+          listDoc,
+          node.optional ? "?" : "",
+          node.typeAnnotation ? ctx.printNode(node.typeAnnotation, node) : ""
+        ]);
+      }
+      return listDoc;
+    }
 
     case "ObjectExpression":
-    case "ObjectPattern":
       return printObjectLike(node, ctx);
+
+    case "ObjectPattern": {
+      const decs =
+        node.decorators && node.decorators.length > 0
+          ? node.decorators.map((dec) =>
+              concat([withComments(dec, ["@", ctx.printNode(dec.expression, dec)], ctx), " "])
+            )
+          : [];
+      return concat([
+        ...decs,
+        printObjectLike(node, ctx),
+        node.optional ? "?" : "",
+        node.typeAnnotation ? ctx.printNode(node.typeAnnotation, node) : ""
+      ]);
+    }
 
     case "ObjectProperty":
     case "ObjectMethod": {

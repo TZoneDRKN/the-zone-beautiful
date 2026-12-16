@@ -137,4 +137,18 @@ describe("CLI execution runner (--write, --check, --stdin, single-file default)"
     expect(await runCli(["--check", "nonexistent/*.tsx"], emptyGlob.io)).toBe(0);
     expect(emptyGlob.stderr.join("")).toContain("[WARN]");
   });
+
+  it("formats single literal files with [id]/(group) paths and resolves config for targets outside cwd", async () => {
+    const outer = makeTempDir();
+    const cwdDir = makeTempDir();
+    const routeDir = join(outer, "app", "(group)", "[id]");
+    mkdirSync(routeDir, { recursive: true });
+    writeFileSync(join(outer, ".tzonebeautiful.json"), JSON.stringify({ quotes: "single" }), "utf8");
+    const pageFile = join(routeDir, "page.tsx");
+    writeFileSync(pageFile, 'export const x="hi"\n', "utf8");
+
+    const runOuter = createIo(cwdDir);
+    expect(await runCli([pageFile], runOuter.io)).toBe(0);
+    expect(runOuter.stdout.join("")).toBe("export const x = 'hi';\n");
+  });
 });

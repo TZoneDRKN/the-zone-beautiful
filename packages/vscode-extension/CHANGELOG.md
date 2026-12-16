@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.2.5
+
+- **JS/TS/JSX & Module Support:** Added formatting support for TypeScript CommonJS/namespace statements (`TSImportEqualsDeclaration`, `TSExternalModuleReference`, `TSExportAssignment`, `TSNamespaceExportDeclaration`) and `.cjs` top-level `return`, preserved JSX HTML entities and JSX/chain/container comments, tightened `tzone-ignore-start`/`end` scoping, fixed precedence parentheses, ASI safety with `semicolons: "remove"`, sparse arrays, `StaticBlock`, `.d.ts` / `<T,>` TSX generics, and range-formatting snapping to standalone declarations.
+- **HTML, Embedded Blocks & CSS/SCSS:** Hardened HTML fail-closed validation (duplicate attributes, malformed comments, unclosed foreign SVG/MathML tags, stray closing tags), switched embedded `<script>`/`<style>` output to `indentOutput: true` with verbatim multiline preservation, preserved SVG camelCase attributes and inline spacing, and fixed CSS/SCSS unary `+` numbers, `url()`/`https://` scanning, `//` selector/value comments, SassDoc `///`, splats, and quoted map keys.
+- **Core, CLI & VS Code Extension:** Fixed EOF and LF-to-CRLF line-edit diffs, `verbatim`/`trimTrailingWhitespace` handling in the Doc printer, UTF-8 BOM + Windows `overrides` globs in `.tzonebeautiful.jsonc`, cross-layer `!` negation in `.tzonebeautifulignore`, CLI `--stdin` flag validation and literal bracketed directory paths, and VS Code language-scoped settings resolution (`[lang]`), status-bar output command, config overwrite handling, and expression-only range unwrapping.
+
 ## 0.2.4
 
 - **Generic `ObjectMethod` & Braces Fix:** Placed `typeParameters` after the method key (emitting `map<T>(x: T)` cleanly) and honored `placeOpenBraceOnNewLine` on `ObjectMethod` bodies.

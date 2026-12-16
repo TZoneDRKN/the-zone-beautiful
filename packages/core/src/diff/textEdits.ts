@@ -125,7 +125,7 @@ export function computeLineEdits(original: string, formatted: string): LineEdit[
       const lastRec = origRecords[lastRemovedIdx]!;
       const lastAdded = addedTokens.length > 0 ? addedTokens[addedTokens.length - 1]! : undefined;
 
-      if (lastAdded !== undefined && lastRec.eol.length > 0 && lastAdded.endsWith(lastRec.eol)) {
+      if (lastAdded !== undefined && lastRec.eol.length > 0 && splitEol(lastAdded).eol === lastRec.eol) {
         // Keep edit confined to the content end of the last replaced line
         endLine = lastRemovedIdx;
         endChar = lastRec.contentLength;
@@ -165,23 +165,6 @@ export function computeLineEdits(original: string, formatted: string): LineEdit[
           endChar: lastRec.contentLength,
           newText
         });
-        continue;
-      }
-    }
-
-    // Clamp pure EOF deletion safely if startLine > 0 and endLine === last empty record
-    if (removedCount > 0 && addedTokens.length === 0 && startLine > 0 && endLine === origRecords.length - 1 && origRecords[endLine]!.fullToken === "") {
-      const prevRec = origRecords[startLine - 1]!;
-      const prevParts = splitEol(prevRec.fullToken);
-      if (prevParts.eol.length > 0 && prevRec.startOffset >= 0) {
-        edits.push({
-          startLine: startLine - 1,
-          startChar: prevRec.contentLength,
-          endLine,
-          endChar,
-          newText: ""
-        });
-        origIdx += removedCount;
         continue;
       }
     }

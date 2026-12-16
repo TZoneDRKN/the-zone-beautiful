@@ -47,7 +47,9 @@ export function findCssEnclosingRange(
   endOffset: number,
   source: string
 ): EnclosingRangeMatch | null {
-  const match = findTightestEnclosingBlock(parsed.root, startOffset, endOffset, 0);
+  const selStart = Math.max(0, Math.min(startOffset, endOffset));
+  const selEnd = Math.min(source.length, Math.max(startOffset, endOffset));
+  const match = findTightestEnclosingBlock(parsed.root, selStart, selEnd, 0);
   if (match) {
     return {
       startOffset: match.start,
@@ -56,7 +58,7 @@ export function findCssEnclosingRange(
     };
   }
 
-  if (startOffset >= 0 && endOffset <= source.length && startOffset <= endOffset) {
+  if (selStart >= 0 && selEnd <= source.length && selStart <= selEnd) {
     return {
       startOffset: 0,
       endOffset: source.length,

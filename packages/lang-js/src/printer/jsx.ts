@@ -15,6 +15,7 @@ import {
 import { isIgnoreDirectiveComment } from "../ignore.js";
 import { formatJsxStringLiteral } from "../quotes.js";
 import {
+  formatCommentText,
   printDanglingComments,
   withComments,
   type JsPrintContext
@@ -101,6 +102,23 @@ function printJsxOpening(node: t.JSXOpeningElement, ctx: JsPrintContext): Doc {
   const attrs = node.attributes;
 
   if (attrs.length === 0) {
+    const danglingComments = ctx.attachments.dangling.get(node);
+    const hasLineBreakDangling =
+      danglingComments?.some((c) => c.type === "CommentLine" || c.value.includes("\n")) ?? false;
+    const dangling = printDanglingComments(node, ctx, { inline: !hasLineBreakDangling });
+    if (dangling.length > 0) {
+      if (hasLineBreakDangling) {
+        return concat([
+          "<",
+          nameDoc,
+          typeArgs,
+          indent([hardline, ...dangling]),
+          hardline,
+          node.selfClosing ? "/>" : ">"
+        ]);
+      }
+      return concat(["<", nameDoc, typeArgs, " ", ...dangling, node.selfClosing ? " />" : ">"]);
+    }
     return concat(["<", nameDoc, typeArgs, node.selfClosing ? " />" : ">"]);
   }
 
@@ -274,10 +292,14 @@ export function printJsxNode(node: t.Node, ctx: JsPrintContext): Doc | undefined
       }
       const valDoc =
         node.value.type === "StringLiteral"
-          ? formatJsxStringLiteral(
-              (node.value.extra as { raw?: string } | undefined)?.raw,
-              node.value.value,
-              ctx.resolvedQuotes.jsxAttributes
+          ? withComments(
+              node.value,
+              formatJsxStringLiteral(
+                (node.value.extra as { raw?: string } | undefined)?.raw,
+                node.value.value,
+                ctx.resolvedQuotes.jsxAttributes
+              ),
+              ctx
             )
           : ctx.printNode(node.value, node);
       return concat([nameDoc, "=", valDoc]);
@@ -287,25 +309,44 @@ export function printJsxNode(node: t.Node, ctx: JsPrintContext): Doc | undefined
       return concat(["{...", ctx.printNode(node.argument, node), "}"]);
 
     case "JSXEmptyExpression": {
-      const dangling = printDanglingComments(node, ctx, { inline: true });
-      return dangling.length > 0 ? concat(dangling) : "";
+      const danglingComments = ctx.attachments.dangling.get(node);
+      const hasLineBreakDangling =
+        danglingComments?.some((c) => c.type === "CommentLine" || c.value.includes("\n")) ?? false;
+      const dangling = printDanglingComments(node, ctx, { inline: !hasLineBreakDangling });
+      if (dangling.length === 0) {
+        return "";
+      }
+      if (hasLineBreakDangling) {
+        return concat([indent([hardline, ...dangling]), hardline]);
+      }
+      return concat(dangling);
     }
 
-    case "JSXExpressionContainer":
-      return concat(["{", ctx.printNode(node.expression, node), "}"]);
+    case "JSXExpressionContainer": {
+      const expr = node.expression;
+      const exprTrailing = ctx.attachments.trailing.get(expr);
+      const hasTrailingLineComment = Boolean(
+        exprTrailing?.some((c) => c.type === "CommentLine")
+      );
+      if (hasTrailingLineComment) {
+        return concat(["{", indent([hardline, ctx.printNode(expr, node)]), hardline, "}"]);
+      }
+      return concat(["{", ctx.printNode(expr, node), "}"]);
+    }
 
     case "JSXSpreadChild":
       return concat(["{...", ctx.printNode(node.expression, node), "}"]);
 
     case "JSXText": {
-      if (/^[\t \r\n]*$/.test(node.value)) {
-        return /[\r\n]/.test(node.value) ? "" : node.value;
+      const rawText = (node.extra as { raw?: string } | undefined)?.raw ?? node.value;
+      if (/^[\t \r\n]*$/.test(rawText)) {
+        return /[\r\n]/.test(rawText) ? "" : rawText;
       }
-      if (!/[\r\n]/.test(node.value)) {
-        return node.value;
+      if (!/[\r\n]/.test(rawText)) {
+        return rawText;
       }
       // Multi-line text: strip line-indentation whitespace while preserving inline boundary spaces next to same-line siblings
-      const rawLines = node.value.replace(/\r\n/g, "\n").split("\n");
+      const rawLines = rawText.replace(/\r\n/g, "\n").split("\n");
       const lastIdx = rawLines.length - 1;
       const lines = rawLines
         .map((l, idx) => {
@@ -324,19 +365,24 @@ export function printJsxNode(node: t.Node, ctx: JsPrintContext): Doc | undefined
     case "JSXOpeningElement":
       return printJsxOpening(node, ctx);
 
-    case "JSXClosingElement":
-      return concat(["</", printJsxName(node.name, ctx), ">"]);
+    case "JSXClosingElement": {
+      const dangling = printDanglingComments(node, ctx, { inline: true });
+      return dangling.length > 0
+        ? concat(["</", printJsxName(node.name, ctx), " ", ...dangling, ">"])
+        : concat(["</", printJsxName(node.name, ctx), ">"]);
+    }
 
     case "JSXElement": {
       const openingDoc = withComments(node.openingElement, printJsxOpening(node.openingElement, ctx), ctx);
       if (node.openingElement.selfClosing || !node.closingElement) {
         return openingDoc;
       }
-      const closingDoc = withComments(
-        node.closingElement,
-        concat(["</", printJsxName(node.closingElement.name, ctx), ">"]),
-        ctx
-      );
+      const closingDangling = printDanglingComments(node.closingElement, ctx, { inline: true });
+      const closingCore =
+        closingDangling.length > 0
+          ? concat(["</", printJsxName(node.closingElement.name, ctx), " ", ...closingDangling, ">"])
+          : concat(["</", printJsxName(node.closingElement.name, ctx), ">"]);
+      const closingDoc = withComments(node.closingElement, closingCore, ctx);
       const willBreak = jsxElementWillBreak(node, ctx);
       const childDocs = printJsxChildren(node.children, willBreak, ctx);
       if (childDocs.length === 0) {

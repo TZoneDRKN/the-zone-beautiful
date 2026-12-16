@@ -172,10 +172,15 @@ export function resolveJsFileQuoteHints(
           continue;
         }
         const childIsSource =
-          key === "source" &&
-          (node.type === "ImportDeclaration" ||
-            node.type === "ExportNamedDeclaration" ||
-            node.type === "ExportAllDeclaration");
+          (key === "source" &&
+            (node.type === "ImportDeclaration" ||
+              node.type === "ExportNamedDeclaration" ||
+              node.type === "ExportAllDeclaration")) ||
+          (node.type === "ImportAttribute" && (key === "key" || key === "value")) ||
+          (node.type === "ImportSpecifier" && key === "imported") ||
+          (node.type === "ExportSpecifier" && (key === "local" || key === "exported")) ||
+          (node.type === "ExportNamespaceSpecifier" && key === "exported") ||
+          (node.type === "TSExternalModuleReference" && key === "expression");
         const childIsJsxAttr = node.type === "JSXAttribute" && key === "value";
 
         if (Array.isArray(child)) {

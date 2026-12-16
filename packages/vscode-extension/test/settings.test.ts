@@ -142,4 +142,23 @@ describe("VS Code extension settings & operational config resolver", () => {
     expect(explicitRes.config.tabWidth).toBe(6);
     expect(explicitRes.config.quotes).toBe("single");
   });
+
+  it("prefers language-scoped VS Code settings over non-language workspace/global settings", () => {
+    const langCfg: VsCodeConfigLike = {
+      get<T>(_section: string, def?: T): T | undefined {
+        return def;
+      },
+      inspect<T>(section: string) {
+        if (section === "tabWidth") {
+          return {
+            workspaceValue: 4 as unknown as T,
+            workspaceLanguageValue: 2 as unknown as T
+          };
+        }
+        return undefined;
+      }
+    };
+    const parsed = readEditorFormattingSettings(langCfg);
+    expect(parsed.tabWidth).toBe(2);
+  });
 });

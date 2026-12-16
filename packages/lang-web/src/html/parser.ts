@@ -68,7 +68,9 @@ const FATAL_PARSE5_ERRORS = new Set([
   "unexpected-question-mark-instead-of-tag-name",
   "unexpected-solidus-in-tag",
   "end-tag-with-attributes",
-  "end-tag-with-trailing-solidus"
+  "end-tag-with-trailing-solidus",
+  "duplicate-attribute",
+  "incorrectly-opened-comment"
 ]);
 
 /** Token-aware check for <!doctype, <html>, <head>, or <body> outside comments/attrs/scripts. */
@@ -159,9 +161,90 @@ export function detectFullHtmlDocument(source: string): boolean {
   return false;
 }
 
-function validateAndCountTree(root: HtmlDocument | HtmlDocumentFragment): number {
+function validateStrayEndTags(
+  source: string,
+  matchedEndOffsets: ReadonlySet<number>,
+  rawSpans: readonly { readonly start: number; readonly end: number }[]
+): void {
+  const len = source.length;
+  let i = 0;
+  let rawIdx = 0;
+
+  while (i < len) {
+    while (rawIdx < rawSpans.length && rawSpans[rawIdx]!.end <= i) {
+      rawIdx++;
+    }
+    const rawSpan = rawSpans[rawIdx];
+    if (rawSpan && i >= rawSpan.start && i < rawSpan.end) {
+      i = rawSpan.end;
+      continue;
+    }
+
+    const lt = source.indexOf("<", i);
+    if (lt === -1) {
+      break;
+    }
+    if (rawSpan && lt >= rawSpan.start && lt < rawSpan.end) {
+      i = rawSpan.end;
+      continue;
+    }
+
+    if (source.startsWith("<!--", lt)) {
+      const endComment = source.indexOf("-->", lt + 4);
+      i = endComment === -1 ? len : endComment + 3;
+      continue;
+    }
+
+    if (source.startsWith("<![CDATA[", lt)) {
+      const endCdata = source.indexOf("]]>", lt + 9);
+      i = endCdata === -1 ? len : endCdata + 3;
+      continue;
+    }
+
+    const nextCh = source[lt + 1];
+    if (nextCh === "/" && source[lt + 2] && /[A-Za-z]/.test(source[lt + 2]!)) {
+      if (!matchedEndOffsets.has(lt)) {
+        const before = source.slice(0, lt);
+        const lines = before.split("\n");
+        const line = lines.length;
+        const col = (lines[lines.length - 1]?.length ?? 0) + 1;
+        const gt = source.indexOf(">", lt + 2);
+        const tagSlice = source.slice(lt, gt === -1 ? Math.min(len, lt + 20) : gt + 1);
+        throw new HtmlSyntaxError(`Unexpected closing HTML tag ${tagSlice}.`, line, col);
+      }
+      const gt = source.indexOf(">", lt + 2);
+      i = gt === -1 ? len : gt + 1;
+      continue;
+    }
+
+    if (nextCh && /[A-Za-z!]/.test(nextCh)) {
+      let pos = lt + 2;
+      let quote: string | undefined;
+      while (pos < len) {
+        const ch = source[pos]!;
+        if (quote) {
+          if (ch === quote) quote = undefined;
+        } else if (ch === '"' || ch === "'") {
+          quote = ch;
+        } else if (ch === ">") {
+          pos++;
+          break;
+        }
+        pos++;
+      }
+      i = pos;
+      continue;
+    }
+
+    i = lt + 1;
+  }
+}
+
+function validateAndCountTree(root: HtmlDocument | HtmlDocumentFragment, source: string): number {
   let commentCount = 0;
   const stack: HtmlNode[] = [...root.childNodes];
+  const matchedEndOffsets = new Set<number>();
+  const rawSpans: Array<{ start: number; end: number }> = [];
 
   while (stack.length > 0) {
     const node = stack.pop()!;
@@ -172,15 +255,42 @@ function validateAndCountTree(root: HtmlDocument | HtmlDocumentFragment): number
     if ("tagName" in node) {
       const el = node as HtmlElement;
       const loc = el.sourceCodeLocation;
+      const tagLower = el.tagName.toLowerCase();
       const isForeign = el.namespaceURI !== XHTML_NS;
-      const isVoid = HTML_VOID_ELEMENTS.has(el.tagName.toLowerCase());
+      const isVoid = HTML_VOID_ELEMENTS.has(tagLower);
 
-      if (loc !== undefined && loc !== null && !isForeign && !isVoid && !loc.endTag) {
-        throw new HtmlSyntaxError(
-          `Unclosed HTML tag <${el.tagName}>.`,
-          loc.startLine,
-          loc.startCol
-        );
+      if (loc !== undefined && loc !== null && !loc.endTag) {
+        if (isForeign) {
+          const isSelfClosed =
+            loc.startTag !== undefined &&
+            source.slice(loc.startTag.startOffset, loc.startTag.endOffset).trimEnd().endsWith("/>");
+          if (!isSelfClosed) {
+            throw new HtmlSyntaxError(
+              `Unclosed foreign tag <${el.tagName}>.`,
+              loc.startLine,
+              loc.startCol
+            );
+          }
+        } else if (!isVoid) {
+          throw new HtmlSyntaxError(
+            `Unclosed HTML tag <${el.tagName}>.`,
+            loc.startLine,
+            loc.startCol
+          );
+        }
+      }
+
+      if (loc?.endTag) {
+        matchedEndOffsets.add(loc.endTag.startOffset);
+        if (
+          loc.startTag &&
+          (tagLower === "script" ||
+            tagLower === "style" ||
+            tagLower === "textarea" ||
+            tagLower === "title")
+        ) {
+          rawSpans.push({ start: loc.startTag.endOffset, end: loc.endTag.startOffset });
+        }
       }
 
       if (el.childNodes && el.childNodes.length > 0) {
@@ -197,6 +307,9 @@ function validateAndCountTree(root: HtmlDocument | HtmlDocumentFragment): number
       }
     }
   }
+
+  rawSpans.sort((a, b) => a.start - b.start);
+  validateStrayEndTags(source, matchedEndOffsets, rawSpans);
 
   return commentCount;
 }
@@ -225,6 +338,6 @@ export function parseHtmlSource(source: string): HtmlParsedAst {
     throw fatalError;
   }
 
-  const commentCount = validateAndCountTree(root);
+  const commentCount = validateAndCountTree(root, source);
   return { root, isFullDocument, commentCount };
 }
