@@ -15,4 +15,8 @@ export * from "./plugin/types.js";
 export * from "./plugin/registry.js";
 export * from "./plugin/formatter.js";
 
+export * from "./quotes/helpers.js";
+export * from "./quotes/scanner.js";
+export * from "./quotes/projectScanner.js";
+
 export * from "./diff/textEdits.js";
