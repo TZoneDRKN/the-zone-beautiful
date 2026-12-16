@@ -3,6 +3,7 @@ import {
   concat,
   group,
   hardline,
+  hasLineBreakBetween,
   indent,
   join,
   line,
@@ -11,16 +12,16 @@ import {
   type Doc
 } from "@the-zone-beautiful/core";
 import { printConditionalExpression, tryPrintMethodChain } from "./chains.js";
-import { printDelimitedList, printObjectLike } from "./collections.js";
+import { printDelimitedList, printObjectLike, printObjectMemberWithKey } from "./collections.js";
 import {
-  formatStringLiteral,
   printDanglingComments,
   statementNeedsSemicolon,
   withComments,
   type JsPrintContext
 } from "./context.js";
-import { needsParens } from "./parens.js";
+import { getPrecedence, needsParens } from "./parens.js";
 import { printBlockOpen, printClassLike } from "./statements.js";
+import { formatJsStringLiteral } from "../quotes.js";
 
 function hasArrowParamParensInSource(
   node: t.ArrowFunctionExpression,
@@ -39,6 +40,101 @@ function hasArrowParamParensInSource(
     }
   }
   return false;
+}
+
+function canFlattenBinaryLeft(
+  left: t.Node,
+  parent: t.BinaryExpression | t.LogicalExpression,
+  ctx: JsPrintContext
+): left is t.BinaryExpression | t.LogicalExpression {
+  if (left.type !== parent.type) {
+    return false;
+  }
+  if (parent.type === "BinaryExpression" && parent.operator === "**") {
+    return false;
+  }
+  if (left.type === "LogicalExpression" && parent.type === "LogicalExpression") {
+    if (left.operator !== parent.operator) {
+      return false;
+    }
+  } else if (getPrecedence(left) !== getPrecedence(parent)) {
+    return false;
+  }
+  if (needsParens(left, parent, "left")) {
+    return false;
+  }
+  const leading = ctx.attachments.leading.get(left);
+  const trailing = ctx.attachments.trailing.get(left);
+  return (!leading || leading.length === 0) && (!trailing || trailing.length === 0);
+}
+
+function printBinaryOrLogicalChain(
+  root: t.BinaryExpression | t.LogicalExpression,
+  ctx: JsPrintContext
+): Doc {
+  interface ChainLink {
+    readonly leftNode: t.Node;
+    readonly rightNode: t.Node;
+    readonly operator: string;
+    readonly parentNode: t.BinaryExpression | t.LogicalExpression;
+  }
+  const links: ChainLink[] = [];
+  let cur: t.BinaryExpression | t.LogicalExpression = root;
+  while (canFlattenBinaryLeft(cur.left, cur, ctx)) {
+    links.push({
+      leftNode: cur.left,
+      rightNode: cur.right,
+      operator: cur.operator,
+      parentNode: cur
+    });
+    cur = cur.left;
+  }
+  links.reverse();
+
+  const opPos = ctx.config.operatorPosition;
+  const headDoc = ctx.printNode(cur.left, cur, "left");
+  const allSteps: Array<{
+    op: string;
+    prevEnd: number;
+    nextNode: t.Node;
+    parentNode: t.BinaryExpression | t.LogicalExpression;
+  }> = [
+    {
+      op: cur.operator,
+      prevEnd: cur.left.end ?? 0,
+      nextNode: cur.right,
+      parentNode: cur
+    },
+    ...links.map((link) => ({
+      op: link.operator,
+      prevEnd: link.leftNode.end ?? 0,
+      nextNode: link.rightNode,
+      parentNode: link.parentNode
+    }))
+  ];
+
+  const tailParts: Doc[] = [];
+  for (const step of allSteps) {
+    const rightDoc = ctx.printNode(step.nextNode, step.parentNode, "right");
+    const hasBreak = hasLineBreakBetween(
+      ctx.source,
+      step.prevEnd,
+      step.nextNode.start ?? step.prevEnd
+    );
+    if (hasBreak) {
+      if (opPos === "end") {
+        tailParts.push(" ", step.op, hardline, rightDoc);
+      } else {
+        tailParts.push(hardline, step.op, " ", rightDoc);
+      }
+    } else if (opPos === "end") {
+      tailParts.push(group([" ", step.op, line, rightDoc]));
+    } else {
+      tailParts.push(group([line, step.op, " ", rightDoc]));
+    }
+  }
+
+  return concat([headDoc, indent(tailParts)]);
 }
 
 export function printExpressionOrHelper(
@@ -71,14 +167,14 @@ export function printExpressionOrHelper(
     return printConditionalExpression(node, ctx, parent, key);
   }
 
-  const doc = printNodeCore(node, ctx, file);
+  const doc = printNodeCore(node, ctx, file, parent);
   if (t.isExpression(node) && needsParens(node, parent, key)) {
     return withComments(node, concat(["(", doc, ")"]), ctx);
   }
   return withComments(node, doc, ctx);
 }
 
-function printNodeCore(node: t.Node, ctx: JsPrintContext, file: t.File): Doc {
+function printNodeCore(node: t.Node, ctx: JsPrintContext, file: t.File, parent?: t.Node): Doc {
   switch (node.type) {
     case "Identifier": {
       const parts: Doc[] = [node.name];
@@ -112,10 +208,10 @@ function printNodeCore(node: t.Node, ctx: JsPrintContext, file: t.File): Doc {
       return `/${node.pattern}/${node.flags}`;
 
     case "StringLiteral":
-      return formatStringLiteral(
+      return formatJsStringLiteral(
         (node.extra as { raw?: string } | undefined)?.raw,
         node.value,
-        ctx.config.quotes
+        ctx.resolvedQuotes.jsStrings
       );
 
     case "TemplateLiteral": {
@@ -153,13 +249,7 @@ function printNodeCore(node: t.Node, ctx: JsPrintContext, file: t.File): Doc {
 
     case "BinaryExpression":
     case "LogicalExpression":
-      return concat([
-        ctx.printNode(node.left, node, "left"),
-        " ",
-        node.operator,
-        " ",
-        ctx.printNode(node.right, node, "right")
-      ]);
+      return printBinaryOrLogicalChain(node, ctx);
 
     case "AssignmentExpression":
       return concat([
@@ -409,32 +499,22 @@ function printNodeCore(node: t.Node, ctx: JsPrintContext, file: t.File): Doc {
     case "ObjectPattern":
       return printObjectLike(node, ctx);
 
-    case "ObjectProperty": {
-      if (node.shorthand && !node.computed && node.key.type === "Identifier" && node.value.type === "Identifier" && node.key.name === node.value.name) {
-        return node.key.name;
-      }
-      if (node.shorthand && node.value.type === "AssignmentPattern") {
-        return ctx.printNode(node.value, node);
-      }
-      const keyDoc = node.computed
-        ? concat(["[", ctx.printNode(node.key, node), "]"])
-        : ctx.printNode(node.key, node);
-      return concat([keyDoc, ": ", ctx.printNode(node.value, node)]);
-    }
-
+    case "ObjectProperty":
     case "ObjectMethod": {
-      const parts: Doc[] = [];
-      if (node.async) parts.push("async ");
-      if (node.kind === "get" || node.kind === "set") parts.push(node.kind, " ");
-      if (node.generator) parts.push("*");
-      parts.push(
-        node.computed ? ["[", ctx.printNode(node.key, node), "]"] : ctx.printNode(node.key, node),
-        "(",
-        join(", ", node.params.map((p) => ctx.printNode(p, node))),
-        ") ",
-        ctx.printNode(node.body, node)
+      const parentObj =
+        parent?.type === "ObjectExpression" ? (parent as t.ObjectExpression) : undefined;
+      const memberDoc = printObjectMemberWithKey(
+        node,
+        parentObj?.properties ?? [],
+        parentObj !== undefined,
+        "",
+        "none",
+        ctx
       );
-      return concat(parts);
+      if (memberDoc !== undefined) {
+        return memberDoc;
+      }
+      return "";
     }
 
     default:

@@ -1,7 +1,8 @@
 import * as t from "@babel/types";
-import type { Doc, LanguageId, ResolvedConfig } from "@the-zone-beautiful/core";
+import type { AutoQuoteHints, Doc, LanguageId, ResolvedConfig } from "@the-zone-beautiful/core";
 import { CommentTracker, type CommentAttachmentMap } from "../comments.js";
 import type { AttachedComment } from "../parser.js";
+import { resolveJsFileQuoteHints } from "../quotes.js";
 import { withComments, type JsPrintContext } from "./context.js";
 import { printExpressionOrHelper } from "./expressions.js";
 import { printJsxNode } from "./jsx.js";
@@ -20,9 +21,11 @@ export function printAstToDoc(
   parsed: PrintAstInput,
   source: string,
   config: ResolvedConfig,
-  languageId: LanguageId
+  languageId: LanguageId,
+  autoQuoteHints?: AutoQuoteHints
 ): { doc: Doc; printedCommentCount: number } {
   const tracker = new CommentTracker(parsed.totalCount);
+  const resolvedQuotes = resolveJsFileQuoteHints(parsed.file, config, autoQuoteHints);
 
   const printNode = (node: t.Node, parent?: t.Node, key?: string): Doc => {
     if (node.type === "Program") {
@@ -51,6 +54,7 @@ export function printAstToDoc(
     source,
     config,
     languageId,
+    resolvedQuotes,
     attachments: parsed.attachments,
     comments: parsed.comments,
     tracker,

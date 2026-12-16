@@ -10,6 +10,11 @@ import {
 } from "@the-zone-beautiful/core";
 import type { CommentAttachmentMap, CommentTracker } from "../comments.js";
 import type { AttachedComment } from "../parser.js";
+import {
+  formatJsStringLiteral,
+  type ResolvedJsQuotes,
+  type ResolvedSingleOrPreserve
+} from "../quotes.js";
 
 export type PrintNodeFn = (node: t.Node, parent?: t.Node, key?: string) => Doc;
 
@@ -17,6 +22,7 @@ export interface JsPrintContext {
   readonly source: string;
   readonly config: ResolvedConfig;
   readonly languageId: LanguageId;
+  readonly resolvedQuotes: ResolvedJsQuotes;
   readonly attachments: CommentAttachmentMap;
   readonly comments: readonly AttachedComment[];
   readonly tracker: CommentTracker;
@@ -114,39 +120,9 @@ export function printDanglingComments(
 export function formatStringLiteral(
   raw: string | undefined,
   value: string,
-  quoteMode: "double" | "single" | "preserve"
+  quoteMode: ResolvedSingleOrPreserve
 ): string {
-  if (quoteMode === "preserve" || raw === undefined || raw.length < 2) {
-    return raw ?? JSON.stringify(value);
-  }
-  const desired = quoteMode === "double" ? '"' : "'";
-  const current = raw[0]!;
-  if (current === desired || (current !== '"' && current !== "'")) {
-    return raw;
-  }
-  const inner = raw.slice(1, -1);
-  let rebuilt = "";
-  for (let i = 0; i < inner.length; i++) {
-    const ch = inner[i]!;
-    if (ch === "\\") {
-      const next = inner[i + 1];
-      if (next === current) {
-        // Unescape previously escaped outer quote
-        rebuilt += current;
-        i++;
-      } else if (next !== undefined) {
-        rebuilt += "\\" + next;
-        i++;
-      } else {
-        rebuilt += "\\";
-      }
-    } else if (ch === desired) {
-      rebuilt += "\\" + desired;
-    } else {
-      rebuilt += ch;
-    }
-  }
-  return `${desired}${rebuilt}${desired}`;
+  return formatJsStringLiteral(raw, value, quoteMode);
 }
 
 export function statementNeedsSemicolon(

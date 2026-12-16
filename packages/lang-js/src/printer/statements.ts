@@ -626,7 +626,7 @@ function printSingleStatement(stmt: t.Statement, ctx: JsPrintContext): Doc {
         formatStringLiteral(
           (stmt.source.extra as { raw?: string } | undefined)?.raw,
           stmt.source.value,
-          ctx.config.quotes
+          ctx.resolvedQuotes.jsImports
         ),
         semi
       );
@@ -676,7 +676,7 @@ function printSingleStatement(stmt: t.Statement, ctx: JsPrintContext): Doc {
           formatStringLiteral(
             (stmt.source.extra as { raw?: string } | undefined)?.raw,
             stmt.source.value,
-            ctx.config.quotes
+            ctx.resolvedQuotes.jsImports
           )
         );
       }
@@ -703,7 +703,7 @@ function printSingleStatement(stmt: t.Statement, ctx: JsPrintContext): Doc {
         formatStringLiteral(
           (stmt.source.extra as { raw?: string } | undefined)?.raw,
           stmt.source.value,
-          ctx.config.quotes
+          ctx.resolvedQuotes.jsImports
         ),
         semi
       ]);

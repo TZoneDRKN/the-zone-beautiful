@@ -13,8 +13,8 @@ import {
   type Doc
 } from "@the-zone-beautiful/core";
 import { isIgnoreDirectiveComment } from "../ignore.js";
+import { formatJsxStringLiteral } from "../quotes.js";
 import {
-  formatStringLiteral,
   printDanglingComments,
   withComments,
   type JsPrintContext
@@ -203,10 +203,10 @@ export function printJsxNode(node: t.Node, ctx: JsPrintContext): Doc | undefined
       }
       const valDoc =
         node.value.type === "StringLiteral"
-          ? formatStringLiteral(
+          ? formatJsxStringLiteral(
               (node.value.extra as { raw?: string } | undefined)?.raw,
               node.value.value,
-              ctx.config.jsxQuotes
+              ctx.resolvedQuotes.jsxAttributes
             )
           : ctx.printNode(node.value, node);
       return concat([nameDoc, "=", valDoc]);

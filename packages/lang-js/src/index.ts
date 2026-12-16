@@ -10,6 +10,7 @@ export * from "./parser.js";
 export * from "./comments.js";
 export * from "./ignore.js";
 export * from "./range.js";
+export * from "./quotes.js";
 export { printAstToDoc, type PrintAstInput } from "./printer/index.js";
 
 export type JsPluginParsedAst = PrintAstInput;
@@ -47,7 +48,7 @@ export const jsLanguagePlugin: LanguagePlugin<JsPluginParsedAst> = {
   },
 
   async printToDoc(parsed, ctx) {
-    return printAstToDoc(parsed.ast, ctx.source, ctx.config, ctx.languageId);
+    return printAstToDoc(parsed.ast, ctx.source, ctx.config, ctx.languageId, ctx.autoQuoteHints);
   },
 
   verifyReparse(formatted, ctx) {

@@ -28,7 +28,7 @@ const BINARY_PRECEDENCE: Record<string, number> = {
   "**": 11
 };
 
-function getPrecedence(node: t.Node): number {
+export function getPrecedence(node: t.Node): number {
   if (node.type === "BinaryExpression" || node.type === "LogicalExpression") {
     return BINARY_PRECEDENCE[node.operator] ?? 0;
   }

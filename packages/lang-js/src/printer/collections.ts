@@ -17,6 +17,7 @@ import {
   withComments,
   type JsPrintContext
 } from "./context.js";
+import { resolveObjectPropertyKeyPrint } from "../quotes.js";
 
 export interface DelimitedListOptions<TItem extends t.Node> {
   readonly items: readonly (TItem | null)[];
@@ -186,7 +187,9 @@ export function printDelimitedList<TItem extends t.Node>(
 
 function getAlignableKeyWidth(
   prop: t.ObjectProperty,
-  ctx: JsPrintContext
+  ctx: JsPrintContext,
+  siblings: readonly t.Node[],
+  isObjectExpression: boolean
 ): number | undefined {
   if (prop.shorthand || prop.computed) {
     return undefined;
@@ -205,6 +208,17 @@ function getAlignableKeyWidth(
   if ((leading && leading.length > 0) || (trailing && trailing.length > 0)) {
     return undefined;
   }
+  if (isObjectExpression) {
+    const resolvedKey = resolveObjectPropertyKeyPrint(
+      prop,
+      ctx.config.quoteProps,
+      siblings,
+      ctx.resolvedQuotes.jsStrings
+    );
+    if (resolvedKey !== undefined) {
+      return resolvedKey.length;
+    }
+  }
   if (prop.key.type === "Identifier") {
     return prop.key.name.length;
   }
@@ -212,6 +226,91 @@ function getAlignableKeyWidth(
     const raw = (prop.key.extra as { raw?: string } | undefined)?.raw;
     return raw ? raw.length : String(prop.key.value).length + 2;
   }
+  return undefined;
+}
+
+/** Prints a single ObjectExpression property/method applying quoteProps and optional alignment padding. */
+export function printObjectMemberWithKey(
+  prop: t.Node,
+  siblings: readonly t.Node[],
+  isObjectExpression: boolean,
+  padSpaces: string,
+  alignMode: "none" | "colon" | "value",
+  ctx: JsPrintContext
+): Doc | undefined {
+  if (prop.type === "ObjectProperty") {
+    if (
+      prop.shorthand &&
+      !prop.computed &&
+      prop.key.type === "Identifier" &&
+      prop.value.type === "Identifier" &&
+      prop.key.name === prop.value.name
+    ) {
+      return prop.key.name;
+    }
+    if (prop.shorthand && prop.value.type === "AssignmentPattern") {
+      return ctx.printNode(prop.value, prop);
+    }
+
+    let keyDoc: Doc;
+    if (prop.computed) {
+      keyDoc = concat(["[", ctx.printNode(prop.key, prop), "]"]);
+    } else if (isObjectExpression) {
+      const normalized = resolveObjectPropertyKeyPrint(
+        prop,
+        ctx.config.quoteProps,
+        siblings,
+        ctx.resolvedQuotes.jsStrings
+      );
+      keyDoc =
+        normalized !== undefined
+          ? withComments(prop.key, normalized, ctx)
+          : ctx.printNode(prop.key, prop);
+    } else {
+      keyDoc = ctx.printNode(prop.key, prop);
+    }
+
+    const valDoc = ctx.printNode(prop.value, prop);
+    if (padSpaces.length > 0 && alignMode !== "none") {
+      return alignMode === "colon"
+        ? concat([keyDoc, padSpaces, ": ", valDoc])
+        : concat([keyDoc, ": ", padSpaces, valDoc]);
+    }
+    return concat([keyDoc, ": ", valDoc]);
+  }
+
+  if (prop.type === "ObjectMethod") {
+    const parts: Doc[] = [];
+    if (prop.async) parts.push("async ");
+    if (prop.kind === "get" || prop.kind === "set") parts.push(prop.kind, " ");
+    if (prop.generator) parts.push("*");
+    let keyDoc: Doc;
+    if (prop.computed) {
+      keyDoc = concat(["[", ctx.printNode(prop.key, prop), "]"]);
+    } else if (isObjectExpression) {
+      const normalized = resolveObjectPropertyKeyPrint(
+        prop,
+        ctx.config.quoteProps,
+        siblings,
+        ctx.resolvedQuotes.jsStrings
+      );
+      keyDoc =
+        normalized !== undefined
+          ? withComments(prop.key, normalized, ctx)
+          : ctx.printNode(prop.key, prop);
+    } else {
+      keyDoc = ctx.printNode(prop.key, prop);
+    }
+    parts.push(
+      keyDoc,
+      "(",
+      join(", ", prop.params.map((p) => ctx.printNode(p, prop))),
+      ") ",
+      ctx.printNode(prop.body, prop)
+    );
+    return concat(parts);
+  }
+
   return undefined;
 }
 
@@ -226,7 +325,8 @@ export function printObjectLike(
     return dangling.length > 0 ? concat(["{", ...dangling, "}"]) : "{}";
   }
 
-  const alignMode = node.type === "ObjectExpression" ? ctx.config.alignObjectProperties : "none";
+  const isObjectExpression = node.type === "ObjectExpression";
+  const alignMode = isObjectExpression ? ctx.config.alignObjectProperties : "none";
   const firstStart = props[0]!.start ?? node.start ?? 0;
   const lastEnd = props[props.length - 1]!.end ?? node.end ?? 0;
   const hasSourceBreak =
@@ -241,7 +341,7 @@ export function printObjectLike(
   // Compute partition max key widths when multiline & alignMode !== "none"
   const keyWidths: Array<number | undefined> = props.map((p) =>
     willBreak && alignMode !== "none" && p.type === "ObjectProperty"
-      ? getAlignableKeyWidth(p, ctx)
+      ? getAlignableKeyWidth(p, ctx, props, isObjectExpression)
       : undefined
   );
 
@@ -292,15 +392,17 @@ export function printObjectLike(
       printItem: (prop, idx) => {
         const kw = keyWidths[idx];
         const maxW = partitionMaxWidths[idx] ?? 0;
-        if (kw !== undefined && maxW > kw && prop.type === "ObjectProperty") {
-          const padSpaces = " ".repeat(maxW - kw);
-          const keyDoc = ctx.printNode(prop.key, prop);
-          const valDoc = ctx.printNode(prop.value, prop);
-          const core =
-            alignMode === "colon"
-              ? concat([keyDoc, padSpaces, ": ", valDoc])
-              : concat([keyDoc, ": ", padSpaces, valDoc]);
-          return withComments(prop, core, ctx);
+        const padSpaces = kw !== undefined && maxW > kw ? " ".repeat(maxW - kw) : "";
+        const memberDoc = printObjectMemberWithKey(
+          prop,
+          props,
+          isObjectExpression,
+          padSpaces,
+          alignMode,
+          ctx
+        );
+        if (memberDoc !== undefined) {
+          return withComments(prop, memberDoc, ctx);
         }
         return ctx.printNode(prop, node);
       }
