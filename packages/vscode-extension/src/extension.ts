@@ -13,6 +13,7 @@ import {
 } from "./commands.js";
 import { provideDocumentEdits, type DocumentAdapter } from "./providers/documentFormatter.js";
 import { provideRangeEdits } from "./providers/rangeFormatter.js";
+import { WorkspaceQuoteTracker } from "./quoteTracker.js";
 import type { VsCodeConfigLike } from "./settings.js";
 import { DiagnosticsController } from "./ui/diagnostics.js";
 
@@ -40,6 +41,7 @@ function toDocumentAdapter(document: vscode.TextDocument): DocumentAdapter | und
   const folder = vscode.workspace.getWorkspaceFolder(document.uri);
   return {
     uriScheme: document.uri.scheme,
+    documentUri: document.uri.toString(),
     ...(document.uri.scheme === "file" ? { filePath: document.uri.fsPath } : {}),
     ...(folder ? { workspaceFolderFsPath: folder.uri.fsPath } : {}),
     languageId: lang,
@@ -80,6 +82,17 @@ export async function activate(context: vscode.ExtensionContext): Promise<void> 
 
   const configLoader = new ConfigLoader();
   const ignoreResolver = new IgnoreResolver();
+  const quoteTracker = new WorkspaceQuoteTracker(context.workspaceState);
+
+  for (const openDoc of vscode.workspace.textDocuments) {
+    if (V1_FORMATTER_LANGUAGES.includes(openDoc.languageId as LanguageId)) {
+      quoteTracker.recordOpenedDocument(
+        openDoc.uri.toString(),
+        openDoc.languageId as LanguageId,
+        openDoc.getText()
+      );
+    }
+  }
 
   const outputChannel = vscode.window.createOutputChannel("The Zone Beautiful");
   const statusBar = vscode.window.createStatusBarItem(vscode.StatusBarAlignment.Right, 100);
@@ -106,7 +119,8 @@ export async function activate(context: vscode.ExtensionContext): Promise<void> 
         configLoader,
         ignoreResolver,
         workspaceConfig: getWorkspaceConfig(document.uri),
-        diagnostics
+        diagnostics,
+        quoteTracker
       });
       return toVsCodeTextEdits(edits);
     }
@@ -129,7 +143,8 @@ export async function activate(context: vscode.ExtensionContext): Promise<void> 
           configLoader,
           ignoreResolver,
           workspaceConfig: getWorkspaceConfig(document.uri),
-          diagnostics
+          diagnostics,
+          quoteTracker
         }
       );
       return toVsCodeTextEdits(edits);
@@ -210,20 +225,69 @@ export async function activate(context: vscode.ExtensionContext): Promise<void> 
     diagnostics.showOutput();
   });
 
+  const resetQuotesCmd = vscode.commands.registerCommand(
+    "theZoneBeautiful.resetQuotePreferences",
+    async () => {
+      const activeUri = vscode.window.activeTextEditor?.document.uri;
+      const folder =
+        (activeUri ? vscode.workspace.getWorkspaceFolder(activeUri) : undefined) ??
+        vscode.workspace.workspaceFolders?.[0];
+      await quoteTracker.resetWorkspace(folder?.uri.fsPath);
+      vscode.window.showInformationMessage(
+        "The Zone Beautiful: Learned quote preferences cleared for this workspace."
+      );
+    }
+  );
+
+  const onDocOpen = vscode.workspace.onDidOpenTextDocument((doc) => {
+    if (V1_FORMATTER_LANGUAGES.includes(doc.languageId as LanguageId)) {
+      quoteTracker.recordOpenedDocument(doc.uri.toString(), doc.languageId as LanguageId, doc.getText());
+    }
+  });
+
+  const onDocClose = vscode.workspace.onDidCloseTextDocument((doc) => {
+    quoteTracker.closeDocument(doc.uri.toString());
+  });
+
+  const onDocSave = vscode.workspace.onDidSaveTextDocument((doc) => {
+    if (doc.uri.scheme === "file") {
+      quoteTracker.invalidateProject(doc.uri.fsPath);
+    }
+  });
+
   const configWatcher = vscode.workspace.createFileSystemWatcher("**/.tzonebeautiful.{json,jsonc}");
-  configWatcher.onDidCreate((uri) => configLoader.invalidateCache(uri.fsPath));
-  configWatcher.onDidChange((uri) => configLoader.invalidateCache(uri.fsPath));
-  configWatcher.onDidDelete((uri) => configLoader.invalidateCache(uri.fsPath));
+  configWatcher.onDidCreate((uri) => {
+    configLoader.invalidateCache(uri.fsPath);
+    quoteTracker.invalidateProject();
+  });
+  configWatcher.onDidChange((uri) => {
+    configLoader.invalidateCache(uri.fsPath);
+    quoteTracker.invalidateProject();
+  });
+  configWatcher.onDidDelete((uri) => {
+    configLoader.invalidateCache(uri.fsPath);
+    quoteTracker.invalidateProject();
+  });
 
   const ignoreWatcher = vscode.workspace.createFileSystemWatcher("**/.tzonebeautifulignore");
-  ignoreWatcher.onDidCreate((uri) => ignoreResolver.invalidateCache(uri.fsPath));
-  ignoreWatcher.onDidChange((uri) => ignoreResolver.invalidateCache(uri.fsPath));
-  ignoreWatcher.onDidDelete((uri) => ignoreResolver.invalidateCache(uri.fsPath));
+  ignoreWatcher.onDidCreate((uri) => {
+    ignoreResolver.invalidateCache(uri.fsPath);
+    quoteTracker.invalidateProject();
+  });
+  ignoreWatcher.onDidChange((uri) => {
+    ignoreResolver.invalidateCache(uri.fsPath);
+    quoteTracker.invalidateProject();
+  });
+  ignoreWatcher.onDidDelete((uri) => {
+    ignoreResolver.invalidateCache(uri.fsPath);
+    quoteTracker.invalidateProject();
+  });
 
   const onConfigChange = vscode.workspace.onDidChangeConfiguration((event) => {
     if (event.affectsConfiguration("theZoneBeautiful")) {
       configLoader.invalidateCache();
       ignoreResolver.invalidateCache();
+      quoteTracker.invalidateProject();
     }
   });
 
@@ -239,6 +303,10 @@ export async function activate(context: vscode.ExtensionContext): Promise<void> 
     setDefaultCmd,
     createConfigCmd,
     showOutputCmd,
+    resetQuotesCmd,
+    onDocOpen,
+    onDocClose,
+    onDocSave,
     configWatcher,
     ignoreWatcher,
     onConfigChange,

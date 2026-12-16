@@ -35,6 +35,10 @@ const TOP_LEVEL_FORMATTING_KEYS = [
   "endOfLine",
   "quotes",
   "jsxQuotes",
+  "htmlQuotes",
+  "autoQuoteMode",
+  "quoteProps",
+  "operatorPosition",
   "semicolons",
   "trailingComma",
   "bracketSpacing",
@@ -161,6 +165,9 @@ export async function resolveDocumentFormattingContext(opts: {
   readonly ignored: boolean;
   readonly config: ResolvedConfig;
   readonly source: "explicit" | "project" | "editor" | "defaults";
+  readonly configFilePath?: string;
+  readonly operational: OperationalSettings;
+  readonly editorFormatting?: ConfigOverrideOptions;
 }> {
   const operational = readOperationalSettings(opts.workspaceConfig, opts.workspaceFolderFsPath);
 
@@ -174,7 +181,8 @@ export async function resolveDocumentFormattingContext(opts: {
       return {
         ignored: true,
         config: BUILT_IN_DEFAULTS,
-        source: "defaults"
+        source: "defaults",
+        operational
       };
     }
 
@@ -188,7 +196,10 @@ export async function resolveDocumentFormattingContext(opts: {
     return {
       ignored: false,
       config: resolved.config,
-      source: resolved.source
+      source: resolved.source,
+      ...(resolved.configFilePath !== undefined ? { configFilePath: resolved.configFilePath } : {}),
+      operational,
+      editorFormatting
     };
   }
 
@@ -200,6 +211,9 @@ export async function resolveDocumentFormattingContext(opts: {
   return {
     ignored: false,
     config: resolved.config,
-    source: resolved.source
+    source: resolved.source,
+    ...(resolved.configFilePath !== undefined ? { configFilePath: resolved.configFilePath } : {}),
+    operational,
+    editorFormatting
   };
 }

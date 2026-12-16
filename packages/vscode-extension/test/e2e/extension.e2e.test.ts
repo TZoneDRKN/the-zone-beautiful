@@ -86,6 +86,32 @@ export function run(): Promise<void> {
       await vscode.commands.executeCommand("editor.action.formatSelection");
       assert.ok(rangeDoc.getText().includes("const a = { x: 1, y: 2 };"), "Expected selected statement formatted");
       assert.ok(rangeDoc.getText().includes("const keep=3;"), "Expected unselected statement untouched");
+
+      // 5. v0.2.0 smart JSX quotes + operatorPosition: start with local .tzonebeautiful.json
+      const v02ConfigPath = path.join(rootDir, ".tzonebeautiful.json");
+      fs.writeFileSync(
+        v02ConfigPath,
+        JSON.stringify({
+          quotes: "single",
+          jsxQuotes: "double",
+          operatorPosition: "start"
+        }),
+        "utf8"
+      );
+      const v02Path = path.join(rootDir, "v02.tsx");
+      fs.writeFileSync(
+        v02Path,
+        'const ok = a && b &&\n    c && d;\nexport const C = () => <div className=\'btn\' title=\'Say "hi"\' data-x={"str"} />;\n',
+        "utf8"
+      );
+      const v02Doc = await vscode.workspace.openTextDocument(v02Path);
+      await vscode.window.showTextDocument(v02Doc);
+      await vscode.commands.executeCommand("editor.action.formatDocument");
+      const v02Text = v02Doc.getText();
+      assert.ok(v02Text.includes("const ok = a && b\n    && c && d;"), `Expected operatorPosition start, got:\n${v02Text}`);
+      assert.ok(v02Text.includes('className="btn"'), "Expected jsxQuotes double on JSX attribute");
+      assert.ok(v02Text.includes("title='Say \"hi\"'"), "Expected fewest-escapes preservation on JSX attribute");
+      assert.ok(v02Text.includes("data-x={'str'}"), "Expected quotes single inside JSX expression container");
     })();
 
     suite.then(resolveRun, rejectRun);

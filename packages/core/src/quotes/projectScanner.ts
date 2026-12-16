@@ -87,10 +87,15 @@ function collectProjectFiles(rootDir: string): string[] {
   return results;
 }
 
+export interface ProjectMajorityDetails {
+  readonly hints: AutoQuoteHints;
+  readonly counts: Record<QuoteCategory, { single: number; double: number }>;
+}
+
 /** Bounded in-memory cached quote majority scanner across a workspace or repository root. */
 export class ProjectQuoteScanner {
   private readonly fileCache = new Map<string, CachedFileScan>();
-  private readonly projectCache = new Map<string, AutoQuoteHints>();
+  private readonly projectCache = new Map<string, ProjectMajorityDetails>();
 
   invalidate(filePath?: string): void {
     if (filePath === undefined) {
@@ -104,9 +109,25 @@ export class ProjectQuoteScanner {
   }
 
   async resolveProjectMajority(opts: ResolveProjectMajorityOptions): Promise<AutoQuoteHints> {
+    const details = await this.resolveProjectMajorityDetails(opts);
+    return details.hints;
+  }
+
+  async resolveProjectMajorityDetails(
+    opts: ResolveProjectMajorityOptions
+  ): Promise<ProjectMajorityDetails> {
     const absRoot = resolve(opts.projectRoot);
     if (!existsSync(absRoot)) {
-      return {};
+      return {
+        hints: {},
+        counts: {
+          jsImports: { single: 0, double: 0 },
+          jsStrings: { single: 0, double: 0 },
+          jsxAttributes: { single: 0, double: 0 },
+          htmlAttributes: { single: 0, double: 0 },
+          cssStrings: { single: 0, double: 0 }
+        }
+      };
     }
 
     const cachedProject = this.projectCache.get(absRoot);
@@ -215,7 +236,8 @@ export class ProjectQuoteScanner {
       cssStrings: totals.cssStrings.single > totals.cssStrings.double ? "single" : "double"
     };
 
-    this.projectCache.set(absRoot, result);
-    return result;
+    const details: ProjectMajorityDetails = { hints: result, counts: totals };
+    this.projectCache.set(absRoot, details);
+    return details;
   }
 }

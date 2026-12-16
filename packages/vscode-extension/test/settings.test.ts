@@ -58,6 +58,10 @@ describe("VS Code extension settings & operational config resolver", () => {
       debugLogs: true,
       tabWidth: 2,
       quotes: "single",
+      htmlQuotes: "auto",
+      autoQuoteMode: "project-follow",
+      quoteProps: "consistent",
+      operatorPosition: "start",
       "lineBreaks.jsxElement": "collapse",
       "lineBreaks.cssRules": "expand",
       "editor.tabSize": 8,
@@ -71,6 +75,10 @@ describe("VS Code extension settings & operational config resolver", () => {
     const editorFormatting = readEditorFormattingSettings(cfg);
     expect(editorFormatting.tabWidth).toBe(2);
     expect(editorFormatting.quotes).toBe("single");
+    expect(editorFormatting.htmlQuotes).toBe("auto");
+    expect(editorFormatting.autoQuoteMode).toBe("project-follow");
+    expect(editorFormatting.quoteProps).toBe("consistent");
+    expect(editorFormatting.operatorPosition).toBe("start");
     expect(editorFormatting.lineBreaks?.jsxElement).toBe("collapse");
     expect(editorFormatting.lineBreaks?.cssRules).toBe("expand");
 

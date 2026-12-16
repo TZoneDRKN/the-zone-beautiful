@@ -1,3 +1,4 @@
+import { dirname } from "node:path";
 import {
   computeLineEdits,
   ConfigValidationError,
@@ -78,12 +79,33 @@ export async function provideRangeEdits(
     return [];
   }
 
+  const projectRoot = resolved.configFilePath
+    ? dirname(resolved.configFilePath)
+    : doc.workspaceFolderFsPath;
+  const docKey = doc.documentUri ?? label;
+  const autoQuoteHints = deps.quoteTracker
+    ? await deps.quoteTracker.resolveAutoQuoteHints({
+        uri: docKey,
+        workspaceKey: projectRoot,
+        projectRoot,
+        languageId: doc.languageId,
+        source: doc.text,
+        config: resolved.config,
+        configLoader: deps.configLoader,
+        ignoreResolver: deps.ignoreResolver,
+        explicitConfigPath: resolved.operational.configPath,
+        explicitIgnorePath: resolved.operational.ignorePath,
+        editorFormatting: resolved.editorFormatting
+      })
+    : undefined;
+
   const dummyCtx: FormatContext = {
     source: doc.text,
     ...(doc.filePath !== undefined ? { filePath: doc.filePath } : {}),
     languageId: doc.languageId,
     config: resolved.config,
     warnings: [],
+    ...(autoQuoteHints !== undefined ? { autoQuoteHints } : {}),
     async formatEmbedded(targetLang, embeddedCode, opts) {
       return formatDocument(deps.registry, {
         source: embeddedCode,
@@ -96,7 +118,10 @@ export async function provideRangeEdits(
             resolved.config.printWidth - (opts?.baseIndentLevel ?? 0) * resolved.config.tabWidth
           ),
           insertFinalNewline: false
-        }
+        },
+        ...(autoQuoteHints !== undefined || opts?.autoQuoteHints !== undefined
+          ? { autoQuoteHints: { ...(autoQuoteHints ?? {}), ...(opts?.autoQuoteHints ?? {}) } }
+          : {})
       });
     }
   };
@@ -147,7 +172,8 @@ export async function provideRangeEdits(
       source: wrapped,
       languageId: targetLang,
       filePath: doc.filePath,
-      config: rangeConfig
+      config: rangeConfig,
+      ...(autoQuoteHints !== undefined ? { autoQuoteHints } : {})
     });
     if (!wrappedRes.ok) {
       return [];
@@ -166,7 +192,8 @@ export async function provideRangeEdits(
       source: trimmed,
       languageId: targetLang,
       filePath: doc.filePath,
-      config: rangeConfig
+      config: rangeConfig,
+      ...(autoQuoteHints !== undefined ? { autoQuoteHints } : {})
     });
     if (!embRes.ok) {
       return [];
@@ -182,7 +209,8 @@ export async function provideRangeEdits(
       source: rawSlice,
       languageId: targetLang,
       filePath: doc.filePath,
-      config: rangeConfig
+      config: rangeConfig,
+      ...(autoQuoteHints !== undefined ? { autoQuoteHints } : {})
     });
     if (!sliceRes.ok) {
       return [];

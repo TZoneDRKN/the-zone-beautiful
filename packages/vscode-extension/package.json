@@ -10,6 +10,10 @@
     "url": "https://github.com/TZoneDRKN/the-zone-beautiful"
   },
   "icon": "assets/icon.png",
+  "galleryBanner": {
+    "color": "#F5F5F7",
+    "theme": "light"
+  },
   "engines": {
     "vscode": "^1.85.0"
   },
@@ -38,7 +42,8 @@
     "onCommand:theZoneBeautiful.formatDocument",
     "onCommand:theZoneBeautiful.setDefaultFormatter",
     "onCommand:theZoneBeautiful.createConfigFile",
-    "onCommand:theZoneBeautiful.showOutput"
+    "onCommand:theZoneBeautiful.showOutput",
+    "onCommand:theZoneBeautiful.resetQuotePreferences"
   ],
   "contributes": {
     "commands": [
@@ -57,6 +62,10 @@
       {
         "command": "theZoneBeautiful.showOutput",
         "title": "The Zone Beautiful: Show Output"
+      },
+      {
+        "command": "theZoneBeautiful.resetQuotePreferences",
+        "title": "The Zone Beautiful: Reset Learned Quote Preferences"
       }
     ],
     "jsonValidation": [
@@ -118,15 +127,39 @@
         },
         "theZoneBeautiful.quotes": {
           "type": "string",
-          "enum": ["double", "single", "preserve"],
+          "enum": ["double", "single", "preserve", "auto"],
           "default": "double",
-          "description": "Quote style for strings and HTML attributes."
+          "description": "Quote style for strings and CSS/SCSS literals."
         },
         "theZoneBeautiful.jsxQuotes": {
           "type": "string",
-          "enum": ["double", "single", "preserve"],
+          "enum": ["double", "single", "preserve", "auto"],
           "default": "double",
           "description": "Quote style for JSX attributes."
+        },
+        "theZoneBeautiful.htmlQuotes": {
+          "type": "string",
+          "enum": ["double", "single", "preserve", "auto"],
+          "default": "double",
+          "description": "Quote style for HTML attributes."
+        },
+        "theZoneBeautiful.autoQuoteMode": {
+          "type": "string",
+          "enum": ["file", "project-majority", "project-follow"],
+          "default": "file",
+          "description": "Scope strategy when quotes, jsxQuotes, or htmlQuotes is set to auto."
+        },
+        "theZoneBeautiful.quoteProps": {
+          "type": "string",
+          "enum": ["preserve", "as-needed", "consistent"],
+          "default": "preserve",
+          "description": "Controls quoting of JS/TS object literal property names."
+        },
+        "theZoneBeautiful.operatorPosition": {
+          "type": "string",
+          "enum": ["end", "start"],
+          "default": "end",
+          "description": "Operator placement when binary or logical expressions wrap across lines."
         },
         "theZoneBeautiful.semicolons": {
           "type": "string",

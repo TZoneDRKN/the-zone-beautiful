@@ -1,3 +1,4 @@
+import { dirname } from "node:path";
 import {
   computeLineEdits,
   ConfigValidationError,
@@ -8,6 +9,7 @@ import {
   type LanguageId,
   type LineEdit
 } from "@the-zone-beautiful/core";
+import type { WorkspaceQuoteTracker } from "../quoteTracker.js";
 import {
   readOperationalSettings,
   resolveDocumentFormattingContext,
@@ -17,6 +19,7 @@ import type { DiagnosticsSink } from "../ui/diagnostics.js";
 
 export interface DocumentAdapter {
   readonly uriScheme: string;
+  readonly documentUri?: string | undefined;
   readonly filePath?: string | undefined;
   readonly workspaceFolderFsPath?: string | undefined;
   readonly languageId: LanguageId;
@@ -29,6 +32,7 @@ export interface ProviderDependencies {
   readonly ignoreResolver: IgnoreResolver;
   readonly workspaceConfig: VsCodeConfigLike;
   readonly diagnostics?: DiagnosticsSink | undefined;
+  readonly quoteTracker?: WorkspaceQuoteTracker | undefined;
 }
 
 function formatErrLoc(
@@ -81,11 +85,32 @@ export async function provideDocumentEdits(
     `Formatting "${label}" (${doc.languageId}, config source: ${resolved.source})`
   );
 
+  const projectRoot = resolved.configFilePath
+    ? dirname(resolved.configFilePath)
+    : doc.workspaceFolderFsPath;
+  const docKey = doc.documentUri ?? label;
+  const autoQuoteHints = deps.quoteTracker
+    ? await deps.quoteTracker.resolveAutoQuoteHints({
+        uri: docKey,
+        workspaceKey: projectRoot,
+        projectRoot,
+        languageId: doc.languageId,
+        source: doc.text,
+        config: resolved.config,
+        configLoader: deps.configLoader,
+        ignoreResolver: deps.ignoreResolver,
+        explicitConfigPath: resolved.operational.configPath,
+        explicitIgnorePath: resolved.operational.ignorePath,
+        editorFormatting: resolved.editorFormatting
+      })
+    : undefined;
+
   const result = await formatDocument(deps.registry, {
     source: doc.text,
     filePath: doc.filePath,
     languageId: doc.languageId,
-    config: resolved.config
+    config: resolved.config,
+    ...(autoQuoteHints !== undefined ? { autoQuoteHints } : {})
   });
 
   if (!result.ok) {
@@ -93,6 +118,8 @@ export async function provideDocumentEdits(
     deps.diagnostics?.showError(`${loc} ${result.error.code} - ${result.error.message}`);
     return [];
   }
+
+  deps.quoteTracker?.updateSnapshotAfterFormat(docKey, doc.languageId, result.formatted);
 
   deps.diagnostics?.clearStatus();
   if (result.warnings) {
