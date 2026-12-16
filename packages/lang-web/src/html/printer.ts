@@ -1,9 +1,11 @@
 import type { DefaultTreeAdapterMap } from "parse5";
 import type {
+  AutoQuoteHints,
   Doc,
   FormatContext,
   FormatResult,
-  LanguageId
+  LanguageId,
+  QuoteMode
 } from "@the-zone-beautiful/core";
 import {
   concat,
@@ -14,6 +16,7 @@ import {
   join,
   line,
   preserveGroup,
+  scanSourceQuotes,
   softline,
   verbatim
 } from "@the-zone-beautiful/core";
@@ -140,7 +143,11 @@ export function resolveEmbeddedStyleLanguage(el: HtmlElement): LanguageId {
   return "css";
 }
 
-function printOpeningTag(el: HtmlElement, ctx: FormatContext): Doc {
+function printOpeningTag(
+  el: HtmlElement,
+  ctx: FormatContext,
+  resolvedHtmlQuote: Exclude<QuoteMode, "auto">
+): Doc {
   const tagName = el.tagName;
   const attrs = el.attrs;
   const isForeignSelfClosing =
@@ -162,7 +169,7 @@ function printOpeningTag(el: HtmlElement, ctx: FormatContext): Doc {
   }
 
   const attrDocs = attrs.map((attr) =>
-    formatHtmlAttribute(attr, el, ctx.source, ctx.config.quotes)
+    formatHtmlAttribute(attr, el, ctx.source, resolvedHtmlQuote)
   );
 
   // Measure attribute breaks strictly across attributes (excluding `>`)
@@ -303,6 +310,45 @@ export async function printHtmlToDoc(
   const rootChildren = (parsed.root as HtmlDocument | HtmlDocumentFragment).childNodes;
   collectEmbedded(rootChildren, 0);
 
+  const resolvedHtmlQuote: Exclude<QuoteMode, "auto"> =
+    ctx.config.htmlQuotes === "auto"
+      ? (ctx.autoQuoteHints?.htmlAttributes ??
+        scanSourceQuotes(ctx.source, "html").anchors.htmlAttributes ??
+        "double")
+      : ctx.config.htmlQuotes;
+
+  let embeddedHints: AutoQuoteHints | undefined = ctx.autoQuoteHints;
+  if (
+    embeddedTasks.length > 0 &&
+    (ctx.config.quotes === "auto" || ctx.config.jsxQuotes === "auto")
+  ) {
+    const jsCombined = embeddedTasks
+      .filter(
+        (t) =>
+          t.targetLang === "javascript" ||
+          t.targetLang === "typescript" ||
+          t.targetLang === "javascriptreact" ||
+          t.targetLang === "typescriptreact"
+      )
+      .map((t) => t.rawBody)
+      .join("\n");
+    const cssCombined = embeddedTasks
+      .filter((t) => t.targetLang === "css" || t.targetLang === "scss")
+      .map((t) => t.rawBody)
+      .join("\n");
+
+    const jsAnchors =
+      jsCombined.length > 0 ? scanSourceQuotes(jsCombined, "typescriptreact").anchors : {};
+    const cssAnchors =
+      cssCombined.length > 0 ? scanSourceQuotes(cssCombined, "scss").anchors : {};
+
+    embeddedHints = {
+      ...jsAnchors,
+      ...cssAnchors,
+      ...(ctx.autoQuoteHints ?? {})
+    };
+  }
+
   const resolvedEmbedded = new Map<
     HtmlElement,
     { readonly targetLang: LanguageId; readonly rawBody: string; readonly res: FormatResult }
@@ -310,7 +356,8 @@ export async function printHtmlToDoc(
   for (const task of embeddedTasks) {
     const res = await ctx.formatEmbedded(task.targetLang, task.rawBody, {
       baseIndentLevel: task.depth + 1,
-      rangeOffset: task.bodyStart
+      rangeOffset: task.bodyStart,
+      ...(embeddedHints !== undefined ? { autoQuoteHints: embeddedHints } : {})
     });
     resolvedEmbedded.set(task.el, {
       targetLang: task.targetLang,
@@ -485,7 +532,7 @@ export async function printHtmlToDoc(
       return concat(childDocs);
     }
 
-    const openingDoc = printOpeningTag(el, ctx);
+    const openingDoc = printOpeningTag(el, ctx, resolvedHtmlQuote);
     const isVoid = HTML_VOID_ELEMENTS.has(tagLower);
     const isForeignSelfClosing =
       el.namespaceURI !== "http://www.w3.org/1999/xhtml" &&

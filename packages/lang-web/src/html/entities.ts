@@ -1,4 +1,5 @@
 import type { Token } from "parse5";
+import { chooseSmartQuote, type QuoteMode } from "@the-zone-beautiful/core";
 import type { HtmlElement } from "./parser.js";
 
 export function escapeHtmlText(text: string): string {
@@ -35,12 +36,12 @@ function detectSourceQuote(
   return { hasEquals: true, quote: '"' };
 }
 
-/** Formats an HTML attribute preserving boolean attributes and escaping entities cleanly. */
+/** Formats an HTML attribute preserving boolean attributes and fewest-escapes entities cleanly. */
 export function formatHtmlAttribute(
   attr: Token.Attribute,
   el: HtmlElement,
   source: string,
-  quoteMode: "double" | "single" | "preserve"
+  quoteMode: Exclude<QuoteMode, "auto">
 ): string {
   const attrKey = attr.prefix ? `${attr.prefix}:${attr.name}` : attr.name;
   const attrLoc = el.sourceCodeLocation?.attrs?.[attrKey] ?? el.sourceCodeLocation?.attrs?.[attr.name];
@@ -50,12 +51,12 @@ export function formatHtmlAttribute(
     return attrKey;
   }
 
-  const quoteChar: '"' | "'" =
-    quoteMode === "preserve"
-      ? srcInfo.quote
-      : quoteMode === "single"
-        ? "'"
-        : '"';
+  let quoteChar: '"' | "'";
+  if (quoteMode === "preserve") {
+    quoteChar = srcInfo.quote;
+  } else {
+    quoteChar = chooseSmartQuote(attr.value, quoteMode) === "single" ? "'" : '"';
+  }
 
   return `${attrKey}=${quoteChar}${escapeHtmlAttrContent(attr.value, quoteChar)}${quoteChar}`;
 }

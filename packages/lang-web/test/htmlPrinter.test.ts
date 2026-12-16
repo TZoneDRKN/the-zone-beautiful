@@ -78,14 +78,14 @@ describe("HTML printer, entities, whitespace modes & embedded delegation", () =>
     expect((await formatHtml(pre)).output).toBe(pre);
 
     const entitiesAndAttrs = '<input type="text" disabled data-val="&lt;b&gt; &amp; &quot;">\n';
-    expect((await formatHtml(entitiesAndAttrs, { quotes: "double" })).output).toBe(
-      entitiesAndAttrs
+    expect((await formatHtml(entitiesAndAttrs, { htmlQuotes: "double" })).output).toBe(
+      "<input type=\"text\" disabled data-val='&lt;b&gt; &amp; \"'>\n"
     );
-    expect((await formatHtml(entitiesAndAttrs, { quotes: "single" })).output).toBe(
+    expect((await formatHtml(entitiesAndAttrs, { htmlQuotes: "single" })).output).toBe(
       "<input type='text' disabled data-val='&lt;b&gt; &amp; \"'>\n"
     );
     expect(
-      (await formatHtml("<div id='keep' class=\"both\"></div>\n", { quotes: "preserve" })).output
+      (await formatHtml("<div id='keep' class=\"both\"></div>\n", { htmlQuotes: "preserve" })).output
     ).toBe("<div id='keep' class=\"both\"></div>\n");
   });
 

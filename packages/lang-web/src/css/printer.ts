@@ -6,9 +6,12 @@ import {
   indent,
   join,
   line,
+  rewriteStringLiteralWithSmartQuotes,
+  scanSourceQuotes,
   verbatim,
   type Doc,
-  type FormatContext
+  type FormatContext,
+  type QuoteMode
 } from "@the-zone-beautiful/core";
 import {
   countCommentsInCssNode,
@@ -32,42 +35,11 @@ function countBlankLines(before: string | undefined): number {
   return Math.max(0, newlines - 1);
 }
 
-function normalizeCssString(rawString: string, quotePref: "single" | "double" | "preserve"): string {
-  if (quotePref === "preserve" || rawString.length < 2) {
-    return rawString;
-  }
-  const currentQuote = rawString[0];
-  const targetQuote = quotePref === "single" ? "'" : '"';
-  if ((currentQuote !== "'" && currentQuote !== '"') || currentQuote === targetQuote) {
-    return rawString;
-  }
-
-  const inner = rawString.slice(1, -1);
-  // If escaping becomes awkward or ambiguous, only convert unescaped interior quotes cleanly.
-  let result = targetQuote;
-  for (let i = 0; i < inner.length; i++) {
-    const ch = inner[i];
-    if (ch === "\\") {
-      const next = inner[i + 1];
-      if (next === currentQuote) {
-        result += currentQuote;
-        i++;
-        continue;
-      }
-      if (next !== undefined) {
-        result += ch + next;
-        i++;
-        continue;
-      }
-    }
-    if (ch === targetQuote) {
-      result += `\\${targetQuote}`;
-    } else {
-      result += ch;
-    }
-  }
-  result += targetQuote;
-  return result;
+function normalizeCssString(
+  rawString: string,
+  quotePref: Exclude<QuoteMode, "auto">
+): string {
+  return rewriteStringLiteralWithSmartQuotes(rawString, quotePref);
 }
 
 function normalizeInlineComment(raw: string, isScss: boolean): string {
@@ -343,6 +315,12 @@ export function printCssToDoc(
   let printedCommentCount = 0;
   const isScss = parsed.isScss;
   const { config, source } = ctx;
+  const resolvedCssQuote: Exclude<QuoteMode, "auto"> =
+    config.quotes === "auto"
+      ? (ctx.autoQuoteHints?.cssStrings ??
+        scanSourceQuotes(source, isScss ? "scss" : "css").anchors.cssStrings ??
+        "double")
+      : config.quotes;
 
   function printComment(node: Comment): Doc {
     printedCommentCount++;
@@ -399,7 +377,7 @@ export function printCssToDoc(
     const tokens = tokenizeCssValue(rawValue, isScss);
     const formatted = formatTokenList(tokens, {
       isScss,
-      quotePref: config.quotes,
+      quotePref: resolvedCssQuote,
       preserveNewlines
     });
 
@@ -444,7 +422,7 @@ export function printCssToDoc(
       const tokens = tokenizeCssValue(rawParams, isScss);
       const formatted = formatTokenList(tokens, {
         isScss,
-        quotePref: config.quotes,
+        quotePref: resolvedCssQuote,
         preserveNewlines: config.lineBreaks.cssRules === "preserve" && rawParams.includes("\n"),
         forceDoubleQuote: isCharset
       });
