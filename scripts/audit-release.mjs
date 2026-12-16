@@ -94,6 +94,7 @@ const expectedFiles = [
   "CHANGELOG.md",
   "LICENSE",
   "README.md",
+  "THIRD_PARTY_NOTICES.txt",
   "assets/icon.png",
   "dist/extension.js",
   "package.json",
@@ -104,6 +105,23 @@ assert.deepEqual(
   normalizedListed,
   expectedFiles,
   `vsce ls mismatch!\nExpected: ${expectedFiles.join(", ")}\nActual:   ${normalizedListed.join(", ")}`
+);
+
+const noticesPath = resolve(extDir, "THIRD_PARTY_NOTICES.txt");
+assert.ok(existsSync(noticesPath), "Missing generated THIRD_PARTY_NOTICES.txt");
+const noticesStats = statSync(noticesPath);
+assert.ok(noticesStats.size > 500, `THIRD_PARTY_NOTICES.txt unexpectedly small (${noticesStats.size} bytes)`);
+const noticesContent = readFileSync(noticesPath, "utf8");
+for (const dep of ["@babel/parser", "parse5", "postcss", "ignore", "diff"]) {
+  assert.ok(
+    noticesContent.includes(`Component: ${dep}@`),
+    `Missing bundled dependency notice for ${dep} in THIRD_PARTY_NOTICES.txt`
+  );
+}
+assert.equal(
+  /[A-Za-z]:\\Users\\|\/Users\/|\/home\//.test(noticesContent),
+  false,
+  "Found local filesystem path inside THIRD_PARTY_NOTICES.txt"
 );
 
 const extPkg = JSON.parse(readFileSync(resolve(extDir, "package.json"), "utf8"));

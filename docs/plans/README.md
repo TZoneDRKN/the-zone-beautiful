@@ -1,6 +1,6 @@
-# V1 Implementation Plans: `the-zone-beautiful`
+# Implementation Plans Archive: `the-zone-beautiful`
 
-> **Execution Guide:** Implement each plan in TDD order using the checkbox (`- [ ]`) steps. Do not advance past a task until its verification command exits `0`.
+> **Historical Archive Notice:** The plans below (`01`–`06`) are completed implementation records for V1 and `v0.2.0`, preserved for architectural traceability. For the current, authoritative specification and upcoming work, refer to [Technical Spec](../spec.md) and [Roadmap](../roadmap.md).
 
 ## Traceability
 - **Product Requirements:** [PRD (v1.2)](../prd.md)
@@ -33,13 +33,14 @@
 | [03-lang-web.md](./03-lang-web.md) | `packages/lang-web` (HTML via `parse5` v7, CSS/SCSS via `postcss`/`postcss-scss`, embedded `<script>`/`<style>` delegation & partial fallback) | `npx vitest run packages/lang-web` + HTML/CSS/SCSS idempotency & embedded suites |
 | [04-cli.md](./04-cli.md) | `packages/cli` (`tzone-beautiful` / `tzb` binary: `--write`, `--check`, `--stdin`, `--init`, `.gitignore`/`.tzonebeautifulignore`) | `npx vitest run packages/cli` + spawned process exit code tests (`0`/`1`/`2`) |
 | [05-vscode-extension-and-release.md](./05-vscode-extension-and-release.md) | `packages/vscode-extension`, `esbuild` CJS bundle, `.vsix` packaging (`<= 3 MB`), Extension Host tests, `<= 50 ms` p95 benchmark, GitHub Actions CI | `npm test` + `npm run audit:release` + Extension Host smoke suite |
+| [06-v0.2.0-smart-quotes-and-options.md](./06-v0.2.0-smart-quotes-and-options.md) | `v0.2.0` fewest-escapes smart quotes, `htmlQuotes`, `autoQuoteMode` (`file` / `project-majority` / `project-follow`), `quoteProps`, `operatorPosition` | `npm run build` + `npm test` + `npm run audit:release` |
 
 ## Global Verification Commands
-Run at the repository root after completing all 5 plans:
+Run at the repository root after building:
 ```powershell
 npm run typecheck
-npm test
 npm run build
+npm test
 npm run audit:release
 npm run test:e2e
 npm run bench

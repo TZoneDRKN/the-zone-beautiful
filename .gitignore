@@ -25,6 +25,7 @@ coverage/
 .vscode-test/
 .vscode/*.log
 packages/vscode-extension/schemas/
+packages/vscode-extension/THIRD_PARTY_NOTICES.txt
 
 # Environment & secrets
 .env

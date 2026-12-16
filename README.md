@@ -9,6 +9,7 @@
 # The Zone Beautiful
 
 [![CI](https://github.com/TZoneDRKN/the-zone-beautiful/actions/workflows/ci.yml/badge.svg)](https://github.com/TZoneDRKN/the-zone-beautiful/actions/workflows/ci.yml)
+[![VS Code Marketplace](https://img.shields.io/visual-studio-marketplace/v/TZoneDRKN.the-zone-beautiful?label=VS%20Code%20Marketplace&color=0F0F12)](https://marketplace.visualstudio.com/items?itemName=TZoneDRKN.the-zone-beautiful)
 [![Version](https://img.shields.io/badge/version-0.2.0-0F0F12)](./packages/vscode-extension/CHANGELOG.md)
 [![Node](https://img.shields.io/badge/node-%3E%3D20-0F0F12)](./package.json)
 [![License: MIT](https://img.shields.io/badge/license-MIT-C8102E)](./LICENSE)
@@ -96,9 +97,15 @@ node packages/cli/dist/cli.js --check .
 node packages/cli/dist/cli.js --write src/
 ```
 
-### Installing the VS Code Extension Locally
+### Installing the VS Code Extension
 
-After `npm run build` and `npm run audit:release`, install the packaged `.vsix` directly in VS Code:
+Install directly from the **[Visual Studio Marketplace](https://marketplace.visualstudio.com/items?itemName=TZoneDRKN.the-zone-beautiful)** or via the VS Code CLI:
+
+```bash
+code --install-extension TZoneDRKN.the-zone-beautiful
+```
+
+To install a locally built `.vsix` after `npm run build` and `npm run audit:release`:
 
 ```bash
 code --install-extension packages/vscode-extension/the-zone-beautiful-0.2.0.vsix --force
