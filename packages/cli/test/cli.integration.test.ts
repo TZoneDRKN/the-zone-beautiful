@@ -75,4 +75,46 @@ describe("Bundled CLI process-spawn integration tests", () => {
     expect(broken.status).toBe(2);
     expect(broken.stderr).toContain("PARSE_ERROR");
   }, 30_000);
+
+  it("resolves project-majority auto-quote hints across batch write/check and project-follow fallback", () => {
+    const dir = makeTempDir();
+    writeFileSync(
+      join(dir, ".tzonebeautiful.json"),
+      JSON.stringify({
+        quotes: "auto",
+        jsxQuotes: "auto",
+        autoQuoteMode: "project-majority"
+      }),
+      "utf8"
+    );
+
+    writeFileSync(join(dir, "a.ts"), "import x from './x';\nexport const a = 'one';\nexport const b = 'two';\n", "utf8");
+    writeFileSync(join(dir, "c.ts"), "import y from './y';\nexport const c = 'three';\n", "utf8");
+    const minorityPath = join(dir, "minority.ts");
+    writeFileSync(minorityPath, 'import z from "./z";\nexport const d = "four";\n', "utf8");
+
+    const checkDirty = runBin(["--check", "."], dir);
+    expect(checkDirty.status).toBe(1);
+    expect(checkDirty.stdout).toContain("minority.ts");
+
+    const writeRes = runBin(["--write", "."], dir);
+    expect(writeRes.status).toBe(0);
+    expect(readFileSync(minorityPath, "utf8")).toBe("import z from './z';\nexport const d = 'four';\n");
+
+    const checkClean = runBin(["--check", "."], dir);
+    expect(checkClean.status).toBe(0);
+
+    // project-follow in stateless CLI falls back cleanly to project-majority
+    writeFileSync(
+      join(dir, ".tzonebeautiful.json"),
+      JSON.stringify({
+        quotes: "auto",
+        autoQuoteMode: "project-follow"
+      }),
+      "utf8"
+    );
+    const stdinFollow = runBin(["--stdin", "--stdin-filepath", "extra.ts"], dir, 'const k = "v";\n');
+    expect(stdinFollow.status).toBe(0);
+    expect(stdinFollow.stdout).toBe("const k = 'v';\n");
+  }, 30_000);
 });

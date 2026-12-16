@@ -1,12 +1,15 @@
-import { readFileSync, writeFileSync } from "node:fs";
-import { relative, resolve } from "node:path";
+import { existsSync, readFileSync, writeFileSync } from "node:fs";
+import { dirname, relative, resolve } from "node:path";
 import {
   ConfigLoader,
   ConfigValidationError,
   formatDocument,
   FormatterRegistry,
   IgnoreResolver,
-  type FormatWarning
+  ProjectQuoteScanner,
+  type AutoQuoteHints,
+  type FormatWarning,
+  type ResolvedConfig
 } from "@the-zone-beautiful/core";
 import { jsLanguagePlugin } from "@the-zone-beautiful/lang-js";
 import { webLanguagePlugins } from "@the-zone-beautiful/lang-web";
@@ -77,6 +80,27 @@ function toDisplayRelative(cwd: string, absPath: string): string {
   return rel.length > 0 ? rel : absPath;
 }
 
+function findGitAncestor(startDir: string): string | undefined {
+  let current = resolve(startDir);
+  while (true) {
+    if (existsSync(resolve(current, ".git"))) {
+      return current;
+    }
+    const parent = dirname(current);
+    if (parent === current) {
+      return undefined;
+    }
+    current = parent;
+  }
+}
+
+function needsProjectQuoteScan(config: ResolvedConfig): boolean {
+  if (config.autoQuoteMode === "file") {
+    return false;
+  }
+  return config.quotes === "auto" || config.jsxQuotes === "auto" || config.htmlQuotes === "auto";
+}
+
 async function runInBatches<T, R>(
   items: readonly T[],
   batchSize: number,
@@ -122,7 +146,34 @@ export async function runCli(argv: readonly string[], io: CliIO): Promise<0 | 1 
   const registry = createCliRegistry();
   const configLoader = new ConfigLoader();
   const ignoreResolver = new IgnoreResolver();
+  const quoteScanner = new ProjectQuoteScanner();
+  const projectHintsPromises = new Map<string, Promise<AutoQuoteHints>>();
   const explicitConfigPath = args.configPath ? resolve(io.cwd, args.configPath) : undefined;
+
+  const getAutoQuoteHintsForFile = async (
+    config: ResolvedConfig,
+    configFilePath: string | undefined,
+    targetFilePath: string | undefined
+  ): Promise<AutoQuoteHints | undefined> => {
+    if (!needsProjectQuoteScan(config)) {
+      return undefined;
+    }
+    const fallbackRoot = targetFilePath
+      ? (findGitAncestor(dirname(targetFilePath)) ?? io.cwd)
+      : io.cwd;
+    const projectRoot = configFilePath ? dirname(configFilePath) : fallbackRoot;
+    let pending = projectHintsPromises.get(projectRoot);
+    if (!pending) {
+      pending = quoteScanner.resolveProjectMajority({
+        projectRoot,
+        configLoader,
+        ignoreResolver,
+        explicitConfigPath
+      });
+      projectHintsPromises.set(projectRoot, pending);
+    }
+    return pending;
+  };
 
   if (args.mode === "stdin") {
     const absTarget = resolve(io.cwd, args.stdinFilepath!);
@@ -149,10 +200,16 @@ export async function runCli(argv: readonly string[], io: CliIO): Promise<0 | 1 
       return 2;
     }
 
+    const autoQuoteHints = await getAutoQuoteHintsForFile(
+      resolvedConfig.config,
+      resolvedConfig.configFilePath,
+      absTarget
+    );
     const res = await formatDocument(registry, {
       source,
       filePath: absTarget,
-      config: resolvedConfig.config
+      config: resolvedConfig.config,
+      ...(autoQuoteHints !== undefined ? { autoQuoteHints } : {})
     });
 
     if (!res.ok) {
@@ -213,11 +270,17 @@ export async function runCli(argv: readonly string[], io: CliIO): Promise<0 | 1 
       return 2;
     }
 
+    const autoQuoteHints = await getAutoQuoteHintsForFile(
+      resolvedConfig.config,
+      resolvedConfig.configFilePath,
+      filePath
+    );
     const source = readFileSync(filePath, "utf8");
     const res = await formatDocument(registry, {
       source,
       filePath,
-      config: resolvedConfig.config
+      config: resolvedConfig.config,
+      ...(autoQuoteHints !== undefined ? { autoQuoteHints } : {})
     });
 
     if (!res.ok) {
@@ -267,11 +330,17 @@ export async function runCli(argv: readonly string[], io: CliIO): Promise<0 | 1 
         };
       }
 
+      const autoQuoteHints = await getAutoQuoteHintsForFile(
+        resolvedConfig.config,
+        resolvedConfig.configFilePath,
+        filePath
+      );
       const source = readFileSync(filePath, "utf8");
       const res = await formatDocument(registry, {
         source,
         filePath,
-        config: resolvedConfig.config
+        config: resolvedConfig.config,
+        ...(autoQuoteHints !== undefined ? { autoQuoteHints } : {})
       });
 
       if (!res.ok) {
