@@ -1,5 +1,5 @@
 <p align="center">
-  <img src="assets/icon.png" alt="The Zone Beautiful" width="96" height="96" />
+  <img src="https://raw.githubusercontent.com/TZoneDRKN/the-zone-beautiful/main/packages/vscode-extension/assets/icon.png" alt="The Zone Beautiful" width="96" height="96" />
 </p>
 
 # The Zone Beautiful

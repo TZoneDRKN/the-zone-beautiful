@@ -2,12 +2,13 @@
   "name": "the-zone-beautiful",
   "displayName": "The Zone Beautiful",
   "description": "Independent, Prettier-free multi-language code formatter preserving intentional manual line breaks.",
-  "version": "0.2.0",
+  "version": "0.2.1",
   "publisher": "TZoneDRKN",
   "license": "MIT",
   "repository": {
     "type": "git",
-    "url": "https://github.com/TZoneDRKN/the-zone-beautiful"
+    "url": "https://github.com/TZoneDRKN/the-zone-beautiful",
+    "directory": "packages/vscode-extension"
   },
   "homepage": "https://github.com/TZoneDRKN/the-zone-beautiful#readme",
   "bugs": {

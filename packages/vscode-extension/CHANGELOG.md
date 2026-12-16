@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.2.1
+
+- **Marketplace README Header Image Fix:** Resolved broken relative icon image path in the packaged extension README by using the canonical monorepo HTTPS asset URL and configuring `vsce` monorepo base URLs.
+- **Third-Party License Compliance:** Added automatically generated `THIRD_PARTY_NOTICES.txt` inside the `.vsix` covering all bundled open-source runtime dependencies.
+
 ## 0.2.0
 
 - **Smart Fewest-Escapes Quotes:** Preserves alternate delimiters when converting quotes to avoid noisy escapes (`'" "'`, `"don't"`, mixed-quote JSX attributes verbatim, and cleaner HTML entities).

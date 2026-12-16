@@ -163,7 +163,9 @@ const vsixPath = resolve(extDir, `${extPkg.name}-${extPkg.version}.vsix`);
 await vsce.createVSIX({
   cwd: extDir,
   dependencies: false,
-  packagePath: vsixPath
+  packagePath: vsixPath,
+  baseImagesUrl: "https://raw.githubusercontent.com/TZoneDRKN/the-zone-beautiful/main/packages/vscode-extension",
+  baseContentUrl: "https://github.com/TZoneDRKN/the-zone-beautiful/blob/main/packages/vscode-extension"
 });
 
 assert.ok(existsSync(vsixPath), `Failed to produce .vsix at ${vsixPath}`);
