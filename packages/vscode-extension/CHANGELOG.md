@@ -1,5 +1,12 @@
 # Changelog
 
+## 0.2.0
+
+- **Smart Fewest-Escapes Quotes:** Preserves alternate delimiters when converting quotes to avoid noisy escapes (`'" "'`, `"don't"`, mixed-quote JSX attributes verbatim, and cleaner HTML entities).
+- **Separated HTML Attribute Quoting (`htmlQuotes`):** Decouples `htmlQuotes` (`"double" | "single" | "preserve" | "auto"`, default `"double"`) from JS/CSS `quotes` (`quotes`, `jsxQuotes`, `htmlQuotes`), plus coordinated multi-block `<script>`/`<style>` `"auto"` detection inside HTML documents.
+- **Adaptive `"auto"` Quote Mode (`autoQuoteMode`):** Supports `"file"` (anchor per category per file), `"project-majority"` (bounded workspace scan respecting ignores and `.tzonebeautiful.json` overrides), and `"project-follow"` (tracks open-editor anchor changes in VS Code `workspaceState`, with new `The Zone Beautiful: Reset Learned Quote Preferences` command).
+- **New Syntactic Options:** Added `quoteProps` (`"preserve" | "as-needed" | "consistent"`) integrated with `alignObjectProperties`, and `operatorPosition` (`"end" | "start"`) with per-operator manual line-break preservation.
+
 ## 0.1.0
 
 - Initial release supporting JavaScript, JSX, TypeScript, TSX, HTML (including embedded `<script>` and `<style>` blocks), CSS, and SCSS.

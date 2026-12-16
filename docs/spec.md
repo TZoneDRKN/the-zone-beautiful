@@ -7,7 +7,7 @@
 | **Product** | `the-zone-beautiful` |
 | **PRD Reference** | [docs/prd.md](./prd.md) |
 | **Repository** | `git@github.com:TZoneDRKN/the-zone-beautiful.git` |
-| **Specification Status** | v1.2 (Spec Review Complete — Frozen for Implementation Planning) |
+| **Specification Status** | v1.3 (Updated for `0.2.0`: Smart Quotes, Auto Modes, `htmlQuotes`, `quoteProps`, `operatorPosition`) |
 | **V1 Target Languages** | `javascript` (`.js`, `.mjs`, `.cjs`), `javascriptreact` (`.jsx`), `typescript` (`.ts`, `.mts`, `.cts`), `typescriptreact` (`.tsx`), `html` (`.html`, `.htm`), `css` (`.css`), `scss` (`.scss`) |
 | **V1 Delivery Surfaces** | VS Code Extension (`.vsix`) & Cross-Platform Node.js CLI (`tzone-beautiful` / `tzb`) |
 
@@ -566,7 +566,7 @@ return <div className={styles.wrapper}>
    - **`"strict"`:** All tags preserve existing adjacency whitespace strictly unless explicit newlines existed in source.
    - **`"ignore"`:** All non-raw tags format and wrap freely without whitespace sensitivity constraints.
    - `lineBreaks.htmlElements` and `lineBreaks.htmlAttributes` inspect `node.sourceCodeLocation` (`startTag.endOffset` to `endTag.startOffset`, and attribute spans) to honor `"preserve" | "collapse" | "expand"`.
-   - Honor `bracketSameLine`, `singleAttributePerLine`, `quotes` (`"double" | "single" | "preserve"` on HTML attribute values), and `<!-- tzone-ignore -->` / `<!-- tzone-ignore-start -->`..`<!-- tzone-ignore-end -->`.
+   - Honor `bracketSameLine`, `singleAttributePerLine`, `htmlQuotes` (`"double" | "single" | "preserve" | "auto"` on HTML attribute values), and `<!-- tzone-ignore -->` / `<!-- tzone-ignore-start -->`..`<!-- tzone-ignore-end -->`.
 4. **Embedded `<script>` and `<style>` Delegation (Partial Fallback Policy):**
    - For `<script>` without external `src`: skip non-JS data/template script types (`application/json`, `application/ld+json`, `importmap`, `speculationrules`, `text/template`, `text/html`). For executable script types (`type="text/typescript"` or `lang="ts"` -> `"typescript"`; default JS / `type="module"` -> `"javascript"`), ignore empty bodies, call `await ctx.formatEmbedded(targetLang, rawContent, { baseIndentLevel })`, and indent the formatted lines inside `<script>...</script>`.
    - For `<style>`: detect `lang="scss"` / `type="text/scss"` -> `"scss"`, otherwise `"css"`, and delegate via `ctx.formatEmbedded(...)`.
@@ -717,7 +717,22 @@ All V1 design edge cases have been resolved and locked into this specification:
 | **11** | **Default `tabWidth` & CLI Default** | Global default `tabWidth: 4`. CLI without `--write`/`--check` prints formatted single-file output to `stdout` (non-destructive) and exits `2` with usage guidance for multi-file patterns. |
 | **12** | **Container-Level `preserveBreak`** | Under `"preserve"`, any intentional line break inside a multi-item delimiter list expands the container cleanly to 1 item per line (matching `alignObjectProperties` and `singleAttributePerLine`). |
 | **13** | **`preserveEdgeBlankLines` Scope** | Preserves up to `1` blank line immediately after `{` or before `}` inside JS/TS blocks/classes/objects and CSS/SCSS rules; top and bottom of files remain trimmed. |
-| **14** | **HTML `quotes` & CSS `;`** | HTML attributes honor `quotes` (`"double" \| "single" \| "preserve"`, default `"double"`); CSS/SCSS always terminates every declaration (including the last) with `;`. |
+| **14** | **HTML `htmlQuotes` & CSS `;`** | HTML attributes honor `htmlQuotes` (`"double" \| "single" \| "preserve" \| "auto"`, default `"double"`, independent of JS/CSS `quotes`) with fewest-escapes selection; CSS/SCSS always terminates every declaration (including the last) with `;` and preserves `@charset "..."` double quotes. |
 | **15** | **JS Parens & Allman Branches** | Strip redundant user parentheses in JS/TS while strictly preserving operator/grammar precedence; under `placeOpenBraceOnNewLine: true` (Allman), `else`, `catch`, `finally`, and SCSS `@else` break onto a new line (`}\nelse`). |
 | **16** | **CLI Globs, Flags & `--init`** | Broad globs auto-filter to V1 extensions (exit `0` + warning if 0 match); `--write` + `--check` conflict (exit `2`); `--stdin` + file patterns conflict (exit `2`); `--init` refuses overwrite unless `--force` is passed; `--stdin --stdin-filepath` honors `.tzonebeautifulignore`. |
 | **17** | **VS Code `configPath` & Default Formatter** | Explicit `theZoneBeautiful.configPath` overrides automatic `.tzonebeautiful.json` discovery; `Set as Default Formatter` prompts Workspace vs. Global User settings across all 7 V1 languages. |
+
+---
+
+## 10. v0.2.0 Specification Addendum & Versioning
+
+- **Synchronized SemVer (`x.x.x`):** Root `package.json`, all workspace `packages/*/package.json`, `CORE_VERSION`, `LANG_JS_VERSION`, `LANG_WEB_VERSION`, and `packages/vscode-extension/CHANGELOG.md` MUST match an identical `MAJOR.MINOR.PATCH` string (verified by `scripts/audit-release.mjs`).
+- **Configurable Indentation & Spacing:** `tabWidth` (`1..16`, default `4`), `useTabs` (`boolean`, default `false`), and `overrides` globs allow per-language or per-directory indentation (e.g., `2` spaces for `.jsx`/`.tsx`, `4` for `.ts`, or custom team styles) in `.tzonebeautiful.json` / `.tzonebeautiful.jsonc` and VS Code settings.
+- **Smart Fewest-Escapes Quotes (`quotes`, `jsxQuotes`, `htmlQuotes`):**
+  - When converting quotes (`"double"`, `"single"`, or resolved `"auto"`), strings/attributes containing the target quote and not the alternate keep the alternate delimiter (`'" "'` stays `'" "'` under `"double"`, `"don't"` stays `"don't"` under `"single"`). JSX string attributes containing both `"` and `'` or mixed entities are preserved verbatim without emitting invalid `\"` / `\'` escapes.
+  - `quotes` governs JS/TS literals, `import`/`export` module specifiers, `{...}` expressions inside JSX, embedded `<script>`/`<style>`, and CSS/SCSS strings; `jsxQuotes` governs direct `JSXAttribute` string values; `htmlQuotes` governs HTML element attributes.
+- **`"auto"` Quote Mode & `autoQuoteMode`:** Supports `"file"` (default; first unambiguous string per category in file order anchors that category), `"project-majority"` (bounded workspace scan respecting `.gitignore`, `.tzonebeautifulignore`, and `.tzonebeautiful.json` `overrides`), and `"project-follow"` (VS Code tracks open document anchors and persists intentional anchor changes per category in `context.workspaceState`, resettable via `The Zone Beautiful: Reset Learned Quote Preferences`; CLI falls back to `"project-majority"`). Neutral forced-opposite strings are excluded from anchor/majority detection.
+- **`quoteProps` & `operatorPosition`:**
+  - `quoteProps` (`"preserve" | "as-needed" | "consistent"`, default `"preserve"`) normalizes non-computed, non-shorthand `ObjectExpression` `Identifier` / `StringLiteral` keys prior to `alignObjectProperties` width calculation.
+  - `operatorPosition` (`"end" | "start"`, default `"end"`) controls operator placement for wrapped JS/TS `BinaryExpression` / `LogicalExpression` chains while preserving explicit per-operator manual line breaks.
+- **Future Releases:** See [docs/roadmap.md](./roadmap.md) for `0.3.0` (`sortImports`) and V2+ modular language targets.

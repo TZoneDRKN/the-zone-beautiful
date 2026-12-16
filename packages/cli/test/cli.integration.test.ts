@@ -29,10 +29,13 @@ function runBin(args: string[], cwd: string, input?: string) {
 
 describe("Bundled CLI process-spawn integration tests", () => {
   it("reports --version and --help cleanly with exit code 0", () => {
+    const cliPkg = JSON.parse(readFileSync(resolve(import.meta.dirname, "../package.json"), "utf8")) as {
+      version: string;
+    };
     const dir = makeTempDir();
     const ver = runBin(["--version"], dir);
     expect(ver.status).toBe(0);
-    expect(ver.stdout.trim()).toBe("0.1.0");
+    expect(ver.stdout.trim()).toBe(cliPkg.version);
 
     const help = runBin(["--help"], dir);
     expect(help.status).toBe(0);

@@ -6,7 +6,7 @@ import { parseCssSource, type CssParsedAst } from "./css/parser.js";
 import { printCssToDoc } from "./css/printer.js";
 import { findCssEnclosingRange } from "./css/range.js";
 
-export const LANG_WEB_VERSION = "0.1.0";
+export const LANG_WEB_VERSION = "0.2.0";
 
 export * from "./html/parser.js";
 export * from "./html/entities.js";

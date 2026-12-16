@@ -107,6 +107,40 @@ assert.deepEqual(
 );
 
 const extPkg = JSON.parse(readFileSync(resolve(extDir, "package.json"), "utf8"));
+const rootPkg = JSON.parse(readFileSync(resolve(root, "package.json"), "utf8"));
+const semverRe = /^\d+\.\d+\.\d+$/;
+assert.match(rootPkg.version, semverRe, `Root package.json version must follow SemVer x.x.x (got ${rootPkg.version})`);
+for (const manifestPath of collectPackageJsonFiles()) {
+  const pkg = JSON.parse(readFileSync(manifestPath, "utf8"));
+  assert.match(pkg.version, semverRe, `Version must follow SemVer x.x.x in ${manifestPath}`);
+  assert.equal(
+    pkg.version,
+    rootPkg.version,
+    `Lockstep SemVer mismatch in ${manifestPath}: expected ${rootPkg.version}, got ${pkg.version}`
+  );
+}
+
+for (const [label, fileRel, exportName] of [
+  ["core", "packages/core/src/index.ts", "CORE_VERSION"],
+  ["lang-js", "packages/lang-js/src/index.ts", "LANG_JS_VERSION"],
+  ["lang-web", "packages/lang-web/src/index.ts", "LANG_WEB_VERSION"]
+]) {
+  const src = readFileSync(resolve(root, fileRel), "utf8");
+  const match = src.match(new RegExp(`export const ${exportName}\\s*=\\s*"([^"]+)"`));
+  assert.ok(match, `Missing ${exportName} export in ${fileRel}`);
+  assert.equal(
+    match[1],
+    rootPkg.version,
+    `Lockstep SemVer mismatch in ${label} (${fileRel}): expected ${rootPkg.version}, got ${match[1]}`
+  );
+}
+
+const changelogContent = readFileSync(resolve(extDir, "CHANGELOG.md"), "utf8");
+assert.ok(
+  changelogContent.includes(`## ${rootPkg.version}`),
+  `Missing "## ${rootPkg.version}" section in packages/vscode-extension/CHANGELOG.md`
+);
+
 const vsixPath = resolve(extDir, `${extPkg.name}-${extPkg.version}.vsix`);
 await vsce.createVSIX({
   cwd: extDir,
