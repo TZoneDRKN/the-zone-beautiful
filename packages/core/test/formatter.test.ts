@@ -237,4 +237,59 @@ describe("FormatterRegistry & 6-stage fail-closed orchestrator", () => {
       expect(warnRes.warnings?.[0]?.column).toBe(3);
     }
   });
+
+  it("forwards filePath and merges autoQuoteHints through formatEmbedded", async () => {
+    let seenFilePath: string | undefined;
+    let seenHints: Record<string, string> | undefined;
+
+    const registry = new FormatterRegistry();
+    registry.register(
+      createMockJsPlugin({
+        async printToDoc(parsed, ctx) {
+          seenFilePath = ctx.filePath;
+          seenHints = ctx.autoQuoteHints;
+          return { doc: parsed.ast.trim(), printedCommentCount: 0 };
+        },
+        verifyReparse() {
+          return { commentCount: 0 };
+        }
+      })
+    );
+
+    const htmlPlugin: LanguagePlugin<string> = {
+      id: "mock-html",
+      languages: ["html"],
+      extensions: [".html"],
+      parse(source) {
+        return { ast: source, commentCount: 0 };
+      },
+      async printToDoc(parsed, ctx) {
+        const res = await ctx.formatEmbedded("javascript", "const a = 1;", {
+          baseIndentLevel: 1,
+          autoQuoteHints: { jsStrings: "double" }
+        });
+        return { doc: res.formatted, printedCommentCount: 0 };
+      },
+      verifyReparse() {
+        return { commentCount: 0 };
+      }
+    };
+    registry.register(htmlPlugin);
+
+    const res = await formatDocument(registry, {
+      source: "<script>const a = 1;</script>",
+      languageId: "html",
+      filePath: "/workspace/index.html",
+      config: BUILT_IN_DEFAULTS,
+      autoQuoteHints: { jsImports: "single", jsStrings: "single", htmlAttributes: "double" }
+    });
+
+    expect(res.ok).toBe(true);
+    expect(seenFilePath).toBe("/workspace/index.html");
+    expect(seenHints).toEqual({
+      jsImports: "single",
+      jsStrings: "double",
+      htmlAttributes: "double"
+    });
+  });
 });

@@ -1,4 +1,4 @@
-import type { ResolvedConfig } from "../config/types.js";
+import type { AutoQuoteHints, ResolvedConfig } from "../config/types.js";
 import { validatePartialFormattingOptions } from "../config/validator.js";
 import { detectEndOfLine, printDocToString } from "../doc/printer.js";
 import type { FormatterRegistry } from "./registry.js";
@@ -18,6 +18,7 @@ export interface FormatDocumentInput {
   readonly languageId?: LanguageId | undefined;
   readonly filePath?: string | undefined;
   readonly config: ResolvedConfig;
+  readonly autoQuoteHints?: AutoQuoteHints | undefined;
 }
 
 function offsetToLineColumn(source: string, offset: number): { line: number; column: number } {
@@ -145,6 +146,7 @@ export async function formatDocument(
     languageId,
     config: input.config,
     warnings,
+    ...(input.autoQuoteHints !== undefined ? { autoQuoteHints: input.autoQuoteHints } : {}),
     async formatEmbedded(
       embeddedLang: LanguageId,
       code: string,
@@ -160,10 +162,16 @@ export async function formatDocument(
         printWidth: effectivePrintWidth,
         insertFinalNewline: false
       };
+      const mergedHints: AutoQuoteHints | undefined =
+        input.autoQuoteHints !== undefined || opts?.autoQuoteHints !== undefined
+          ? { ...(input.autoQuoteHints ?? {}), ...(opts?.autoQuoteHints ?? {}) }
+          : undefined;
       const embeddedResult = await formatDocument(registry, {
         source: code,
         languageId: embeddedLang,
-        config: embeddedConfig
+        ...(filePath !== undefined ? { filePath } : {}),
+        config: embeddedConfig,
+        ...(mergedHints !== undefined ? { autoQuoteHints: mergedHints } : {})
       });
       if (!embeddedResult.ok) {
         const mapped = mapEmbeddedPosition(

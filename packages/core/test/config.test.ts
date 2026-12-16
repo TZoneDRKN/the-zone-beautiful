@@ -134,6 +134,39 @@ describe("Configuration discovery, validation, overrides & ignore engine", () =>
     expect(() => validateConfig({ lineBreaks: { jsxElement: "bogus" } })).toThrow(
       ConfigValidationError
     );
+    expect(() => validateConfig({ autoQuoteMode: "invalid" })).toThrow(ConfigValidationError);
+    expect(() => validateConfig({ htmlQuotes: "backtick" })).toThrow(ConfigValidationError);
+    expect(() => validateConfig({ quoteProps: "always" })).toThrow(ConfigValidationError);
+    expect(() => validateConfig({ operatorPosition: "middle" })).toThrow(ConfigValidationError);
+  });
+
+  it("exposes v0.2.0 quote and formatting options defaults and validates valid enums", () => {
+    expect(BUILT_IN_DEFAULTS).toMatchObject({
+      quotes: "double",
+      jsxQuotes: "double",
+      htmlQuotes: "double",
+      autoQuoteMode: "file",
+      quoteProps: "preserve",
+      operatorPosition: "end"
+    });
+
+    const parsed = validateConfig({
+      quotes: "auto",
+      jsxQuotes: "auto",
+      htmlQuotes: "auto",
+      autoQuoteMode: "project-follow",
+      quoteProps: "consistent",
+      operatorPosition: "start"
+    });
+
+    expect(parsed).toEqual({
+      quotes: "auto",
+      jsxQuotes: "auto",
+      htmlQuotes: "auto",
+      autoQuoteMode: "project-follow",
+      quoteProps: "consistent",
+      operatorPosition: "start"
+    });
   });
 
   it("invalidates config cache when invalidateCache is called", async () => {

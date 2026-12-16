@@ -37,6 +37,10 @@ const FORMATTING_OPTION_KEYS = new Set([
   "endOfLine",
   "quotes",
   "jsxQuotes",
+  "htmlQuotes",
+  "autoQuoteMode",
+  "quoteProps",
+  "operatorPosition",
   "semicolons",
   "trailingComma",
   "bracketSpacing",
@@ -126,10 +130,22 @@ export function validatePartialFormattingOptions(
         out.endOfLine = assertEnum(val, key, ["lf", "crlf", "auto"]);
         break;
       case "quotes":
-        out.quotes = assertEnum(val, key, ["double", "single", "preserve"]);
+        out.quotes = assertEnum(val, key, ["double", "single", "preserve", "auto"]);
         break;
       case "jsxQuotes":
-        out.jsxQuotes = assertEnum(val, key, ["double", "single", "preserve"]);
+        out.jsxQuotes = assertEnum(val, key, ["double", "single", "preserve", "auto"]);
+        break;
+      case "htmlQuotes":
+        out.htmlQuotes = assertEnum(val, key, ["double", "single", "preserve", "auto"]);
+        break;
+      case "autoQuoteMode":
+        out.autoQuoteMode = assertEnum(val, key, ["file", "project-majority", "project-follow"]);
+        break;
+      case "quoteProps":
+        out.quoteProps = assertEnum(val, key, ["preserve", "as-needed", "consistent"]);
+        break;
+      case "operatorPosition":
+        out.operatorPosition = assertEnum(val, key, ["end", "start"]);
         break;
       case "semicolons":
         out.semicolons = assertEnum(val, key, ["insert", "remove", "preserve"]);

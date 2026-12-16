@@ -26,13 +26,30 @@ export interface ConfigOverrideRule {
   options: ConfigOverrideOptions;
 }
 
+export type QuoteChoice = "double" | "single";
+export type QuoteMode = QuoteChoice | "preserve" | "auto";
+export type AutoQuoteMode = "file" | "project-majority" | "project-follow";
+export type QuoteCategory =
+  | "jsImports"
+  | "jsStrings"
+  | "jsxAttributes"
+  | "htmlAttributes"
+  | "cssStrings";
+export type QuotePropsMode = "preserve" | "as-needed" | "consistent";
+export type OperatorPosition = "end" | "start";
+export type AutoQuoteHints = Partial<Record<QuoteCategory, QuoteChoice>>;
+
 export interface ZoneBeautifulConfig {
   tabWidth: number;
   useTabs: boolean;
   printWidth: number;
   endOfLine: "lf" | "crlf" | "auto";
-  quotes: "double" | "single" | "preserve";
-  jsxQuotes: "double" | "single" | "preserve";
+  quotes: QuoteMode;
+  jsxQuotes: QuoteMode;
+  htmlQuotes: QuoteMode;
+  autoQuoteMode: AutoQuoteMode;
+  quoteProps: QuotePropsMode;
+  operatorPosition: OperatorPosition;
   semicolons: "insert" | "remove" | "preserve";
   trailingComma: "all" | "es5" | "none" | "preserve";
   bracketSpacing: boolean;

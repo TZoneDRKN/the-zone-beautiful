@@ -1,4 +1,4 @@
-import type { ResolvedConfig } from "../config/types.js";
+import type { AutoQuoteHints, ResolvedConfig } from "../config/types.js";
 import type { Doc } from "../doc/types.js";
 
 export type LanguageId =
@@ -54,6 +54,7 @@ export type FormatResult = FormatSuccess | FormatFailure;
 export interface FormatEmbeddedOptions {
   readonly baseIndentLevel?: number | undefined;
   readonly rangeOffset?: number | undefined;
+  readonly autoQuoteHints?: AutoQuoteHints | undefined;
 }
 
 export interface FormatContext {
@@ -62,6 +63,7 @@ export interface FormatContext {
   readonly languageId: LanguageId;
   readonly config: ResolvedConfig;
   readonly warnings: FormatWarning[];
+  readonly autoQuoteHints?: AutoQuoteHints | undefined;
   formatEmbedded(
     languageId: LanguageId,
     code: string,
