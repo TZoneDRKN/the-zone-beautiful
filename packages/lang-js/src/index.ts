@@ -4,7 +4,7 @@ import { parseJsSource } from "./parser.js";
 import { printAstToDoc, type PrintAstInput } from "./printer/index.js";
 import { findJsEnclosingRange } from "./range.js";
 
-export const LANG_JS_VERSION = "0.2.2";
+export const LANG_JS_VERSION = "0.2.3";
 
 export * from "./parser.js";
 export * from "./comments.js";

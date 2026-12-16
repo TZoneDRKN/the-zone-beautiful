@@ -12,7 +12,12 @@ import {
   type Doc
 } from "@the-zone-beautiful/core";
 import { printConditionalExpression, tryPrintMethodChain } from "./chains.js";
-import { printDelimitedList, printObjectLike, printObjectMemberWithKey } from "./collections.js";
+import {
+  printDelimitedList,
+  printFunctionParamsDoc,
+  printObjectLike,
+  printObjectMemberWithKey
+} from "./collections.js";
 import {
   printDanglingComments,
   statementNeedsSemicolon,
@@ -20,11 +25,7 @@ import {
   type JsPrintContext
 } from "./context.js";
 import { getPrecedence, needsParens } from "./parens.js";
-import {
-  printBodyWithBraces,
-  printClassLike,
-  printFunctionParamsDoc
-} from "./statements.js";
+import { printBodyWithBraces, printClassLike } from "./statements.js";
 import { formatJsStringLiteral } from "../quotes.js";
 
 function hasArrowParamParensInSource(
@@ -158,7 +159,8 @@ export function printExpressionOrHelper(
         parent?.type === "OptionalCallExpression" ||
         parent?.type === "MemberExpression" ||
         parent?.type === "OptionalMemberExpression") &&
-      (key === "callee" || key === "object")
+      (key === "callee" || key === "object") &&
+      !needsParens(node, parent, key)
     )
   ) {
     const chainDoc = tryPrintMethodChain(node, ctx, parent, key);
@@ -466,9 +468,7 @@ function printNodeCore(node: t.Node, ctx: JsPrintContext, file: t.File, parent?:
       if (node.optional) parts.push("?");
       if (node.typeParameters) parts.push(ctx.printNode(node.typeParameters, node));
       parts.push(
-        "(",
-        join(", ", node.params.map((p) => ctx.printNode(p, node))),
-        ")",
+        printFunctionParamsDoc(node.params, ctx, node),
         node.returnType ? ctx.printNode(node.returnType, node) : "",
         printBodyWithBraces(node.body, ctx)
       );
@@ -485,13 +485,13 @@ function printNodeCore(node: t.Node, ctx: JsPrintContext, file: t.File, parent?:
           parts.push(withComments(dec, ["@", ctx.printNode(dec.expression, dec)], ctx), hardline);
         }
       }
-      if (node.type === "ClassAccessorProperty") parts.push("accessor ");
       if (node.declare) parts.push("declare ");
       if ("accessibility" in node && node.accessibility) parts.push(`${node.accessibility} `);
       if (node.static) parts.push("static ");
       if ("abstract" in node && node.abstract) parts.push("abstract ");
       if ("override" in node && node.override) parts.push("override ");
       if (node.readonly) parts.push("readonly ");
+      if (node.type === "ClassAccessorProperty") parts.push("accessor ");
       const isComputed = "computed" in node && node.computed;
       parts.push(
         isComputed

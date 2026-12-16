@@ -19,7 +19,7 @@ import {
   isCssIgnoreEnd,
   isCssIgnoreStart
 } from "./ignore.js";
-import { countRawCssComments, type CssParsedAst } from "./parser.js";
+import { countRawCssComments, getRawCssString, type CssParsedAst } from "./parser.js";
 import { tokenizeCssValue, type CssValueToken } from "./tokenizer.js";
 
 function countBlankLines(before: string | undefined): number {
@@ -79,6 +79,9 @@ function formatTokenList(
 
   const parts: Doc[] = [];
   let parenDepth = 0;
+  let hasTopLevelNewline = false;
+  const isScssLineComment = (tok: CssValueToken | undefined): boolean =>
+    options.isScss && tok?.type === "comment" && tok.raw.startsWith("//");
 
   const pushAtDepth = (target: Doc[][], item: Doc, depth: number): void => {
     target[depth]?.push(item);
@@ -90,26 +93,44 @@ function formatTokenList(
       const prev = tokens[i - 1];
       const atom = formatTokenAtom(tok, options.quotePref, options.isScss, options.forceDoubleQuote);
 
-      if (i > 0 && needsSpaceBetweenTokens(prev, tok)) {
-        parts.push(" ");
+      if (i > 0) {
+        if (isScssLineComment(prev)) {
+          parts.push(hardline);
+          hasTopLevelNewline = true;
+        } else if (needsSpaceBetweenTokens(prev, tok)) {
+          parts.push(" ");
+        }
       }
       parts.push(atom);
     }
-    return { doc: concat(parts), hasLeadingNewline: false, hasTopLevelNewline: false };
+    if (isScssLineComment(tokens[tokens.length - 1])) {
+      parts.push(hardline);
+      hasTopLevelNewline = true;
+    }
+    return { doc: concat(parts), hasLeadingNewline: false, hasTopLevelNewline };
   }
 
   // Build hierarchical Doc structure so multi-line paren/function blocks
   // (`$map: (\n a: 1\n)`, `linear-gradient(\n a,\n b\n)`) and continuation lines indent cleanly.
   const stack: Doc[][] = [[]];
-  let hasTopLevelNewline = false;
   for (let i = 0; i < tokens.length; i++) {
     const tok = tokens[i]!;
     const prev = tokens[i - 1];
 
     if (tok.type === "paren" && tok.raw === ")") {
-      const currentDepth = parenDepth;
+      if (parenDepth === 0) {
+        if (tok.hasNewlineBefore && i > 0) {
+          hasTopLevelNewline = true;
+          pushAtDepth(stack, hardline, 0);
+        } else if (i > 0 && needsSpaceBetweenTokens(prev, tok)) {
+          pushAtDepth(stack, " ", 0);
+        }
+        pushAtDepth(stack, ")", 0);
+        continue;
+      }
+
       const body = stack.pop() ?? [];
-      parenDepth = Math.max(0, parenDepth - 1);
+      parenDepth--;
 
       const hasMultilineInside = body.some((item) => item === hardline);
       if (hasMultilineInside) {
@@ -119,9 +140,7 @@ function formatTokenList(
         }
         pushAtDepth(stack, ")", parenDepth);
       } else {
-        if (currentDepth > 0) {
-          pushAtDepth(stack, concat(body), parenDepth);
-        }
+        pushAtDepth(stack, concat(body), parenDepth);
         pushAtDepth(stack, ")", parenDepth);
       }
       continue;
@@ -161,6 +180,11 @@ function formatTokenList(
   while (stack.length > 1) {
     const rem = stack.pop()!;
     stack[stack.length - 1]?.push(concat(rem));
+  }
+
+  if (isScssLineComment(tokens[tokens.length - 1])) {
+    pushAtDepth(stack, hardline, 0);
+    hasTopLevelNewline = true;
   }
 
   return {
@@ -373,8 +397,8 @@ export function printCssToDoc(
   }
 
   function printDeclaration(node: Declaration): Doc {
-    const rawValue = node.raws.value?.raw ?? node.value;
-    printedCommentCount += countRawCssComments(node.raws.value?.raw, isScss);
+    const rawValue = getRawCssString(node.raws.value, isScss) ?? node.value;
+    printedCommentCount += countRawCssComments(getRawCssString(node.raws.value, isScss), isScss);
     printedCommentCount += countRawCssComments(node.raws.between, isScss);
 
     const betweenHasNewline = node.raws.between?.includes("\n") ?? false;
@@ -399,11 +423,11 @@ export function printCssToDoc(
       }
     }
 
-    if (preserveNewlines && (betweenHasNewline || formatted.hasTopLevelNewline)) {
+    if ((preserveNewlines && betweenHasNewline) || formatted.hasTopLevelNewline) {
       return concat([
         node.prop,
         ":",
-        indent(concat([betweenHasNewline ? hardline : " ", formatted.doc])),
+        indent(concat([preserveNewlines && betweenHasNewline ? hardline : " ", formatted.doc])),
         importantSuffix,
         ";"
       ]);
@@ -413,8 +437,8 @@ export function printCssToDoc(
   }
 
   function printAtRule(node: AtRule): Doc {
-    const rawParams = node.raws.params?.raw ?? node.params;
-    printedCommentCount += countRawCssComments(node.raws.params?.raw, isScss);
+    const rawParams = getRawCssString(node.raws.params, isScss) ?? node.params;
+    printedCommentCount += countRawCssComments(getRawCssString(node.raws.params, isScss), isScss);
     printedCommentCount += countRawCssComments(node.raws.between, isScss);
     printedCommentCount += countRawCssComments(node.raws.afterName, isScss);
 

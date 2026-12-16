@@ -1,5 +1,5 @@
 import type { ChildNode } from "postcss";
-import { countRawCssComments } from "./parser.js";
+import { countRawCssComments, getRawCssString } from "./parser.js";
 
 export function isCssIgnoreComment(text: string): boolean {
   return /^\s*tzone-ignore\s*$/i.test(text);
@@ -30,7 +30,7 @@ export function countCommentsInCssNode(node: ChildNode, isScss: boolean): number
     }
 
     if (cur.type === "decl") {
-      count += countRawCssComments(cur.raws.value?.raw, isScss);
+      count += countRawCssComments(getRawCssString(cur.raws.value, isScss), isScss);
       count += countRawCssComments(cur.raws.between, isScss);
       if (typeof cur.raws.important === "string") {
         count += countRawCssComments(cur.raws.important, isScss);
@@ -39,7 +39,7 @@ export function countCommentsInCssNode(node: ChildNode, isScss: boolean): number
     }
 
     if (cur.type === "atrule") {
-      count += countRawCssComments(cur.raws.params?.raw, isScss);
+      count += countRawCssComments(getRawCssString(cur.raws.params, isScss), isScss);
       count += countRawCssComments(cur.raws.between, isScss);
       count += countRawCssComments(cur.raws.afterName, isScss);
       cur.each(visit);

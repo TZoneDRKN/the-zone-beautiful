@@ -1,4 +1,4 @@
-import { existsSync, readFileSync, statSync } from "node:fs";
+import { access, readFile, stat } from "node:fs/promises";
 import { dirname, isAbsolute, join, relative, resolve } from "node:path";
 import * as jsoncModule from "jsonc-parser";
 import type { ParseError } from "jsonc-parser";
@@ -55,7 +55,16 @@ function isWithinOrEqual(dir: string, root: string): boolean {
   return rel === "" || (!rel.startsWith("..") && !isAbsolute(rel));
 }
 
-function findNearestConfigFile(startDir: string, workspaceRoot?: string): string | undefined {
+async function fileExists(filePath: string): Promise<boolean> {
+  try {
+    await access(filePath);
+    return true;
+  } catch {
+    return false;
+  }
+}
+
+async function findNearestConfigFile(startDir: string, workspaceRoot?: string): Promise<string | undefined> {
   let current = resolve(startDir);
   const boundary = workspaceRoot !== undefined ? resolve(workspaceRoot) : undefined;
 
@@ -65,7 +74,7 @@ function findNearestConfigFile(startDir: string, workspaceRoot?: string): string
     }
     for (const filename of CONFIG_FILENAMES) {
       const candidate = join(current, filename);
-      if (existsSync(candidate)) {
+      if (await fileExists(candidate)) {
         return candidate;
       }
     }
@@ -92,11 +101,11 @@ export class ConfigLoader {
     this.cache.delete(normalized);
   }
 
-  private loadConfigFile(configPath: string): Partial<ZoneBeautifulConfig> {
+  private async loadConfigFile(configPath: string): Promise<Partial<ZoneBeautifulConfig>> {
     const absPath = resolve(configPath);
-    let stats: ReturnType<typeof statSync>;
+    let stats: Awaited<ReturnType<typeof stat>>;
     try {
-      stats = statSync(absPath);
+      stats = await stat(absPath);
     } catch (err) {
       throw new ConfigValidationError(
         `Unable to read configuration file "${absPath}": ${(err as Error).message}`
@@ -108,7 +117,7 @@ export class ConfigLoader {
       return cached.parsed;
     }
 
-    const rawText = readFileSync(absPath, "utf8");
+    const rawText = await readFile(absPath, "utf8");
     const parseErrors: ParseError[] = [];
     const parsedJson: unknown = parseJsonc(rawText, parseErrors, {
       allowTrailingComma: true,
@@ -135,7 +144,7 @@ export class ConfigLoader {
       selectedConfigPath = resolve(opts.explicitConfigPath);
       source = "explicit";
     } else if (filePath !== undefined && filePath.length > 0) {
-      const discovered = findNearestConfigFile(dirname(resolve(filePath)), opts.workspaceRoot);
+      const discovered = await findNearestConfigFile(dirname(resolve(filePath)), opts.workspaceRoot);
       if (discovered !== undefined) {
         selectedConfigPath = discovered;
         source = "project";
@@ -143,7 +152,7 @@ export class ConfigLoader {
     }
 
     if (selectedConfigPath !== undefined) {
-      const projectCfg = this.loadConfigFile(selectedConfigPath);
+      const projectCfg = await this.loadConfigFile(selectedConfigPath);
       const { overrides, ...topLevel } = projectCfg;
       let resolved: ResolvedConfig = mergeConfig(
         { ...BUILT_IN_DEFAULTS, lineBreaks: { ...DEFAULT_LINE_BREAKS } },

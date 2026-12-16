@@ -1,5 +1,12 @@
 # Changelog
 
+## 0.2.3
+
+- **JS/TS Edge-Case & Precedence Fixes:** Enabled `@babel/parser` `decoratorAutoAccessors` and emitted `ClassAccessorProperty` modifiers in valid order (`declare`/`accessibility`/`static`/`abstract`/`override`/`readonly` before `accessor`), preserved comments attached to `else if` branches and block bodies (`withComments` + `"else"` separator), preserved dangling comments inside empty `export {}` statements, added ES2022 string-literal `local` export name formatting (`export { "foo-bar" as baz }`), and added precedence parentheses for non-null assertions (`(x as Foo)!`, `(x satisfies Foo)!`, `(<Foo>x)!`), non-optional access/call over optional chains (`(a?.b).c`, `(a?.b)()`), TS array element types (`(keyof T)[]`, `(infer U)[]`), and TS union/intersection function, constructor, and conditional types.
+- **Method Parameter List Formatting:** Unified `ClassMethod`, `ClassPrivateMethod`, and `ObjectMethod` parameters onto `printFunctionParamsDoc` so they honor `lineBreaks.functionParams`, `trailingComma`, and `printWidth` consistently with function declarations and expressions.
+- **CSS/SCSS Value & Comment Fixes:** Read SCSS raw `//` value/param strings directly so line comments are preserved accurately and forced a line break after `//` comments in `cssRules: "collapse"` mode so trailing values and `;` are never commented out; prevented unbalanced `)` tokens in multiline CSS custom properties from discarding subsequent tokens.
+- **Dependency & Async I/O Cleanup:** Removed unused `postcss-value-parser` from `@the-zone-beautiful/lang-web` and migrated `ConfigLoader` and `IgnoreResolver` to async `node:fs/promises` I/O.
+
 ## 0.2.2
 
 - **JS/TS Critical Printer Fixes:** Fixed invalid semicolons in `for`/`for..in`/`for..of` headers with `let`/`const`, eliminated brace duplication in `FunctionExpression` for strict idempotency, prevented duplicate comment errors and enabled `printWidth` wrapping in conditional ternaries, removed infinite recursion in unhandled statement fallbacks (adding explicit `WithStatement` handling), preserved TypeScript class/parameter decorators and modifiers (`public`/`private`/`protected`, `override`, `abstract`, `declare`, `?`, `!`), fixed `export * as ns` and `with { ... }` import/export attributes, added missing operator/TS-type precedence parentheses and ASI-safe `return`/`throw` comment wrapping, and added `printWidth` wrapping for TS unions/intersections plus `semicolons: "preserve"` support on type aliases.

@@ -72,6 +72,12 @@ export function needsParens(node: t.Expression | t.TSType, parent?: t.Node, key?
     key === "callee"
   ) {
     if (
+      (parent.type === "CallExpression" || parent.type === "NewExpression") &&
+      (node.type === "OptionalMemberExpression" || node.type === "OptionalCallExpression")
+    ) {
+      return true;
+    }
+    if (
       node.type === "FunctionExpression" ||
       node.type === "ArrowFunctionExpression" ||
       node.type === "ClassExpression" ||
@@ -99,6 +105,12 @@ export function needsParens(node: t.Expression | t.TSType, parent?: t.Node, key?
     (parent.type === "MemberExpression" || parent.type === "OptionalMemberExpression") &&
     key === "object"
   ) {
+    if (
+      parent.type === "MemberExpression" &&
+      (node.type === "OptionalMemberExpression" || node.type === "OptionalCallExpression")
+    ) {
+      return true;
+    }
     if (
       node.type === "NumericLiteral" ||
       node.type === "FunctionExpression" ||
@@ -250,8 +262,45 @@ export function needsParens(node: t.Expression | t.TSType, parent?: t.Node, key?
     return true;
   }
 
+  if (
+    (node.type === "TSTypeOperator" || node.type === "TSInferType") &&
+    (parent.type === "TSArrayType" ||
+      (parent.type === "TSIndexedAccessType" && key === "objectType"))
+  ) {
+    return true;
+  }
+
+  if (
+    (node.type === "TSFunctionType" ||
+      node.type === "TSConstructorType" ||
+      node.type === "TSConditionalType") &&
+    (parent.type === "TSUnionType" || parent.type === "TSIntersectionType")
+  ) {
+    return true;
+  }
+
   if (node.type === "TSUnionType" && parent.type === "TSIntersectionType") {
     return true;
+  }
+
+  if (parent.type === "TSNonNullExpression" && key === "expression") {
+    if (
+      node.type === "TSAsExpression" ||
+      node.type === "TSSatisfiesExpression" ||
+      node.type === "TSTypeAssertion" ||
+      node.type === "BinaryExpression" ||
+      node.type === "LogicalExpression" ||
+      node.type === "ConditionalExpression" ||
+      node.type === "UnaryExpression" ||
+      node.type === "UpdateExpression" ||
+      node.type === "AwaitExpression" ||
+      node.type === "AssignmentExpression" ||
+      node.type === "SequenceExpression" ||
+      node.type === "ArrowFunctionExpression" ||
+      node.type === "YieldExpression"
+    ) {
+      return true;
+    }
   }
 
   // TSAsExpression / TSSatisfiesExpression inside Binary/Logical/Conditional

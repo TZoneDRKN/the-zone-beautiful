@@ -1,4 +1,4 @@
-import { existsSync, readFileSync, statSync } from "node:fs";
+import { readFile, stat } from "node:fs/promises";
 import { dirname, isAbsolute, join, relative, resolve } from "node:path";
 import ignoreModule, { type Ignore } from "ignore";
 
@@ -62,17 +62,19 @@ export class IgnoreResolver {
     this.cache.delete(resolve(filePath));
   }
 
-  private getMatcher(ignoreFilePath: string, baseDir: string): CachedIgnoreFile | undefined {
+  private async getMatcher(ignoreFilePath: string, baseDir: string): Promise<CachedIgnoreFile | undefined> {
     const absPath = resolve(ignoreFilePath);
-    if (!existsSync(absPath)) {
+    let stats: Awaited<ReturnType<typeof stat>>;
+    try {
+      stats = await stat(absPath);
+    } catch {
       return undefined;
     }
-    const stats = statSync(absPath);
     const cached = this.cache.get(absPath);
     if (cached && cached.mtimeMs === stats.mtimeMs && cached.baseDir === baseDir) {
       return cached;
     }
-    const contents = readFileSync(absPath, "utf8");
+    const contents = await readFile(absPath, "utf8");
     const matcher = createIgnore().add(contents);
     const entry: CachedIgnoreFile = { mtimeMs: stats.mtimeMs, matcher, baseDir };
     this.cache.set(absPath, entry);
@@ -86,7 +88,7 @@ export class IgnoreResolver {
     if (opts?.explicitIgnorePath !== undefined && opts.explicitIgnorePath.length > 0) {
       const explicitAbs = resolve(opts.explicitIgnorePath);
       const baseDir = opts.workspaceRoot !== undefined ? resolve(opts.workspaceRoot) : dirname(explicitAbs);
-      const entry = this.getMatcher(explicitAbs, baseDir);
+      const entry = await this.getMatcher(explicitAbs, baseDir);
       if (entry) {
         const rel = toPosixPath(relative(baseDir, absTarget));
         if (rel.length > 0 && !rel.startsWith("..") && entry.matcher.ignores(rel)) {
@@ -104,7 +106,7 @@ export class IgnoreResolver {
         continue;
       }
       for (const name of filenames) {
-        const entry = this.getMatcher(join(dir, name), dir);
+        const entry = await this.getMatcher(join(dir, name), dir);
         if (entry && entry.matcher.ignores(rel)) {
           return true;
         }

@@ -33,13 +33,24 @@ function unwrapChain(
     current.type === "MemberExpression" ||
     current.type === "OptionalMemberExpression"
   ) {
+    const next: t.Node =
+      current.type === "CallExpression" || current.type === "OptionalCallExpression"
+        ? current.callee
+        : current.object;
     if (current.type === "CallExpression" || current.type === "OptionalCallExpression") {
       links.push({ kind: "call", node: current, dotOffset: current.callee.end ?? 0 });
-      current = current.callee;
     } else {
       memberCount++;
       links.push({ kind: "member", node: current, dotOffset: current.object.end ?? 0 });
-      current = current.object;
+    }
+    current = next;
+    // Stop unwrapping when a non-optional member/call wraps an optional chain so parens are preserved.
+    if (
+      (links[links.length - 1]!.node.type === "MemberExpression" ||
+        links[links.length - 1]!.node.type === "CallExpression") &&
+      (next.type === "OptionalMemberExpression" || next.type === "OptionalCallExpression")
+    ) {
+      break;
     }
   }
 
@@ -75,7 +86,8 @@ export function tryPrintMethodChain(
     }
   }
 
-  const rootDoc = ctx.printNode(chain.root, chain.links[0]!.node, "object");
+  const rootKey = chain.links[0]!.kind === "call" ? "callee" : "object";
+  const rootDoc = ctx.printNode(chain.root, chain.links[0]!.node, rootKey);
   const mode = ctx.config.lineBreaks.methodChains;
   const breakBeforeMember = preserveBreak(mode, hasSourceBreak, softline);
 

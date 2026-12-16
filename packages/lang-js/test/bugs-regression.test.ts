@@ -1,3 +1,4 @@
+import * as t from "@babel/types";
 import { describe, expect, it } from "vitest";
 import {
   BUILT_IN_DEFAULTS,
@@ -7,6 +8,7 @@ import {
   type ResolvedConfig
 } from "@the-zone-beautiful/core";
 import { jsLanguagePlugin } from "../src/index.js";
+import { needsParens } from "../src/printer/parens.js";
 
 const registry = new FormatterRegistry();
 registry.register(jsLanguagePlugin);
@@ -216,5 +218,169 @@ describe("Critical JS/TS bug regressions", () => {
     expect(tsOut).toContain("type LongUnion = AlphaType\n    | BetaType");
     expect(tsOut).toContain("type KeepSemi = string;\n");
     expect(tsOut).toContain("type NoSemi = number\n");
+  });
+
+  it("prints ClassAccessorProperty modifiers in valid JS/TS order before accessor", async () => {
+    const src = [
+      "@sealed",
+      "abstract class BaseAccessor extends SuperBase {",
+      "  public static accessor x = 1;",
+      "  declare protected accessor y: number;",
+      "  public abstract accessor z: string;",
+      "  @track",
+      "  override accessor w = true;",
+      "}",
+      ""
+    ].join("\n");
+
+    const out = await runFormat(src);
+    expect(out).toContain("public static accessor x = 1;");
+    expect(out).toContain("declare protected accessor y: number;");
+    expect(out).toContain("public abstract accessor z: string;");
+    expect(out).toContain("@track\n    override accessor w = true;");
+  });
+
+  it("preserves comments on else if branches and empty block bodies", async () => {
+    const src = [
+      "if (a) {",
+      "  x();",
+      "} else /* motivo */ if (b) {",
+      "  y();",
+      "}",
+      "",
+      "if (a) {",
+      "  x();",
+      "} // after if",
+      "else if (b) {",
+      "  y();",
+      "} // after else if",
+      "",
+      "if (a) {",
+      "  x();",
+      "} else if (b) /* body comment */ {",
+      "  y();",
+      "}",
+      ""
+    ].join("\n");
+
+    const out = await runFormat(src, {}, "javascript", "ifelse.js");
+    expect(out).toContain("/* motivo */");
+    expect(out).toContain("// after if");
+    expect(out).toContain("// after else if");
+    expect(out).toContain("/* body comment */");
+  });
+
+  it("preserves dangling comments in empty exports and string-literal local export names", async () => {
+    const src = [
+      "export { /* keep */ };",
+      "export {",
+      "  // keep line",
+      "};",
+      'export { "foo-bar" as baz } from "./x";',
+      'export { "foo-bar" } from "./y";',
+      ""
+    ].join("\n");
+
+    const out = await runFormat(src, {}, "javascript", "exports.js");
+    expect(out).toContain("export { /* keep */ };");
+    expect(out).toContain("export {\n    // keep line\n};");
+    expect(out).toContain('export { "foo-bar" as baz } from "./x";');
+    expect(out).toContain('export { "foo-bar" } from "./y";');
+  });
+
+  it("preserves precedence parens for non-null assertions, optional chains, and TS union/array types", async () => {
+    const tsSrc = [
+      "const a = (x as Foo)!;",
+      "const b = (x satisfies Foo)!;",
+      "const c = (<Foo>x)!;",
+      "const d = (a || b)!;",
+      "const e = (a?.b).c;",
+      "const f = (a?.b)();",
+      "const g = (a?.b).c.d;",
+      "const h = (a?.b?.c).d;",
+      "const i = new (a?.b)();",
+      "const keep = a?.b.c;",
+      "const keepCall = a?.b();",
+      "type A = (keyof T)[];",
+      "type B<T> = T extends (infer U)[] ? U : never;",
+      "type C = (() => void) | string;",
+      "type D = (new () => void) & string;",
+      "type E = (A extends B ? C : D) | string;",
+      ""
+    ].join("\n");
+
+    const out = await runFormat(tsSrc);
+    expect(out).toContain("const a = (x as Foo)!;");
+    expect(out).toContain("const b = (x satisfies Foo)!;");
+    expect(out).toContain("const c = (<Foo>x)!;");
+    expect(out).toContain("const d = (a || b)!;");
+    expect(out).toContain("const e = (a?.b).c;");
+    expect(out).toContain("const f = (a?.b)();");
+    expect(out).toContain("const g = (a?.b).c.d;");
+    expect(out).toContain("const h = (a?.b?.c).d;");
+    expect(out).toContain("const i = new (a?.b)();");
+    expect(out).toContain("const keep = a?.b.c;");
+    expect(out).toContain("const keepCall = a?.b();");
+    expect(out).toContain("type A = (keyof T)[];");
+    expect(out).toContain("type B<T> = T extends (infer U)[] ? U : never;");
+    expect(out).toContain("type C = (() => void) | string;");
+    expect(out).toContain("type D = (new () => void) & string;");
+    expect(out).toContain("type E = (A extends B ? C : D) | string;");
+
+    // Direct AST needsParens assertions (when JSParenthesizedType is absent)
+    const keyofNode = t.tsTypeOperator(t.tsTypeReference(t.identifier("T")));
+    const inferNode = t.tsInferType(t.tsTypeParameter(null, null, "U"));
+    const arrParent = t.tsArrayType(keyofNode);
+    expect(needsParens(keyofNode, arrParent, "elementType")).toBe(true);
+    expect(needsParens(inferNode, arrParent, "elementType")).toBe(true);
+
+    const fnType = t.tsFunctionType(null, [], t.tsTypeAnnotation(t.tsVoidKeyword()));
+    const ctorType = t.tsConstructorType(null, [], t.tsTypeAnnotation(t.tsVoidKeyword()));
+    const condType = t.tsConditionalType(
+      t.tsTypeReference(t.identifier("A")),
+      t.tsTypeReference(t.identifier("B")),
+      t.tsTypeReference(t.identifier("C")),
+      t.tsTypeReference(t.identifier("D"))
+    );
+    const unionParent = t.tsUnionType([fnType, t.tsStringKeyword()]);
+    const interParent = t.tsIntersectionType([ctorType, t.tsStringKeyword()]);
+    expect(needsParens(fnType, unionParent)).toBe(true);
+    expect(needsParens(ctorType, interParent)).toBe(true);
+    expect(needsParens(condType, unionParent)).toBe(true);
+  });
+
+  it("formats ClassMethod, ClassPrivateMethod, and ObjectMethod params via lineBreaks.functionParams and trailingComma", async () => {
+    const src = [
+      "class Widget {",
+      "  update(",
+      "    alpha: number,",
+      "    beta: string",
+      "  ): void {}",
+      "  #secret(",
+      "    first: boolean,",
+      "    second: number",
+      "  ) {}",
+      "}",
+      "const obj = {",
+      "  render(",
+      "    width: number,",
+      "    height: number",
+      "  ) {}",
+      "};",
+      ""
+    ].join("\n");
+
+    const preserved = await runFormat(src, { trailingComma: "all" });
+    expect(preserved).toContain("    update(\n        alpha: number,\n        beta: string,\n    ): void {}");
+    expect(preserved).toContain("    #secret(\n        first: boolean,\n        second: number,\n    ) {}");
+    expect(preserved).toContain("    render(\n        width: number,\n        height: number,\n    ) {},");
+
+    const collapsed = await runFormat(src, {
+      trailingComma: "all",
+      lineBreaks: { ...BUILT_IN_DEFAULTS.lineBreaks, functionParams: "collapse" }
+    });
+    expect(collapsed).toContain("    update(alpha: number, beta: string): void {}");
+    expect(collapsed).toContain("    #secret(first: boolean, second: number) {}");
+    expect(collapsed).toContain("    render(width: number, height: number) {},");
   });
 });

@@ -47,6 +47,7 @@ function buildPlugins(
   const decoratorPlugin: ParserPlugin = legacyDecorators ? "decorators-legacy" : "decorators";
   const base: ParserPlugin[] = [
     decoratorPlugin,
+    "decoratorAutoAccessors",
     "importAttributes",
     "explicitResourceManagement"
   ];

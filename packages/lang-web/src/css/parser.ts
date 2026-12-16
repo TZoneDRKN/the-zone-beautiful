@@ -19,6 +19,14 @@ export interface CssParsedAst {
   commentCount: number;
 }
 
+/** Returns `rawsObj.scss` in SCSS mode (preserving `//` comments) or `rawsObj.raw`. */
+export function getRawCssString(
+  rawObj: { raw?: string; scss?: string } | undefined,
+  isScss: boolean
+): string | undefined {
+  return (isScss ? rawObj?.scss : undefined) ?? rawObj?.raw;
+}
+
 /**
  * Counts CSS block comments and (in SCSS mode) inline `//` comments inside a
  * PostCSS raw string while respecting quoted strings and unquoted `url(...)`.
@@ -143,7 +151,7 @@ export function countCommentsInCssRoot(root: Root, isScss: boolean): number {
     }
 
     if (node.type === "decl") {
-      count += countRawCssComments(node.raws.value?.raw, isScss);
+      count += countRawCssComments(getRawCssString(node.raws.value, isScss), isScss);
       count += countRawCssComments(node.raws.between, isScss);
       if (typeof node.raws.important === "string") {
         count += countRawCssComments(node.raws.important, isScss);
@@ -152,7 +160,7 @@ export function countCommentsInCssRoot(root: Root, isScss: boolean): number {
     }
 
     if (node.type === "atrule") {
-      count += countRawCssComments(node.raws.params?.raw, isScss);
+      count += countRawCssComments(getRawCssString(node.raws.params, isScss), isScss);
       count += countRawCssComments(node.raws.between, isScss);
       count += countRawCssComments(node.raws.afterName, isScss);
     }

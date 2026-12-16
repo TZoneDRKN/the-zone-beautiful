@@ -9,7 +9,7 @@ import {
   type Doc
 } from "@the-zone-beautiful/core";
 import { collectIgnoreRanges, isNodeIgnored } from "../ignore.js";
-import { printDelimitedList } from "./collections.js";
+import { printDelimitedList, printFunctionParamsDoc } from "./collections.js";
 import { printJsxReturn } from "./jsx.js";
 import {
   extractFirstDocChar,
@@ -353,40 +353,24 @@ export function printBodyWithBraces(body: t.Statement, ctx: JsPrintContext): Doc
       innerParts.push(...dangling);
     }
 
-    if (innerParts.length === 0) {
-      return concat([printBlockOpen(ctx), "}"]);
-    }
-    return concat([printBlockOpen(ctx), indent([hardline, ...innerParts]), hardline, "}"]);
+    const openSep: Doc = ctx.config.placeOpenBraceOnNewLine ? hardline : " ";
+    const blockDoc: Doc =
+      innerParts.length === 0
+        ? "{}"
+        : concat(["{", indent([hardline, ...innerParts]), hardline, "}"]);
+    return concat([openSep, withComments(body, blockDoc, ctx)]);
   }
   return indent([hardline, ctx.printNode(body)]);
 }
 
-export function printFunctionParamsDoc(
-  params: readonly (t.Identifier | t.Pattern | t.RestElement | t.TSParameterProperty)[],
-  ctx: JsPrintContext,
-  parent: t.FunctionDeclaration | t.FunctionExpression
-): Doc {
-  if (params.length === 0) {
-    const dangling = printDanglingComments(parent, ctx, { inline: true });
-    return dangling.length > 0 ? ["(", ...dangling, ")"] : "()";
-  }
-  const openEnd = (parent.typeParameters?.end ?? parent.id?.end ?? parent.start ?? 0) + 1;
-  const closeStart = parent.returnType?.start ?? parent.body.start ?? parent.end ?? openEnd;
-  return printDelimitedList(
-    {
-      items: params,
-      openDelim: "(",
-      closeDelim: ")",
-      openEndOffset: openEnd,
-      closeStartOffset: closeStart,
-      mode: ctx.config.lineBreaks.functionParams,
-      bracketSpacing: false,
-      trailingCommaCategory: "all",
-      containerNode: parent,
-      printItem: (p) => ctx.printNode(p, parent)
-    },
-    ctx
-  );
+function formatExportName(node: t.Identifier | t.StringLiteral, ctx: JsPrintContext): string {
+  return node.type === "Identifier"
+    ? node.name
+    : formatStringLiteral(
+        (node.extra as { raw?: string } | undefined)?.raw,
+        node.value,
+        ctx.resolvedQuotes.jsImports
+      );
 }
 
 function hasLeadingLineBreakComment(node: t.Node, ctx: JsPrintContext): boolean {
@@ -518,6 +502,9 @@ function printSingleStatement(
       return ";";
 
     case "IfStatement": {
+      const consequentHasTrailingLineComment =
+        ctx.attachments.trailing.get(stmt.consequent)?.some((c) => c.type === "CommentLine") ??
+        false;
       const parts: Doc[] = [
         "if (",
         ctx.printNode(stmt.test, stmt, "test"),
@@ -527,10 +514,14 @@ function printSingleStatement(
           : indent([hardline, ctx.printNode(stmt.consequent, stmt, "consequent")])
       ];
       if (stmt.alternate) {
-        const elseSep = ctx.config.placeOpenBraceOnNewLine && stmt.consequent.type === "BlockStatement" ? hardline : " ";
+        const elseSep =
+          consequentHasTrailingLineComment ||
+          (ctx.config.placeOpenBraceOnNewLine && stmt.consequent.type === "BlockStatement")
+            ? hardline
+            : " ";
         parts.push(elseSep, "else");
         if (stmt.alternate.type === "IfStatement") {
-          parts.push(" ", printSingleStatement(stmt.alternate, ctx) ?? "");
+          parts.push(" ", ctx.printNode(stmt.alternate, stmt, "alternate"));
         } else if (stmt.alternate.type === "BlockStatement") {
           parts.push(printBodyWithBraces(stmt.alternate, ctx));
         } else {
@@ -731,7 +722,19 @@ function printSingleStatement(
       if (stmt.exportKind === "type") parts.push("type ");
 
       if (stmt.specifiers.length === 0) {
-        parts.push("{}");
+        const danglingComments = ctx.attachments.dangling.get(stmt);
+        const hasLineBreakDangling =
+          danglingComments?.some((c) => c.type === "CommentLine" || c.value.includes("\n")) ??
+          false;
+        const dangling = printDanglingComments(stmt, ctx, { inline: !hasLineBreakDangling });
+        if (dangling.length === 0) {
+          parts.push("{}");
+        } else if (hasLineBreakDangling) {
+          parts.push(concat(["{", indent([hardline, ...dangling]), hardline, "}"]));
+        } else {
+          const pad = ctx.config.bracketSpacing ? " " : "";
+          parts.push(concat(["{", pad, ...dangling, pad, "}"]));
+        }
       } else {
         const defaultSpecs = stmt.specifiers.filter((s) => s.type === "ExportDefaultSpecifier");
         const nsSpecs = stmt.specifiers.filter((s) => s.type === "ExportNamespaceSpecifier");
@@ -742,15 +745,10 @@ function printSingleStatement(
           segs.push(withComments(d, d.exported.name, ctx));
         }
         for (const ns of nsSpecs) {
-          const exp = ns.exported as t.Identifier | t.StringLiteral;
-          const exportedDoc =
-            exp.type === "Identifier"
-              ? exp.name
-              : formatStringLiteral(
-                  (exp.extra as { raw?: string } | undefined)?.raw,
-                  exp.value,
-                  ctx.resolvedQuotes.jsImports
-                );
+          const exportedDoc = formatExportName(
+            ns.exported as t.Identifier | t.StringLiteral,
+            ctx
+          );
           segs.push(withComments(ns, `* as ${exportedDoc}`, ctx));
         }
         if (namedSpecs.length > 0) {
@@ -771,15 +769,14 @@ function printSingleStatement(
                 containerNode: stmt,
                 printItem: (s) => {
                   const typePrefix = s.exportKind === "type" ? "type " : "";
-                  const local = s.local.name;
-                  const exported =
-                    s.exported.type === "Identifier"
-                      ? s.exported.name
-                      : formatStringLiteral(
-                          (s.exported.extra as { raw?: string } | undefined)?.raw,
-                          s.exported.value,
-                          ctx.resolvedQuotes.jsImports
-                        );
+                  const local = formatExportName(
+                    s.local as t.Identifier | t.StringLiteral,
+                    ctx
+                  );
+                  const exported = formatExportName(
+                    s.exported as t.Identifier | t.StringLiteral,
+                    ctx
+                  );
                   return withComments(
                     s,
                     local === exported ? `${typePrefix}${local}` : `${typePrefix}${local} as ${exported}`,

@@ -229,6 +229,46 @@ function getAlignableKeyWidth(
   return undefined;
 }
 
+/** Prints function/method parameter lists using `lineBreaks.functionParams` and `trailingComma`. */
+export function printFunctionParamsDoc(
+  params: readonly t.Node[],
+  ctx: JsPrintContext,
+  parent:
+    | t.FunctionDeclaration
+    | t.FunctionExpression
+    | t.ClassMethod
+    | t.ClassPrivateMethod
+    | t.ObjectMethod
+): Doc {
+  if (params.length === 0) {
+    const dangling = printDanglingComments(parent, ctx, { inline: true });
+    return dangling.length > 0 ? ["(", ...dangling, ")"] : "()";
+  }
+  const nameEnd = "key" in parent ? parent.key.end : parent.id?.end;
+  const searchFrom = parent.typeParameters?.end ?? nameEnd ?? parent.start ?? 0;
+  const openIdx = ctx.source.indexOf("(", searchFrom);
+  const openEnd = openIdx >= 0 ? openIdx + 1 : searchFrom + 1;
+  const lastParamEnd = params[params.length - 1]?.end ?? openEnd;
+  const closeLimit = parent.returnType?.start ?? parent.body.start ?? parent.end ?? lastParamEnd;
+  const closeIdx = closeLimit > lastParamEnd ? ctx.source.lastIndexOf(")", closeLimit - 1) : -1;
+  const closeStart = closeIdx >= lastParamEnd ? closeIdx : closeLimit;
+  return printDelimitedList(
+    {
+      items: params,
+      openDelim: "(",
+      closeDelim: ")",
+      openEndOffset: openEnd,
+      closeStartOffset: closeStart,
+      mode: ctx.config.lineBreaks.functionParams,
+      bracketSpacing: false,
+      trailingCommaCategory: "all",
+      containerNode: parent,
+      printItem: (p) => ctx.printNode(p, parent)
+    },
+    ctx
+  );
+}
+
 /** Prints a single ObjectExpression property/method applying quoteProps and optional alignment padding. */
 export function printObjectMemberWithKey(
   prop: t.Node,
@@ -301,11 +341,12 @@ export function printObjectMemberWithKey(
     } else {
       keyDoc = ctx.printNode(prop.key, prop);
     }
+    if (prop.typeParameters) parts.push(ctx.printNode(prop.typeParameters, prop));
     parts.push(
       keyDoc,
-      "(",
-      join(", ", prop.params.map((p) => ctx.printNode(p, prop))),
-      ") ",
+      printFunctionParamsDoc(prop.params, ctx, prop),
+      prop.returnType ? ctx.printNode(prop.returnType, prop) : "",
+      " ",
       ctx.printNode(prop.body, prop)
     );
     return concat(parts);

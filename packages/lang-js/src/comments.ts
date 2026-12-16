@@ -14,7 +14,7 @@ interface TokenLike {
   readonly value?: unknown;
 }
 
-const SEPARATOR_LABELS = new Set([",", ";", "?", ":", "=>", "{", "(", "[", "="]);
+const SEPARATOR_LABELS = new Set([",", ";", "?", ":", "=>", "{", "(", "[", "=", "else"]);
 const CLOSING_DELIM_LABELS = new Set(["}", ")", "]"]);
 
 function getChildNodes(node: t.Node): t.Node[] {

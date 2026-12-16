@@ -200,4 +200,50 @@ describe("CSS/SCSS printer, ignore directives, and range snapping", () => {
     const outSingle = await formatCss(outDouble, "css", { quotes: "single" });
     expect(outSingle).toContain("url('font.woff2') format('woff2'), url(https://example.com/a.png)");
   });
+
+  it("keeps SCSS // comments safe under cssRules: collapse and preserves unbalanced ) in multiline custom properties", async () => {
+    const scssWithLineComment = [
+      ".a {",
+      "  padding: 10px // top",
+      "    20px;",
+      "  color: red // end",
+      "  ;",
+      "}",
+      "$map: (",
+      "  a: 1, // one",
+      "  b: 2",
+      ");",
+      ""
+    ].join("\n");
+
+    const collapsed = await formatCss(scssWithLineComment, "scss", {
+      lineBreaks: { ...BUILT_IN_DEFAULTS.lineBreaks, cssRules: "collapse" }
+    });
+    expect(collapsed).toContain("// top\n");
+    expect(collapsed).toContain("20px;");
+    expect(collapsed).toContain("color: red // end\n");
+    expect(collapsed).toContain(";");
+    expect(collapsed).toContain("// one\n");
+    expect(
+      await formatCss(collapsed, "scss", {
+        lineBreaks: { ...BUILT_IN_DEFAULTS.lineBreaks, cssRules: "collapse" }
+      })
+    ).toBe(collapsed);
+
+    const unbalancedCss = [
+      ".a {",
+      "  --raw:",
+      "    ) foo;",
+      "  --raw-after: alpha",
+      "    ) beta;",
+      "}",
+      ""
+    ].join("\n");
+
+    const formattedUnbalanced = await formatCss(unbalancedCss, "css");
+    expect(formattedUnbalanced).toContain(") foo;");
+    expect(formattedUnbalanced).toContain("alpha");
+    expect(formattedUnbalanced).toContain(") beta;");
+    expect(await formatCss(formattedUnbalanced, "css")).toBe(formattedUnbalanced);
+  });
 });
