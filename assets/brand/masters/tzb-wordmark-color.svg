@@ -1,0 +1,25 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 545 198" width="545" height="198" role="img" aria-labelledby="title">
+  <title id="title">The Zone Beautiful — Wordmark</title>
+  <g id="wordmark">
+    <g transform="translate(24 24) scale(0.8)">
+      <path fill="#0F0F12" transform="translate(0 0)" d="M 0 0 H 64 V 16 H 41 V 100 H 23 V 16 H 0 Z"/>
+      <path fill="#0F0F12" transform="translate(78 0)" d="M 0 0 H 18 V 42 H 50 V 0 H 68 V 100 H 50 V 58 H 18 V 100 H 0 Z"/>
+      <path fill="#0F0F12" transform="translate(164 0)" d="M 0 0 H 58 V 16 H 18 V 42 H 50 V 58 H 18 V 84 H 58 V 100 H 0 Z"/>
+      <path fill="#0F0F12" transform="translate(264 0)" d="M 0 0 H 84 V 16 L 16 84 H 84 V 100 H 0 V 76 L 60 16 H 0 Z"/>
+      <path fill="#0F0F12" fill-rule="evenodd" transform="translate(362 0)" d="M 42 -2 A 42 52 0 1 1 41.99 -2 Z M 42 14 A 24 36 0 1 0 42.01 14 Z"/>
+      <path fill="#0F0F12" transform="translate(464 0)" d="M 0 0 H 18 L 63 78 V 0 H 81 V 100 H 63 L 18 22 V 100 H 0 Z"/>
+      <path fill="#0F0F12" transform="translate(563 0)" d="M 0 0 H 58 V 16 H 18 V 42 H 50 V 58 H 18 V 84 H 58 V 100 H 0 Z"/>
+    </g>
+    <g transform="translate(24 126) scale(0.48)">
+      <path fill="#C8102E" fill-rule="evenodd" transform="translate(0 0)" d="M 0 0 H 38 A 24 24 0 0 1 38 48 H 40 A 26 26 0 0 1 40 100 H 0 Z M 18 15 V 41 H 35 A 13 13 0 0 0 35 15 Z M 18 57 V 85 H 37 A 14 14 0 0 0 37 57 Z"/>
+      <path fill="#C8102E" transform="translate(132 0)" d="M 0 0 H 58 V 16 H 18 V 42 H 50 V 58 H 18 V 84 H 58 V 100 H 0 Z"/>
+      <path fill="#C8102E" fill-rule="evenodd" transform="translate(248 0)" d="M 27 0 H 45 L 72 100 H 54 L 48 76 H 24 L 18 100 H 0 Z M 36 18 L 25 60 H 47 Z"/>
+      <path fill="#C8102E" transform="translate(380 0)" d="M 0 0 H 18 V 66 A 17 20 0 0 0 52 66 V 0 H 70 V 66 A 35 36 0 0 1 0 66 Z"/>
+      <path fill="#C8102E" transform="translate(510 0)" d="M 0 0 H 64 V 16 H 41 V 100 H 23 V 16 H 0 Z"/>
+      <path fill="#C8102E" transform="translate(642 0)" d="M 0 0 H 18 V 100 H 0 Z"/>
+      <path fill="#C8102E" transform="translate(730 0)" d="M 0 0 H 56 V 16 H 18 V 44 H 48 V 60 H 18 V 100 H 0 Z"/>
+      <path fill="#C8102E" transform="translate(848 0)" d="M 0 0 H 18 V 66 A 17 20 0 0 0 52 66 V 0 H 70 V 66 A 35 36 0 0 1 0 66 Z"/>
+      <path fill="#C8102E" transform="translate(980 0)" d="M 0 0 H 18 V 84 H 56 V 100 H 0 Z"/>
+    </g>
+  </g>
+</svg>

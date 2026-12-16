@@ -1,0 +1,7 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 256 256" width="256" height="256"><title>The Zone Beautiful</title><rect width="256" height="256" rx="57.6" fill="#0F0F12"/><g transform="translate(37.25 37.25) scale(0.709)" fill="#FFFFFF">
+  <title id="title">The Zone Beautiful — Symbol (Small Size)</title>
+  <g id="symbol">
+    <path fill="#FFFFFF" fill-rule="evenodd" d="M 44 16 H 240 V 136 L 136 240 H 16 V 44 Z M 48 48 H 204 V 84 L 116 172 H 144 V 208 H 48 V 180 L 144 84 H 48 Z"/>
+    <path fill="#FFFFFF" d="M 240 164 V 240 H 164 Z"/>
+  </g>
+</g></svg>

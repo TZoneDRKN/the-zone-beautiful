@@ -1,0 +1,46 @@
+{
+  "brand": "The Zone Beautiful",
+  "tagline": "Code formatting that respects your line breaks",
+  "brief": "An independent, Prettier-free multi-language code formatter, CLI (tzone-beautiful / tzb), and VS Code extension that preserves intentional manual line breaks.",
+  "adjectives": [
+    "precise",
+    "sovereign",
+    "intentional",
+    "disciplined",
+    "refined"
+  ],
+  "criteria": "Distinct from rainbow formatter clichés, legible at 16 px in VS Code and browser tabs, works in pure monochrome, pairs Ink Black with Primary Crimson.",
+  "industry": "software",
+  "nav": [
+    "Docs",
+    "VS Code",
+    "GitHub"
+  ],
+  "brand_color": "#C8102E",
+  "tile_color": "#0F0F12",
+  "greyscale": false,
+  "designer": "The Zone Beautiful Brand Studio",
+  "round": 2,
+  "concepts": [
+    {
+      "name": "A3 · Monolith (Approved)",
+      "symbol": "../masters/tzb-symbol-color.svg",
+      "lockup": "../masters/tzb-lockup-horizontal-color.svg",
+      "symbol_on_tile": "../masters/tzb-symbol-dark.svg",
+      "lockup_on_dark": "../masters/tzb-lockup-horizontal-dark.svg",
+      "tile_color": "#0F0F12",
+      "idea": "A precision-machined chamfered black monolith with a negative-space Z carved cleanly through it and a 45° crimson corner return.",
+      "rationale": [
+        "Instant recognition as a VS Code Marketplace icon, terminal badge, and 16 px favicon",
+        "True fill-rule=\"evenodd\" negative space works reliably in full color, reversed, and pure 1-color monochrome",
+        "Custom geometric wordmark (zero <text> dependency) echoes the exact 45° angle of the Monolith"
+      ]
+    }
+  ],
+  "recommendation": "Approved direction A3 · Monolith — full production kit delivered across VS Code extension assets, web icons, lockups, and brand guidelines.",
+  "next_steps": [
+    "Publish updated VS Code extension icon (packages/vscode-extension/assets/icon.png)",
+    "Reference horizontal or stacked lockup in README.md and docs",
+    "Run a formal trademark search before commercial registration"
+  ]
+}

@@ -1,0 +1,7 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 256 256" width="256" height="256" role="img" aria-labelledby="title">
+  <title id="title">The Zone Beautiful — Symbol (Dark Background)</title>
+  <g id="symbol">
+    <path fill="#FFFFFF" fill-rule="evenodd" d="M 53 25 H 231 V 143 L 143 231 H 25 V 53 Z M 55 55 H 197 V 89 L 117 169 H 153 V 201 H 55 V 175 L 141 89 H 55 Z"/>
+    <path fill="#C8102E" d="M 231 169 V 231 H 169 Z"/>
+  </g>
+</svg>
