@@ -1,0 +1,118 @@
+name: Release
+
+on:
+  push:
+    tags:
+      - "v[0-9]+.[0-9]+.[0-9]+"
+
+permissions: {}
+
+jobs:
+  build-and-verify:
+    name: Build, test, and package VSIX
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+    outputs:
+      version: ${{ steps.check-version.outputs.version }}
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Setup Node.js 22
+        uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+
+      - name: Verify tag matches package.json version
+        id: check-version
+        shell: bash
+        run: |
+          TAG_VERSION="${GITHUB_REF_NAME#v}"
+          PKG_VERSION="$(node -p "require('./package.json').version")"
+          if [ "$TAG_VERSION" != "$PKG_VERSION" ]; then
+            echo "Tag version ($TAG_VERSION) does not match package.json version ($PKG_VERSION)"
+            exit 1
+          fi
+          echo "version=$PKG_VERSION" >> "$GITHUB_OUTPUT"
+
+      - name: Install dependencies
+        run: npm ci
+
+      - name: Typecheck monorepo
+        run: npm run typecheck
+
+      - name: Typecheck VS Code extension
+        run: npx tsc -p packages/vscode-extension/tsconfig.json
+
+      - name: Build bundles
+        run: npm run build
+
+      - name: Run test suite
+        run: npm test
+
+      - name: Audit and package .vsix release
+        run: npm run audit:release
+
+      - name: Run VS Code Extension Host E2E tests
+        run: xvfb-run -a npm run test:e2e
+
+      - name: Upload audited VSIX artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: vsix-package
+          path: packages/vscode-extension/the-zone-beautiful-${{ steps.check-version.outputs.version }}.vsix
+          if-no-files-found: error
+          retention-days: 7
+
+  publish-marketplace:
+    name: Publish to Visual Studio Marketplace (OIDC)
+    needs: build-and-verify
+    runs-on: ubuntu-latest
+    permissions:
+      id-token: write
+      contents: read
+
+    steps:
+      - name: Download audited VSIX artifact
+        uses: actions/download-artifact@v4
+        with:
+          name: vsix-package
+          path: vsix
+
+      - name: Setup Node.js 22
+        uses: actions/setup-node@v4
+        with:
+          node-version: 22
+
+      - name: Publish VSIX via Trusted Publishing (OIDC)
+        env:
+          VERSION: ${{ needs.build-and-verify.outputs.version }}
+        run: npx --yes @vscode/vsce@4.1.1 publish --oidc --packagePath "vsix/the-zone-beautiful-${VERSION}.vsix"
+
+  github-release:
+    name: Create GitHub Release
+    needs: [build-and-verify, publish-marketplace]
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+
+    steps:
+      - name: Download audited VSIX artifact
+        uses: actions/download-artifact@v4
+        with:
+          name: vsix-package
+          path: vsix
+
+      - name: Create GitHub Release with VSIX asset
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          VERSION: ${{ needs.build-and-verify.outputs.version }}
+        run: |
+          gh release create "${GITHUB_REF_NAME}" \
+            "vsix/the-zone-beautiful-${VERSION}.vsix" \
+            --repo "${GITHUB_REPOSITORY}" \
+            --title "The Zone Beautiful ${GITHUB_REF_NAME}" \
+            --generate-notes
