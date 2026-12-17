@@ -7,6 +7,7 @@ import {
   indent,
   join,
   line,
+  lineSuffixBoundary,
   softline,
   verbatim,
   type Doc
@@ -56,6 +57,9 @@ function canFlattenBinaryLeft(
     return false;
   }
   if (parent.type === "BinaryExpression" && parent.operator === "**") {
+    return false;
+  }
+  if (ctx.inForInitializer && left.type === "BinaryExpression" && left.operator === "in") {
     return false;
   }
   if (left.type === "LogicalExpression" && parent.type === "LogicalExpression") {
@@ -174,13 +178,13 @@ export function printExpressionOrHelper(
   }
 
   const doc = printNodeCore(node, ctx, file, parent);
-  if (t.isExpression(node) && needsParens(node, parent, key)) {
+  if (t.isExpression(node) && needsParens(node, parent, key, ctx.inForInitializer)) {
     return withComments(node, concat(["(", doc, ")"]), ctx);
   }
   return withComments(node, doc, ctx);
 }
 
-function printNodeCore(node: t.Node, ctx: JsPrintContext, file: t.File, parent?: t.Node): Doc {
+export function printNodeCore(node: t.Node, ctx: JsPrintContext, file: t.File, parent?: t.Node): Doc {
   switch (node.type) {
     case "Identifier": {
       const parts: Doc[] = [];
@@ -234,7 +238,7 @@ function printNodeCore(node: t.Node, ctx: JsPrintContext, file: t.File, parent?:
         parts.push(raw.includes("\n") ? verbatim(raw) : raw);
         const expr = node.expressions[i];
         if (expr) {
-          parts.push("${", ctx.printNode(expr, node), "}");
+          parts.push("${", ctx.printNode(expr, node), lineSuffixBoundary, "}");
         }
       }
       parts.push("`");
@@ -402,11 +406,14 @@ function printNodeCore(node: t.Node, ctx: JsPrintContext, file: t.File, parent?:
     case "ArrowFunctionExpression": {
       const prefix = node.async ? "async " : "";
       const typeParams = node.typeParameters ? ctx.printNode(node.typeParameters, node) : "";
+      const firstParam = node.params[0];
       const canOmitParens =
         node.params.length === 1 &&
-        node.params[0]!.type === "Identifier" &&
-        !node.params[0]!.typeAnnotation &&
-        !node.params[0]!.optional &&
+        firstParam?.type === "Identifier" &&
+        !firstParam.typeAnnotation &&
+        !firstParam.optional &&
+        !ctx.attachments.leading.get(firstParam)?.length &&
+        !ctx.attachments.trailing.get(firstParam)?.length &&
         !node.returnType &&
         !node.typeParameters;
 
@@ -490,14 +497,15 @@ function printNodeCore(node: t.Node, ctx: JsPrintContext, file: t.File, parent?:
       return printClassLike(node, ctx);
 
     case "ClassMethod":
-    case "ClassPrivateMethod": {
+    case "ClassPrivateMethod":
+    case "TSDeclareMethod": {
       const parts: Doc[] = [];
       if (node.decorators && node.decorators.length > 0) {
         for (const dec of node.decorators) {
           parts.push(withComments(dec, ["@", ctx.printNode(dec.expression, dec)], ctx), hardline);
         }
       }
-      const accessibility = node.accessibility ?? node.access;
+      const accessibility = node.accessibility ?? ("access" in node ? node.access : undefined);
       if (accessibility) parts.push(`${accessibility} `);
       if (node.static) parts.push("static ");
       if (node.abstract) parts.push("abstract ");
@@ -515,7 +523,9 @@ function printNodeCore(node: t.Node, ctx: JsPrintContext, file: t.File, parent?:
       parts.push(
         printFunctionParamsDoc(node.params, ctx, node),
         node.returnType ? ctx.printNode(node.returnType, node) : "",
-        printBodyWithBraces(node.body, ctx)
+        node.type === "TSDeclareMethod"
+          ? (statementNeedsSemicolon(node, ctx) ? ";" : "")
+          : printBodyWithBraces(node.body, ctx)
       );
       return concat(parts);
     }

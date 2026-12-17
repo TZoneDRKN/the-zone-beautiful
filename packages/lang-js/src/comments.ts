@@ -184,7 +184,11 @@ export function attachCommentsSingleOwner(file: t.File): {
     const tokensAfter =
       following !== undefined ? getTokensBetween(tokens, cEnd, following.start ?? 0) : [];
 
-    const hasSepBefore = tokensBefore.some((tok) => SEPARATOR_LABELS.has(tok.type.label ?? ""));
+    const isAliasedSpecifier = t.isImportSpecifier(enclosing) || t.isExportSpecifier(enclosing);
+    const hasSepBefore = tokensBefore.some((tok) =>
+      SEPARATOR_LABELS.has(tok.type.label ?? "") ||
+      (isAliasedSpecifier && tok.type.label === "name" && tok.value === "as")
+    );
     const hasOpeningBefore = tokensBefore.some((tok) => OPENING_DELIM_LABELS.has(tok.type.label ?? ""));
     const hasClosingBefore = tokensBefore.some((tok) =>
       CLOSING_DELIM_LABELS.has(tok.type.label ?? "")
@@ -199,7 +203,10 @@ export function attachCommentsSingleOwner(file: t.File): {
       preceding.loc !== undefined &&
       preceding.loc.end.line === cLine;
 
-    if (preceding !== undefined && sameLineAsPreceding && !hasSepBefore && !hasClosingBefore) {
+    const afterArrayComma = comment.type === "CommentLine" &&
+      (t.isArrayExpression(enclosing) || t.isArrayPattern(enclosing)) &&
+      tokensBefore.length === 1 && tokensBefore[0]?.type.label === ",";
+    if (preceding !== undefined && sameLineAsPreceding && (!hasSepBefore || afterArrayComma) && !hasClosingBefore) {
       pushComment(attachments.trailing, preceding, comment);
     } else if (following !== undefined && !hasClosingAfter) {
       pushComment(attachments.leading, following, comment);

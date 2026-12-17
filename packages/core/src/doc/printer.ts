@@ -1,3 +1,4 @@
+import { REGEX_PREV_KEYWORDS } from "../quotes/helpers.js";
 import type {
   Doc,
   FillDoc,
@@ -293,15 +294,10 @@ function hasOpenLineComment(pieces: readonly OutputPiece[]): boolean {
       return true;
     } else if (ch === "/" && next !== undefined) {
       // Skip regex literals like /'/ so quotes inside regexes don't mask a trailing // comment
-      let prevSig = "";
-      for (let p = i - 1; p >= 0; p--) {
-        const pc = lineText[p]!;
-        if (pc !== " " && pc !== "\t") {
-          prevSig = pc;
-          break;
-        }
-      }
-      if (prevSig === "" || "(=,[!&|?:;~+*%^<>/{}".includes(prevSig)) {
+      const prefix = lineText.slice(0, i).trimEnd();
+      const prevSig = prefix.at(-1) ?? "";
+      const prevWord = /[\w$]+$/.exec(prefix)?.[0] ?? "";
+      if (prevSig === "" || "(=,[!&|?:;~+*%^<>/{}".includes(prevSig) || REGEX_PREV_KEYWORDS.has(prevWord)) {
         let j = i + 1;
         let inClass = false;
         let closedRegex = false;
@@ -828,7 +824,9 @@ export function printDocToString(
       return;
     }
     if (pendingInitialIndent.length > 0) {
-      pieces.push({ text: pendingInitialIndent, verbatim: false });
+      if (!isVerbatim || !/^\r?\n/.test(text)) {
+        pieces.push({ text: pendingInitialIndent, verbatim: false });
+      }
       pendingInitialIndent = "";
     }
     pieces.push({ text, verbatim: isVerbatim });

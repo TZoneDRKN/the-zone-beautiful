@@ -101,9 +101,17 @@ function leftmostUnwrappedNode(node: t.Node): t.Node {
 }
 
 /** Determines whether an expression requires parentheses inside its parent AST node. */
-export function needsParens(node: t.Expression | t.TSType, parent?: t.Node, key?: string): boolean {
+export function needsParens(
+  node: t.Expression | t.TSType,
+  parent?: t.Node,
+  key?: string,
+  inForInitializer = false
+): boolean {
   if (!parent) {
     return false;
+  }
+  if (inForInitializer && node.type === "BinaryExpression" && node.operator === "in") {
+    return true;
   }
 
   // Object literal or function expression at start of ExpressionStatement / ArrowFunction body
@@ -432,10 +440,6 @@ export function needsParens(node: t.Expression | t.TSType, parent?: t.Node, key?
     }
   }
 
-  if (node.type === "BinaryExpression" && node.operator === "in" && parent.type === "ForStatement" && key === "init") {
-    return true;
-  }
-
   // TSUnionType / TSIntersectionType / TSFunctionType / TSConditionalType precedence in TS type operators
   if (
     (node.type === "TSUnionType" ||
@@ -462,7 +466,8 @@ export function needsParens(node: t.Expression | t.TSType, parent?: t.Node, key?
     (node.type === "TSFunctionType" ||
       node.type === "TSConstructorType" ||
       node.type === "TSConditionalType") &&
-    (parent.type === "TSUnionType" || parent.type === "TSIntersectionType")
+    (parent.type === "TSUnionType" || parent.type === "TSIntersectionType" ||
+      (parent.type === "TSConditionalType" && (key === "checkType" || key === "extendsType")))
   ) {
     return true;
   }

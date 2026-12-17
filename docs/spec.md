@@ -577,7 +577,7 @@ return <div className={styles.wrapper}>
 - **Constructs Covered:**
   - Rules, nested rules, parent selector `&`, comma-separated selector lists (respecting `lineBreaks.cssRules` `"preserve" | "collapse" | "expand"`).
   - Declarations (`prop: value !important`): **always terminate every declaration with `;`** (including the final declaration in a block). Support custom properties (`--var`) and multi-line value lists (`box-shadow`, `font-family`, gradients, CSS grid templates) preserving manual breaks under `"preserve"`.
-  - **Raw Value/Selector Comment Preservation & Safe Tokenization:** Read `raws.selector.raw`, `raws.value.raw`, and `raws.params.raw` (falling back to `.selector`/`.value`/`.params`) and tokenize values/selectors with a balanced CSS/SCSS tokenizer (`postcss-value-parser` + `#{...}` interpolation awareness) so inline comments inside selectors/values/at-rule params are counted and preserved, and `url(...)` / `#{...}` expressions are never corrupted.
+  - **Raw Value/Selector Comment Preservation & Safe Tokenization:** Read `raws.selector.raw`, `raws.value.raw`, and `raws.params.raw` (falling back to `.selector`/`.value`/`.params`). Use the internal CSS/SCSS tokenizer to preserve comments, balanced `url(...)` values, and `#{...}` interpolation.
   - SCSS-specific: `//` single-line comments, `/* */` block comments, `$variables`, `$maps: (...)`, `@mixin`, `@include`, `@use`, `@forward`, `@if`/`@else`, `@each`, `@for`, `@while`, and `#{...}` interpolations. Under `placeOpenBraceOnNewLine: true`, `@else` breaks onto a new line (`}\n@else\n{`).
   - Options honored: `tabWidth`, `useTabs`, `printWidth`, `quotes`, `placeOpenBraceOnNewLine`, `maxBlankLines`, `preserveEdgeBlankLines`, `/* tzone-ignore */`, and `/* tzone-ignore-start */` .. `/* tzone-ignore-end */`.
 - **Re-Parse Guard:** Re-parse output with the same `postcss` / `postcss-scss` parser and verify AST validity + exact comment count parity (including inline comments inside `raws`).
@@ -641,10 +641,11 @@ Options:
   - `onCommand:theZoneBeautiful.setDefaultFormatter`
   - `onCommand:theZoneBeautiful.createConfigFile`
   - `onCommand:theZoneBeautiful.showOutput`
+  - `onCommand:theZoneBeautiful.resetQuotePreferences`
 - **Contributions:**
   - `contributes.configuration`: All V1 formatting options (`theZoneBeautiful.*` and `theZoneBeautiful.lineBreaks.*`) plus operational extension settings (`theZoneBeautiful.enable`, `theZoneBeautiful.debugLogs`, `theZoneBeautiful.configPath`, `theZoneBeautiful.ignorePath`).
   - `contributes.jsonValidation`: Maps `fileMatch: [".tzonebeautiful.json", ".tzonebeautiful.jsonc"]` to `./schemas/tzonebeautiful.schema.json`.
-  - `contributes.commands`: Four user-facing commands listed above.
+  - `contributes.commands`: Five user-facing commands listed above.
 
 ### 7.2 Formatting Providers & Range Formatting
 1. **`DocumentFormattingEditProvider`:**

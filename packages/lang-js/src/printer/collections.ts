@@ -29,6 +29,7 @@ export interface DelimitedListOptions<TItem extends t.Node> {
   readonly bracketSpacing: boolean;
   readonly trailingCommaCategory: "es5" | "all" | "none";
   readonly containerNode: t.Node;
+  readonly groupId?: symbol | undefined;
   readonly printItem: (item: TItem, index: number) => Doc;
   readonly canHaveTrailingComma?: (lastItem: TItem) => boolean;
 }
@@ -197,7 +198,7 @@ export function printDelimitedList<TItem extends t.Node>(
     indent([outerBreakPad, ...itemDocs, commaDoc, danglingDoc]),
     opts.bracketSpacing ? line : softline,
     closeDelim
-  ]);
+  ], { id: opts.groupId });
 }
 
 function getAlignableKeyWidth(
@@ -254,6 +255,7 @@ export function printFunctionParamsDoc(
     | t.ClassMethod
     | t.ClassPrivateMethod
     | t.ObjectMethod
+    | t.TSDeclareMethod
 ): Doc {
   if (params.length === 0) {
     return printEmptyContainer("(", ")", parent, ctx);
@@ -263,7 +265,8 @@ export function printFunctionParamsDoc(
   const openIdx = ctx.source.indexOf("(", searchFrom);
   const openEnd = openIdx >= 0 ? openIdx + 1 : searchFrom + 1;
   const lastParamEnd = params[params.length - 1]?.end ?? openEnd;
-  const closeLimit = parent.returnType?.start ?? parent.body.start ?? parent.end ?? lastParamEnd;
+  const bodyStart = "body" in parent ? parent.body.start : undefined;
+  const closeLimit = parent.returnType?.start ?? bodyStart ?? parent.end ?? lastParamEnd;
   const closeIdx = closeLimit > lastParamEnd ? ctx.source.lastIndexOf(")", closeLimit - 1) : -1;
   const closeStart = closeIdx >= lastParamEnd ? closeIdx : closeLimit;
   return printDelimitedList(
@@ -288,7 +291,7 @@ export function printObjectMemberWithKey(
   prop: t.Node,
   siblings: readonly t.Node[],
   isObjectExpression: boolean,
-  padSpaces: string,
+  padding: Doc,
   alignMode: "none" | "colon" | "value",
   ctx: JsPrintContext
 ): Doc | undefined {
@@ -325,12 +328,9 @@ export function printObjectMemberWithKey(
     }
 
     const valDoc = ctx.printNode(prop.value, prop);
-    if (padSpaces.length > 0 && alignMode !== "none") {
-      return alignMode === "colon"
-        ? concat([keyDoc, padSpaces, ": ", valDoc])
-        : concat([keyDoc, ": ", padSpaces, valDoc]);
-    }
-    return concat([keyDoc, ": ", valDoc]);
+    return alignMode === "colon"
+      ? concat([keyDoc, padding, ": ", valDoc])
+      : concat([keyDoc, ": ", padding, valDoc]);
   }
 
   if (prop.type === "ObjectMethod") {
@@ -391,34 +391,15 @@ export function printObjectLike(
       closeStart = foundClose;
     }
   }
-  const firstStart = props[0]!.start ?? node.start ?? 0;
-  const lastEnd = props[props.length - 1]!.end ?? closeStart;
-  const hasSourceBreak =
-    hasLineBreakBetween(ctx.source, openEnd, firstStart) ||
-    hasLineBreakBetween(ctx.source, firstStart, lastEnd) ||
-    hasLineBreakBetween(ctx.source, lastEnd, closeStart);
-
-  const estimatedFlatWidth =
-    props.reduce((acc, p, idx) => {
-      const spanLen =
-        typeof p.start === "number" && typeof p.end === "number" ? p.end - p.start : 8;
-      return acc + spanLen + (idx > 0 ? 2 : 0);
-    }, 2 + (ctx.config.bracketSpacing ? 2 : 0));
-
-  const willBreak =
-    ctx.config.lineBreaks.objectLiteral === "expand" ||
-    (ctx.config.lineBreaks.objectLiteral === "preserve" && hasSourceBreak) ||
-    estimatedFlatWidth > ctx.config.printWidth;
-
-  // Compute partition max key widths when multiline & alignMode !== "none"
+  const groupId = alignMode === "none" ? undefined : Symbol();
   const keyWidths: Array<number | undefined> = props.map((p) =>
-    willBreak && alignMode !== "none" && p.type === "ObjectProperty"
+    alignMode !== "none" && p.type === "ObjectProperty"
       ? getAlignableKeyWidth(p, ctx, props, isObjectExpression)
       : undefined
   );
 
   const partitionMaxWidths: Array<number> = new Array(props.length).fill(0);
-  if (willBreak && alignMode !== "none") {
+  if (alignMode !== "none") {
     let i = 0;
     while (i < props.length) {
       if (keyWidths[i] === undefined) {
@@ -460,16 +441,19 @@ export function printObjectLike(
       bracketSpacing: ctx.config.bracketSpacing,
       trailingCommaCategory: "es5",
       containerNode: node,
+      groupId,
       canHaveTrailingComma: (last) => last.type !== "RestElement",
       printItem: (prop, idx) => {
         const kw = keyWidths[idx];
         const maxW = partitionMaxWidths[idx] ?? 0;
-        const padSpaces = kw !== undefined && maxW > kw ? " ".repeat(maxW - kw) : "";
+        const padding = kw !== undefined && maxW > kw
+          ? ifBreak(" ".repeat(maxW - kw), "", { groupId })
+          : "";
         const memberDoc = printObjectMemberWithKey(
           prop,
           props,
           isObjectExpression,
-          padSpaces,
+          padding,
           alignMode,
           ctx
         );

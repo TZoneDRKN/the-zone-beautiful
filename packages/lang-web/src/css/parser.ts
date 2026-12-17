@@ -127,23 +127,27 @@ export function countRawCssComments(raw: string | undefined, isScss: boolean): n
     ) {
       i += 4;
       let urlQuote: string | null = null;
-      while (i < raw.length) {
+      let parenDepth = 1;
+      while (i < raw.length && parenDepth > 0) {
         const uCh = raw[i];
+        if (uCh === "\\") {
+          i += 2;
+          continue;
+        }
         if (urlQuote) {
-          if (uCh === "\\") {
-            i += 2;
-            continue;
-          }
           if (uCh === urlQuote) {
             urlQuote = null;
           }
+        } else if (uCh === "/" && raw[i + 1] === "*") {
+          const end = raw.indexOf("*/", i + 2);
+          i = end === -1 ? raw.length : end + 2;
+          continue;
+        } else if (uCh === "'" || uCh === '"') {
+          urlQuote = uCh;
+        } else if (uCh === "(") {
+          parenDepth++;
         } else {
-          if (uCh === "'" || uCh === '"') {
-            urlQuote = uCh;
-          } else if (uCh === ")") {
-            i++;
-            break;
-          }
+          if (uCh === ")") parenDepth--;
         }
         i++;
       }
@@ -213,6 +217,7 @@ function findDisallowedLineComment(source: string): { line: number; column: numb
   let i = 0;
   let line = 1;
   let lineStart = 0;
+  let statementStart = 0;
   let inSingle = false;
   let inDouble = false;
 
@@ -324,14 +329,19 @@ function findDisallowedLineComment(source: string): { line: number; column: numb
     }
 
     if (ch === "/" && next === "/") {
-      // Allow URI schemes such as https://example.com in unquoted custom properties
-      if (i > 0 && source[i - 1] === ":") {
+      // A declaration colon is distinct from the colon in a URI within its value.
+      const declarationPrefix = source.slice(statementStart, i);
+      if (/^\s*[\w-]+\s*:[\s\S]*?(?<![\w+.-])[A-Za-z][A-Za-z0-9+.-]*:$/.test(declarationPrefix) &&
+        source[i + 2] !== undefined && !/\s/.test(source[i + 2]!)) {
         i += 2;
         continue;
       }
       return { line, column: i - lineStart + 1 };
     }
 
+    if (ch === "{" || ch === "}" || ch === ";") {
+      statementStart = i + 1;
+    }
     i++;
   }
 

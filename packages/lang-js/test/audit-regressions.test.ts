@@ -47,6 +47,82 @@ async function runFormat(
 }
 
 describe("Deep audit JS/JSX/TS/TSX regression suite", () => {
+  it("keeps trailing line comments on their items when collapsing arrays and chains", async () => {
+    const lineBreaks = {
+      ...BUILT_IN_DEFAULTS.lineBreaks,
+      arrayLiteral: "collapse" as const,
+      methodChains: "collapse" as const
+    };
+    expect(await runFormat("const a = [\n  1, // first\n  2, // second\n];", { lineBreaks }))
+      .toContain("1, // first\n    2, // second\n");
+    expect(await runFormat("items\n  .filter(fn) // first\n  .map(g) // second\n  .slice(0);", { lineBreaks }))
+      .toContain(".filter(fn) // first\n    .map(g) // second\n    .slice(0)");
+    expect(await runFormat("items\n  // lead\n  .filter // trail\n  (fn)\n  .map(g);", { lineBreaks }))
+      .toContain("// lead\n    .filter // trail\n    (fn)");
+  });
+
+  it("keeps own-line comments from swallowing template and array delimiters", async () => {
+    expect(await runFormat("const s = `${x\n// note\n}`;")).toContain("${x\n// note\n}");
+    expect(await runFormat("const a = [\n  1\n  // note\n  , 2\n];"))
+      .toContain("1,\n    // note\n    2");
+  });
+
+  it("prints comments on both shorthand and explicitly aliased specifier names", async () => {
+    const source = [
+      "import { x /* imported */ as x, /* shorthand */ y } from 'mod';",
+      "export { x /* local */ as /* exported */ x, y /* shorthand export */ };"
+    ].join("\n");
+    const out = await runFormat(source);
+    expect(out).toContain("x /* imported */ as x, /* shorthand */ y");
+    expect(out).toContain("x /* local */ as /* exported */ x, y /* shorthand export */");
+  });
+
+  it("retains a line break after the last JSX attribute and parens around commented arrow parameters", async () => {
+    expect(await runFormat(
+      'const el = <div\n  a="1" // note\n/>;', { bracketSameLine: true }, "typescriptreact", "test.tsx"
+    )).toContain('a="1" // note\n/>');
+    expect(await runFormat("const f = (x // note\n) => x;", { arrowParens: "avoid" }))
+      .toContain("(\n    x // note\n) => x");
+  });
+
+  it("preserves conditional type operands and the NoIn grammar of for initializers", async () => {
+    const out = await runFormat([
+      "for (x = (a in b); ; ) {}",
+      "for (let x = a || (b in c); ; ) {}",
+      "for (use(a in b); ; ) {}",
+      "for (const x = () => (a in b); ; ) {}",
+      "type T = (A extends B ? C : D) extends (E extends F ? G : H) ? I : J;",
+      "type U = (() => void) extends (new () => Foo) ? 1 : 0;"
+    ].join("\n"));
+    expect(out).toContain("for (x = (a in b); ; )");
+    expect(out).toContain("for (let x = a || (b in c); ; )");
+    expect(out).toContain("for (use(a in b); ; )");
+    expect(out).toContain("for (const x = () => (a in b); ; )");
+    expect(out).toContain("(A extends B ? C : D) extends (E extends F ? G : H)");
+    expect(out).toContain("(() => void) extends (new () => Foo)");
+  });
+
+  it("places legacy decorators before default exports and defensive semicolons after leading comments", async () => {
+    const decorated = await runFormat("@dec\nexport default class Foo { method(@inject a: string) {} }");
+    expect(decorated).toMatch(/^@dec\nexport default class Foo/);
+    const members = await runFormat("class Foo {\n  a = 1;\n  // note\n  [sym]() {}\n}", { semicolons: "remove" });
+    expect(members).toContain("a = 1\n    // note\n    ;[sym]()");
+  });
+
+  it("formats TS overload and abstract method signatures and aligns only broken objects", async () => {
+    const signatures = await runFormat(
+      "abstract class Foo { public abstract bar(a:number):void; f(a:string):'x'; f(a:string):'x' { return 'x'; } }",
+      { semicolons: "remove", quotes: "double" }
+    );
+    expect(signatures).toContain("public abstract bar(a: number): void\n");
+    expect(signatures).toContain('f(a: string): "x"\n');
+    const options = { printWidth: 40, alignObjectProperties: "colon" as const };
+    expect(await runFormat("const unusuallyLongVariable = { a: 1, longer: 2 };", options))
+      .toContain("a     : 1,\n    longer: 2");
+    expect(await runFormat("const x = { a: 1, longer: 2 };", options))
+      .toContain("{ a: 1, longer: 2 }");
+  });
+
   it("preserves ObjectPattern/ArrayPattern type annotations, optionality, and decorators", async () => {
     const src =
       "function greet({ name }: { name: string }, [x]: number[]) {}\ndeclare function opt({ a }?: { a: number }): void;\n";

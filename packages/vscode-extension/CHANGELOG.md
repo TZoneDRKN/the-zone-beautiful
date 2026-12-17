@@ -1,5 +1,12 @@
 # Changelog
 
+## 0.2.6
+
+- **Format Selection** now handles function declarations with `return` and preserves multiline template content in JavaScript, TypeScript, and embedded scripts.
+- **JavaScript, TypeScript, and JSX** preserve line comments in arrays, chains, specifiers, parameters, and JSX attributes. Formatting also preserves decorators, ASI boundaries, and conditional type precedence, normalizes class method signatures, and aligns object properties when the object wraps.
+- **HTML, CSS, and SCSS** preserve raw fallback text, signed numeric lists, and selector commas after comments. HTML collapse mode respects inline spacing, and quote detection handles module specifiers, JSX type arguments, and SCSS URLs.
+- **Configuration** reports file read failures consistently. The repository README example uses the accepted option names and values.
+
 ## 0.2.5
 
 - **JS/TS/JSX & Module Support:** Added formatting support for TypeScript CommonJS/namespace statements (`TSImportEqualsDeclaration`, `TSExternalModuleReference`, `TSExportAssignment`, `TSNamespaceExportDeclaration`) and `.cjs` top-level `return`, preserved JSX HTML entities and JSX/chain/container comments, tightened `tzone-ignore-start`/`end` scoping, fixed precedence parentheses, ASI safety with `semicolons: "remove"`, sparse arrays, `StaticBlock`, `.d.ts` / `<T,>` TSX generics, and range-formatting snapping to standalone declarations.

@@ -23,6 +23,11 @@ afterEach(() => {
 });
 
 describe("Configuration discovery, validation, overrides & ignore engine", () => {
+  it("reports an explicit config directory as a configuration validation error", async () => {
+    await expect(new ConfigLoader().resolveConfig({ explicitConfigPath: createTempDir() }))
+      .rejects.toBeInstanceOf(ConfigValidationError);
+  });
+
   it("parses .tzonebeautiful.jsonc with comments and /* or // inside override globs", async () => {
     const root = createTempDir();
     mkdirSync(join(root, "src", "components"), { recursive: true });

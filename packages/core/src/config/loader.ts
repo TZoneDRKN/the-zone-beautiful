@@ -121,7 +121,14 @@ export class ConfigLoader {
       return cached.parsed;
     }
 
-    const rawText = (await readFile(absPath, "utf8")).replace(/^\uFEFF/, "");
+    let rawText: string;
+    try {
+      rawText = (await readFile(absPath, "utf8")).replace(/^\uFEFF/, "");
+    } catch (err) {
+      throw new ConfigValidationError(
+        `Unable to read configuration file "${absPath}": ${(err as Error).message}`
+      );
+    }
     const parseErrors: ParseError[] = [];
     const parsedJson: unknown = parseJsonc(rawText, parseErrors, {
       allowTrailingComma: true,

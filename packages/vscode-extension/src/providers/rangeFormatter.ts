@@ -25,22 +25,6 @@ function offsetToPosition(source: string, offset: number): { line: number; char:
   return { line, char: clamped - lineStart };
 }
 
-function reindentFollowingLines(text: string, indentStr: string, eol: "\n" | "\r\n"): string {
-  if (indentStr.length === 0) {
-    return text;
-  }
-  const lines = text.split(/\r\n|\n/);
-  if (lines.length <= 1) {
-    return lines[0] ?? "";
-  }
-  const out = [lines[0] ?? ""];
-  for (let i = 1; i < lines.length; i++) {
-    const lineText = lines[i] ?? "";
-    out.push(lineText.length > 0 ? `${indentStr}${lineText}` : "");
-  }
-  return out.join(eol);
-}
-
 export async function provideRangeEdits(
   doc: DocumentAdapter,
   rangeOffsets: { readonly startOffset: number; readonly endOffset: number },
@@ -107,18 +91,20 @@ export async function provideRangeEdits(
     warnings: [],
     ...(autoQuoteHints !== undefined ? { autoQuoteHints } : {}),
     async formatEmbedded(targetLang, embeddedCode, opts) {
+      const baseIndentLevel = opts?.baseIndentLevel ?? 0;
+      const indentOutput = opts?.indentOutput === true;
       return formatDocument(deps.registry, {
         source: embeddedCode,
         languageId: targetLang,
         filePath: doc.filePath,
         config: {
           ...resolved.config,
-          printWidth: Math.max(
-            40,
-            resolved.config.printWidth - (opts?.baseIndentLevel ?? 0) * resolved.config.tabWidth
-          ),
+          printWidth: indentOutput
+            ? resolved.config.printWidth
+            : Math.max(40, resolved.config.printWidth - baseIndentLevel * resolved.config.tabWidth),
           insertFinalNewline: false
         },
+        ...(indentOutput ? { baseIndentLevel } : {}),
         ...(autoQuoteHints !== undefined || opts?.autoQuoteHints !== undefined
           ? { autoQuoteHints: { ...(autoQuoteHints ?? {}), ...(opts?.autoQuoteHints ?? {}) } }
           : {})
@@ -128,6 +114,7 @@ export async function provideRangeEdits(
 
   let parsed;
   try {
+    await deps.registry.ensureInitialized(plugin);
     parsed = plugin.parse(doc.text, dummyCtx);
   } catch (error) {
     deps.diagnostics?.logInfo(
@@ -153,66 +140,47 @@ export async function provideRangeEdits(
   const eol = detectEndOfLine(doc.text);
   const baseIndentUnit = resolved.config.useTabs ? "\t" : " ".repeat(resolved.config.tabWidth);
   const baseIndentStr = baseIndentUnit.repeat(match.baseIndentLevel);
-  const effectivePrintWidth = Math.max(
-    40,
-    resolved.config.printWidth - match.baseIndentLevel * resolved.config.tabWidth
-  );
+  const startPos = offsetToPosition(doc.text, sliceStart);
 
   const rangeConfig = {
     ...resolved.config,
-    printWidth: effectivePrintWidth,
     insertFinalNewline: false,
     endOfLine: eol === "\r\n" ? ("crlf" as const) : ("lf" as const)
   };
 
-  let formattedReplacement: string;
-  if (match.isExpressionOnly) {
-    const wrapped = `const __tzb_expr__ = ${rawSlice};`;
-    const wrappedRes = await formatDocument(deps.registry, {
-      source: wrapped,
-      languageId: targetLang,
-      filePath: doc.filePath,
-      config: rangeConfig,
-      ...(autoQuoteHints !== undefined ? { autoQuoteHints } : {})
-    });
-    if (!wrappedRes.ok) {
-      return [];
-    }
-    const extracted = wrappedRes.formatted.replace(/^const __tzb_expr__ =\s*/, "").replace(/;$/, "");
-    formattedReplacement = reindentFollowingLines(extracted, baseIndentStr, eol);
-  } else if (match.embedded) {
-    const trimmed = rawSlice.trim();
-    if (trimmed.length === 0) {
-      return [];
-    }
-    const embRes = await formatDocument(deps.registry, {
-      source: trimmed,
-      languageId: targetLang,
-      filePath: doc.filePath,
-      config: rangeConfig,
-      ...(autoQuoteHints !== undefined ? { autoQuoteHints } : {})
-    });
-    if (!embRes.ok) {
-      return [];
-    }
-    const indentedLines = embRes.formatted
-      .split(/\r\n|\n/)
-      .map((line) => (line.length > 0 ? `${baseIndentStr}${line}` : ""))
-      .join(eol);
+  const sliceSource = match.embedded ? rawSlice.trim() : rawSlice;
+  if (match.embedded && sliceSource.length === 0) {
+    return [];
+  }
+  const objectExpression = match.isExpressionOnly && sliceSource.startsWith("{");
+  const sliceResult = await formatDocument(deps.registry, {
+    source: match.isExpressionOnly ? `(${sliceSource});` : sliceSource,
+    languageId: targetLang,
+    filePath: doc.filePath,
+    config: objectExpression ? { ...rangeConfig, printWidth: rangeConfig.printWidth + 2 } : rangeConfig,
+    baseIndentLevel: match.baseIndentLevel,
+    ...(autoQuoteHints !== undefined ? { autoQuoteHints } : {})
+  });
+  if (!sliceResult.ok) {
+    return [];
+  }
+  let formattedReplacement = sliceResult.formatted;
+  if (match.embedded) {
     const parentIndent = baseIndentUnit.repeat(Math.max(0, match.baseIndentLevel - 1));
-    formattedReplacement = `${eol}${indentedLines}${eol}${parentIndent}`;
+    formattedReplacement = `${eol}${formattedReplacement}${eol}${parentIndent}`;
   } else {
-    const sliceRes = await formatDocument(deps.registry, {
-      source: rawSlice,
-      languageId: targetLang,
-      filePath: doc.filePath,
-      config: rangeConfig,
-      ...(autoQuoteHints !== undefined ? { autoQuoteHints } : {})
-    });
-    if (!sliceRes.ok) {
-      return [];
+    if (formattedReplacement.startsWith(baseIndentStr)) {
+      const firstIndent = startPos.char === 0 ? baseIndentStr : "";
+      let body = formattedReplacement.slice(baseIndentStr.length);
+      if (match.isExpressionOnly) {
+        body = body.replace(/;$/, "");
+        if (objectExpression) {
+          if (!body.startsWith("(") || !body.endsWith(")")) return [];
+          body = body.slice(1, -1);
+        }
+      }
+      formattedReplacement = firstIndent + body;
     }
-    formattedReplacement = reindentFollowingLines(sliceRes.formatted, baseIndentStr, eol);
   }
 
   if (formattedReplacement === rawSlice) {
@@ -243,7 +211,6 @@ export async function provideRangeEdits(
   deps.quoteTracker?.updateSnapshotAfterFormat(docKey, doc.languageId, nextFullText);
   deps.diagnostics?.clearStatus();
 
-  const startPos = offsetToPosition(doc.text, sliceStart);
   const subEdits = computeLineEdits(rawSlice, formattedReplacement);
   return subEdits.map((edit) => ({
     startLine: startPos.line + edit.startLine,

@@ -39,7 +39,9 @@ import {
   type HtmlTextNode
 } from "./parser.js";
 
-const RAW_PRESERVE_TAGS = new Set(["pre", "textarea", "code", "kbd", "samp"]);
+const RAW_PRESERVE_TAGS = new Set([
+  "pre", "textarea", "code", "kbd", "samp", "iframe", "noembed", "noframes", "noscript", "xmp"
+]);
 
 const INLINE_TAGS = new Set([
   "a",
@@ -394,6 +396,7 @@ export async function printHtmlToDoc(
       readonly parentWillBreak: boolean;
       readonly isBlockGroup?: boolean | undefined;
       readonly inlineContentSensitive?: boolean | undefined;
+      readonly trimInlineEdges?: boolean | undefined;
       readonly isRoot?: boolean | undefined;
     }
   ): Doc[] => {
@@ -608,8 +611,10 @@ export async function printHtmlToDoc(
             break;
           }
         }
-        const trimLeading = opts.parentWillBreak && (!prevSignificant || sawNewlineSincePrev || !opts.inlineContentSensitive);
-        const trimTrailing = opts.parentWillBreak && (!hasNextSignificant || !opts.inlineContentSensitive);
+        const trimLeading = (opts.trimInlineEdges && !prevSignificant) ||
+          (opts.parentWillBreak && (!prevSignificant || sawNewlineSincePrev || !opts.inlineContentSensitive));
+        const trimTrailing = (opts.trimInlineEdges && !hasNextSignificant) ||
+          (opts.parentWillBreak && (!hasNextSignificant || !opts.inlineContentSensitive));
         out.push(printTextNode(node as HtmlTextNode, trimLeading, trimTrailing));
         prevSignificant = node;
         sawNewlineSincePrev = false;
@@ -742,10 +747,9 @@ export async function printHtmlToDoc(
         shouldBreak = hasSourceBreak && !hasInlineElementChild && !hasInlineTextChild;
         inlineContentSensitive = true;
       } else if (hasInlineElementChild || hasInlineTextChild) {
-        shouldBreak =
-          ctx.config.lineBreaks.htmlElements === "expand" && !hasInlineElementChild
-            ? true
-            : hasSourceBreak;
+        const mode = ctx.config.lineBreaks.htmlElements;
+        shouldBreak = mode !== "collapse" &&
+          ((mode === "expand" && !hasInlineElementChild) || hasSourceBreak);
         inlineContentSensitive = true;
       } else {
         shouldBreak =
@@ -768,6 +772,8 @@ export async function printHtmlToDoc(
       depth: depth + 1,
       parentWillBreak: shouldBreak,
       isBlockGroup: !shouldBreak && !useInlineFlow,
+      trimInlineEdges: sensitivity === "css" && !INLINE_TAGS.has(tagLower) &&
+        ctx.config.lineBreaks.htmlElements === "collapse",
       inlineContentSensitive
     });
 

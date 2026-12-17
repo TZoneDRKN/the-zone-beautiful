@@ -322,9 +322,9 @@ export function printTypeScriptNode(
 
     case "TSConditionalType":
       return concat([
-        ctx.printNode(node.checkType, node),
+        ctx.printNode(node.checkType, node, "checkType"),
         " extends ",
-        ctx.printNode(node.extendsType, node),
+        ctx.printNode(node.extendsType, node, "extendsType"),
         " ? ",
         ctx.printNode(node.trueType, node),
         " : ",
@@ -578,6 +578,9 @@ export function printTypeScriptNode(
       const semi = statementNeedsSemicolon(node as unknown as t.Statement, ctx) ? ";" : "";
       return concat(["export as namespace ", ctx.printNode(node.id, node), semi]);
     }
+
+    case "TSDeclareMethod":
+      return undefined;
 
     default:
       if (node.type.startsWith("TS") && typeof node.start === "number" && typeof node.end === "number") {

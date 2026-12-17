@@ -15,7 +15,6 @@ import {
 import { isIgnoreDirectiveComment } from "../ignore.js";
 import { formatJsxStringLiteral } from "../quotes.js";
 import {
-  formatCommentText,
   printDanglingComments,
   withComments,
   type JsPrintContext
@@ -134,6 +133,9 @@ function printJsxOpening(node: t.JSXOpeningElement, ctx: JsPrintContext): Doc {
   const sep = ctx.config.singleAttributePerLine ? ifBreak(hardline, line) : line;
 
   const closingFlat = node.selfClosing ? " />" : ">";
+  const closingBracket = node.selfClosing ? "/>" : ">";
+  const lastAttrHasLineComment =
+    ctx.attachments.trailing.get(lastAttr)?.some((comment) => comment.type === "CommentLine");
   const closingBreak = ctx.config.bracketSameLine
     ? node.selfClosing
       ? " />"
@@ -145,7 +147,7 @@ function printJsxOpening(node: t.JSXOpeningElement, ctx: JsPrintContext): Doc {
     nameDoc,
     typeArgs,
     indent([line, join(sep, attrDocs)]),
-    ifBreak(closingBreak, closingFlat)
+    lastAttrHasLineComment ? [hardline, closingBracket] : ifBreak(closingBreak, closingFlat)
   ]);
 }
 

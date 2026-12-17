@@ -63,6 +63,38 @@ async function runFormat(
 }
 
 describe("Deep audit HTML/CSS/SCSS regression suite", () => {
+  it.each(["css", "scss"] as const)("preserves signed %s list values and binary additions", async (languageId) => {
+    const { formatted } = await runFormat(".a { margin: +10px +20px; width: calc(10px + 2px); }", languageId);
+    expect(formatted).toContain("margin: +10px +20px;");
+    expect(formatted).toContain("width: calc(10px + 2px);");
+  });
+
+  it("preserves a selector list comma and ignores slashes inside a balanced SCSS URL", async () => {
+    const { formatted } = await runFormat(
+      ".a // first\n, .b { src: url(http://example.com/a(1)//b.svg) format('woff2'); }", "scss"
+    );
+    expect(formatted).toMatch(/\.a \/\/ first\n,\s*\.b/);
+    expect(parseCssSource(formatted, "scss").root.first).toMatchObject({ selector: expect.stringMatching(/\.a\s*,\s*\.b/) });
+    expect(formatted).toContain("url(http://example.com/a(1)//b.svg)");
+  });
+
+  it("rejects line comments after CSS declaration colons while allowing URI schemes in values", async () => {
+    expect(() => parseCssSource(".a { color:// comment\nred; }", "css")).toThrow(/Single-line/);
+    expect((await runFormat(":root { --api: git+https://example.com; }", "css")).formatted)
+      .toContain("--api: git+https://example.com;");
+  });
+
+  it("keeps fallback text in HTML raw-text elements and collapses block edges under CSS sensitivity", async () => {
+    const raw = ["iframe", "noscript", "noembed", "noframes", "xmp"]
+      .map((tag) => `<${tag}><p>fallback</p></${tag}>`);
+    const source = [...raw, "<p>\n  hello <em>world</em> !\n</p>"].join("\n");
+    const { formatted } = await runFormat(source, "html", {
+      lineBreaks: { ...BUILT_IN_DEFAULTS.lineBreaks, htmlElements: "collapse" }
+    });
+    for (const element of raw) expect(formatted).toContain(element);
+    expect(formatted).toContain("<p>hello <em>world</em> !</p>");
+  });
+
   it("H1/H2: formats multiline embedded template literals and block comments idempotently and wraps parent siblings on Pass 1", async () => {
     const tplHtml = "<script>\nconst msg = `line1\nline2`;\n</script>\n";
     const tplOut = await runFormat(tplHtml, "html");

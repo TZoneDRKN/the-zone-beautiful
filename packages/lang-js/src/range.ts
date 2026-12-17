@@ -51,14 +51,7 @@ function hasUnenclosedJump(root: t.Node): boolean {
       if (node.type === "ContinueStatement" && !inLoop && !node.label) {
         return true;
       }
-      if (
-        node.type === "FunctionDeclaration" ||
-        node.type === "FunctionExpression" ||
-        node.type === "ArrowFunctionExpression" ||
-        node.type === "ClassMethod" ||
-        node.type === "ClassPrivateMethod" ||
-        node.type === "ObjectMethod"
-      ) {
+      if (t.isFunction(node)) {
         return false;
       }
     }
@@ -77,7 +70,7 @@ function hasUnenclosedJump(root: t.Node): boolean {
     }
     return false;
   };
-  return visit(root, false, false, false);
+  return visit(root, t.isFunction(root), false, false);
 }
 
 function getDirectChildren(node: t.Node): t.Node[] {

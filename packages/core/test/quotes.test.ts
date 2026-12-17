@@ -132,8 +132,27 @@ describe("scanSourceQuotes lightweight scanner", () => {
 
     const stringAlias = `import { "a-b" as ab } from 'mod';\ndeclare module "foo" { import x from 'bar'; }\nconst s = "str";`;
     const jsRes = scanSourceQuotes(stringAlias, "typescript");
-    expect(jsRes.anchors.jsImports).toBe("single");
-    expect(jsRes.counts.jsImports).toEqual({ single: 2, double: 0 });
+    expect(jsRes.anchors.jsImports).toBe("double");
+    expect(jsRes.counts.jsImports).toEqual({ single: 2, double: 1 });
+  });
+
+  it("classifies import names, attributes, require references, and JSX string type arguments", () => {
+    const source = [
+      'import { "a-b" as ab } from "mod" with { type: \'json\' }',
+      "import fs = require('node:fs')",
+      'export { "a-b" as "a-c" } from "mod"',
+      "const lazy = import('lazy')",
+      'const element = <List<\'a\'> className="b" />'
+    ].join("\n");
+    const { counts } = scanSourceQuotes(source, "typescriptreact");
+    expect(counts.jsImports).toEqual({ single: 2, double: 5 });
+    expect(counts.jsStrings).toEqual({ single: 2, double: 0 });
+    expect(counts.jsxAttributes).toEqual({ single: 0, double: 1 });
+  });
+
+  it("scans quoted URLs and strings after unquoted SCSS URLs", () => {
+    const source = '.a { src: url(https://example.com/f(1)//g.woff2) format(\'woff2\'), url("other"); }';
+    expect(scanSourceQuotes(source, "scss").counts.cssStrings).toEqual({ single: 1, double: 1 });
   });
 });
 

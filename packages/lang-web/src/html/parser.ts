@@ -32,6 +32,9 @@ export class HtmlSyntaxError extends Error {
 }
 
 const XHTML_NS = "http://www.w3.org/1999/xhtml";
+const HTML_RAW_TEXT_ELEMENTS = new Set([
+  "script", "style", "textarea", "title", "iframe", "noembed", "noframes", "noscript", "xmp"
+]);
 
 export const HTML_VOID_ELEMENTS = new Set([
   "area",
@@ -282,13 +285,7 @@ function validateAndCountTree(root: HtmlDocument | HtmlDocumentFragment, source:
 
       if (loc?.endTag) {
         matchedEndOffsets.add(loc.endTag.startOffset);
-        if (
-          loc.startTag &&
-          (tagLower === "script" ||
-            tagLower === "style" ||
-            tagLower === "textarea" ||
-            tagLower === "title")
-        ) {
+        if (loc.startTag && !isForeign && HTML_RAW_TEXT_ELEMENTS.has(tagLower)) {
           rawSpans.push({ start: loc.startTag.endOffset, end: loc.endTag.startOffset });
         }
       }

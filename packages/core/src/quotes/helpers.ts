@@ -1,5 +1,9 @@
 import type { QuoteChoice, QuoteMode } from "../config/types.js";
 
+export const REGEX_PREV_KEYWORDS: ReadonlySet<string> = new Set([
+  "return", "case", "throw", "in", "of", "typeof", "void", "delete", "yield", "await", "else", "do"
+]);
+
 /** Decodes escapes of the enclosing quote character without altering escape intent of other chars. */
 export function decodeOuterQuoteEscapes(innerRaw: string, outerQuote: '"' | "'"): string {
   if (!innerRaw.includes("\\")) {

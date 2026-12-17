@@ -5,6 +5,7 @@ import {
   indent,
   join,
   line,
+  lineSuffixBoundary,
   verbatim,
   type Doc
 } from "@the-zone-beautiful/core";
@@ -466,17 +467,57 @@ export function printBodyWithBraces(body: t.Statement, ctx: JsPrintContext): Doc
 }
 
 function formatExportNameDoc(node: t.Identifier | t.StringLiteral, ctx: JsPrintContext): Doc {
-  return node.type === "Identifier"
-    ? ctx.printNode(node)
-    : withComments(
-        node,
-        formatStringLiteral(
-          (node.extra as { raw?: string } | undefined)?.raw,
-          node.value,
-          ctx.resolvedQuotes.jsImports
-        ),
-        ctx
-      );
+  return withComments(node, formatExportName(node, ctx), ctx);
+}
+
+function formatExportName(node: t.Identifier | t.StringLiteral, ctx: JsPrintContext): string {
+  return node.type === "Identifier" ? node.name : formatStringLiteral(
+    (node.extra as { raw?: string } | undefined)?.raw,
+    node.value,
+    ctx.resolvedQuotes.jsImports
+  );
+}
+
+function printSpecifierNames(
+  first: t.Identifier | t.StringLiteral,
+  second: t.Identifier | t.StringLiteral,
+  ctx: JsPrintContext
+): Doc {
+  const sameName = (first.type === "Identifier" && second.type === "Identifier" && first.name === second.name) ||
+    (first.type === "StringLiteral" && second.type === "StringLiteral" && first.value === second.value);
+  if (sameName) {
+    if (first === second) return formatExportNameDoc(first, ctx);
+    if (first.start === second.start) {
+      return withComments(second, formatExportNameDoc(first, ctx), ctx);
+    }
+    const hasComments = (name: t.Node): boolean =>
+      Boolean(ctx.attachments.leading.get(name)?.length || ctx.attachments.trailing.get(name)?.length);
+    if (!hasComments(first) && !hasComments(second)) return formatExportName(first, ctx);
+  }
+  return [
+    formatExportNameDoc(first, ctx),
+    hasTrailingLineComment(first, ctx) ? [lineSuffixBoundary, "as "] : " as ",
+    formatExportNameDoc(second, ctx)
+  ];
+}
+
+function printClassWithDecoratorsBeforeExport(
+  stmt: t.ExportNamedDeclaration | t.ExportDefaultDeclaration,
+  prefix: string,
+  ctx: JsPrintContext
+): Doc | undefined {
+  const declaration = stmt.declaration;
+  if (declaration?.type !== "ClassDeclaration" || !declaration.decorators?.length) return undefined;
+  const decorators = declaration.decorators;
+  const beforeDecorator = ctx.source.slice(stmt.start ?? 0, decorators[0]!.start ?? 0);
+  if (beforeDecorator.trimStart().startsWith("export")) return undefined;
+  return [
+    ...decorators.map((dec) =>
+      [withComments(dec, ["@", ctx.printNode(dec.expression, dec)], ctx), hardline] as const
+    ),
+    prefix,
+    withComments(declaration, printClassLike(declaration, ctx, { skipDecorators: true }), ctx)
+  ];
 }
 
 function hasTrailingLineComment(node: t.Node | null | undefined, ctx: JsPrintContext): boolean {
@@ -577,22 +618,7 @@ function printSingleStatement(
       const isForClause =
         isForInit ||
         ((parent?.type === "ForInStatement" || parent?.type === "ForOfStatement") && key === "left");
-      const decls = stmt.declarations.map((d) => {
-        if (isForInit && d.init?.type === "BinaryExpression" && d.init.operator === "in") {
-          return withComments(
-            d,
-            concat([
-              ctx.printNode(d.id, d, "id"),
-              d.definite ? "!" : "",
-              " = (",
-              ctx.printNode(d.init, d, "init"),
-              ")"
-            ]),
-            ctx
-          );
-        }
-        return ctx.printNode(d, stmt);
-      });
+      const decls = stmt.declarations.map((d) => ctx.printNode(d, stmt));
       const declarePrefix = stmt.declare ? "declare " : "";
       return concat([declarePrefix, stmt.kind, " ", join([",", line], decls), isForClause ? "" : semi]);
     }
@@ -926,23 +952,7 @@ function printSingleStatement(
                 containerNode: stmt,
                 printItem: (s) => {
                   const typePrefix = s.importKind === "type" ? "type " : "";
-                  const importedName =
-                    s.imported.type === "Identifier" ? s.imported.name : s.imported.value;
-                  const impDoc = formatExportNameDoc(s.imported, ctx);
-                  return withComments(
-                    s,
-                    s.imported.type === "Identifier" &&
-                      importedName === s.local.name &&
-                      !(ctx.attachments.leading.get(s.imported)?.length ||
-                        ctx.attachments.trailing.get(s.imported)?.length ||
-                        ctx.attachments.leading.get(s.local)?.length ||
-                        ctx.attachments.trailing.get(s.local)?.length)
-                      ? `${typePrefix}${importedName}`
-                      : s.imported.type === "Identifier" && importedName === s.local.name
-                        ? concat([typePrefix, ctx.printNode(s.local, s)])
-                        : concat([typePrefix, impDoc, " as ", ctx.printNode(s.local, s)]),
-                    ctx
-                  );
+                  return withComments(s, [typePrefix, printSpecifierNames(s.imported, s.local, ctx)], ctx);
                 }
               },
               ctx
@@ -970,26 +980,8 @@ function printSingleStatement(
     case "ExportNamedDeclaration": {
       const parts: Doc[] = [];
       if (stmt.declaration) {
-        if (
-          stmt.declaration.type === "ClassDeclaration" &&
-          stmt.declaration.decorators &&
-          stmt.declaration.decorators.length > 0 &&
-          !ctx.source
-            .slice(stmt.start ?? 0, stmt.declaration.decorators[0]!.start ?? 0)
-            .trimStart()
-            .startsWith("export")
-        ) {
-          for (const dec of stmt.declaration.decorators) {
-            parts.push(withComments(dec, ["@", ctx.printNode(dec.expression, dec)], ctx), hardline);
-          }
-          parts.push(
-            "export ",
-            withComments(stmt.declaration, printClassLike(stmt.declaration, ctx, { skipDecorators: true }), ctx)
-          );
-          return concat(parts);
-        }
-        parts.push("export ", ctx.printNode(stmt.declaration, stmt));
-        return concat(parts);
+        return printClassWithDecoratorsBeforeExport(stmt, "export ", ctx) ??
+          concat(["export ", ctx.printNode(stmt.declaration, stmt)]);
       }
       parts.push("export ");
       if (stmt.exportKind === "type") parts.push("type ");
@@ -1042,37 +1034,9 @@ function printSingleStatement(
                 containerNode: stmt,
                 printItem: (s) => {
                   const typePrefix = s.exportKind === "type" ? "type " : "";
-                  const localName =
-                    s.local.type === "Identifier"
-                      ? s.local.name
-                      : (s.local as unknown as t.StringLiteral).value;
-                  const exportedName =
-                    s.exported.type === "Identifier"
-                      ? s.exported.name
-                      : (s.exported as t.StringLiteral).value;
-                  const localDoc = formatExportNameDoc(
-                    s.local as t.Identifier | t.StringLiteral,
-                    ctx
-                  );
-                  const exportedDoc = formatExportNameDoc(
-                    s.exported as t.Identifier | t.StringLiteral,
-                    ctx
-                  );
-                  const sameName =
-                    localName === exportedName &&
-                    !(ctx.attachments.leading.get(s.local)?.length ||
-                      ctx.attachments.trailing.get(s.local)?.length ||
-                      ctx.attachments.leading.get(s.exported)?.length ||
-                      ctx.attachments.trailing.get(s.exported)?.length);
                   return withComments(
                     s,
-                    sameName
-                      ? concat([typePrefix, localDoc])
-                      : s.local.type === "Identifier" &&
-                          s.exported.type === "Identifier" &&
-                          localName === exportedName
-                        ? concat([typePrefix, ctx.printNode(s.local, s)])
-                        : concat([typePrefix, localDoc, " as ", exportedDoc]),
+                    [typePrefix, printSpecifierNames(s.local, s.exported, ctx)],
                     ctx
                   );
                 }
@@ -1104,7 +1068,7 @@ function printSingleStatement(
     }
 
     case "ExportDefaultDeclaration":
-      return concat([
+      return printClassWithDecoratorsBeforeExport(stmt, "export default ", ctx) ?? concat([
         "export default ",
         ctx.printNode(stmt.declaration, stmt),
         stmt.declaration.type === "FunctionDeclaration" ||
@@ -1268,16 +1232,17 @@ export function printClassLike(
       }
     }
 
-    const memberDoc = ctx.printNode(member, body);
-    const firstChar = extractFirstDocChar(memberDoc);
+    const memberCoreDoc = ctx.printClassMemberCore(member, body);
+    const firstChar = extractFirstDocChar(memberCoreDoc);
     const needsSemi = !prevHasSemi && (firstChar === "[" || firstChar === "*");
-    memberParts.push(needsSemi ? [";", memberDoc] : memberDoc);
+    memberParts.push(withComments(member, needsSemi ? [";", memberCoreDoc] : memberCoreDoc, ctx));
 
     prevMember = member;
     if (
       member.type === "ClassProperty" ||
       member.type === "ClassPrivateProperty" ||
-      member.type === "ClassAccessorProperty"
+      member.type === "ClassAccessorProperty" ||
+      member.type === "TSDeclareMethod"
     ) {
       prevHasSemi = statementNeedsSemicolon(member, ctx);
     } else {

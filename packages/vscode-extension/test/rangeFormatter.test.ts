@@ -45,6 +45,67 @@ function makeConfig(values: Record<string, unknown> = {}): VsCodeConfigLike {
 }
 
 describe("VS Code DocumentRangeFormattingEditProvider core adapter", () => {
+  it.each([
+    ["typescript", "function demo(){\n    return `line1\nline2`;\n}", "function", "}", "return `line1\nline2`;"],
+    ["typescript", "function demo() {\n    const msg=`line1\nline2`;\n}", "const", "`;", "    const msg = `line1\nline2`;"],
+    ["typescript", "function demo() {\n    const msg={text:`line1\nline2`};\n}", "{text", "`}", "text: `line1\nline2`"],
+    ["html", "<div>\n    <script>\n    const msg=`line1\nline2`;\n    </script>\n</div>", "const", "`;", "        const msg = `line1\nline2`;"]
+  ] as const)("keeps template content verbatim when formatting %s selections", async (languageId, source, start, end, expected) => {
+    const dir = makeTempDir();
+    const startOffset = source.indexOf(start);
+    const endOffset = source.indexOf(end, startOffset) + end.length;
+    const edits = await provideRangeEdits(
+      {
+        uriScheme: "file",
+        filePath: join(dir, languageId === "html" ? "page.html" : "demo.ts"),
+        workspaceFolderFsPath: dir,
+        languageId,
+        text: source
+      },
+      { startOffset, endOffset },
+      {
+        registry: createRegistry(),
+        configLoader: new ConfigLoader(),
+        ignoreResolver: new IgnoreResolver(),
+        workspaceConfig: makeConfig({ enable: true })
+      }
+    );
+    expect(edits.length).toBeGreaterThan(0);
+    expect(applyLineEdits(source, edits)).toContain(expected);
+  });
+
+  it("initializes the plugin before parsing and fits an expression selection within printWidth", async () => {
+    const dir = makeTempDir();
+    const source = 'const a = {first:1,second:"hello"};';
+    const registry = new FormatterRegistry();
+    let initialized = false;
+    registry.register({
+      ...jsLanguagePlugin,
+      async init() { initialized = true; },
+      parse(input, ctx) {
+        expect(initialized).toBe(true);
+        return jsLanguagePlugin.parse(input, ctx);
+      }
+    });
+    const edits = await provideRangeEdits(
+      {
+        uriScheme: "file",
+        filePath: join(dir, "demo.ts"),
+        workspaceFolderFsPath: dir,
+        languageId: "typescript",
+        text: source
+      },
+      { startOffset: source.indexOf("{"), endOffset: source.indexOf("}") + 1 },
+      {
+        registry,
+        configLoader: new ConfigLoader(),
+        ignoreResolver: new IgnoreResolver(),
+        workspaceConfig: makeConfig({ enable: true, printWidth: 40 })
+      }
+    );
+    expect(applyLineEdits(source, edits)).toBe('const a = { first: 1, second: "hello" };');
+  });
+
   it("snaps partial JS statement selection, handles isExpressionOnly ({ a: 1 }), and re-indents lines 2..N", async () => {
     const dir = makeTempDir();
     const source = [

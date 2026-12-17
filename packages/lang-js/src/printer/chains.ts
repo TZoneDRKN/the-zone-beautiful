@@ -5,6 +5,7 @@ import {
   hasLineBreakBetween,
   indent,
   line,
+  lineSuffixBoundary,
   preserveBreak,
   preserveGroup,
   softline,
@@ -112,21 +113,7 @@ export function tryPrintMethodChain(
       let preDotComments: Doc[] = [];
       if (!m.computed && propLeading && propLeading.length > 0 && m.property.type === "Identifier") {
         preDotComments = propLeading.map((c) => [printCommentNode(c, ctx), hardline]);
-        const propTrailing = ctx.attachments.trailing.get(m.property);
-        if (propTrailing && propTrailing.length > 0) {
-          const savedLeading = propLeading.slice();
-          // Print Identifier with only its trailing comments via printNodeCore fallback
-          const trailingParts: Doc[] = [];
-          for (const tc of propTrailing) {
-            trailingParts.push(
-              tc.type === "CommentLine" ? [" ", printCommentNode(tc, ctx)] : [" ", printCommentNode(tc, ctx)]
-            );
-          }
-          void savedLeading;
-          propDoc = concat([m.property.name, ...trailingParts]);
-        } else {
-          propDoc = m.property.name;
-        }
+        propDoc = withComments(m.property, m.property.name, ctx, { skipLeading: true });
       } else {
         propDoc = m.computed
           ? concat(["[", ctx.printNode(m.property, m, "property"), "]"])
@@ -159,7 +146,7 @@ export function tryPrintMethodChain(
           },
           ctx
         );
-        const callCore = concat([memberSeg, callOpt, typeArgs, argsDoc]);
+        const callCore = concat([memberSeg, lineSuffixBoundary, callOpt, typeArgs, argsDoc]);
         const wrappedCall = call !== expr ? withComments(call, callCore, ctx) : callCore;
         linkDocs.push(breakBeforeMember, wrappedCall);
         i += 2;

@@ -4,7 +4,7 @@ import { CommentTracker, type CommentAttachmentMap } from "../comments.js";
 import type { AttachedComment } from "../parser.js";
 import { resolveJsFileQuoteHints } from "../quotes.js";
 import { withComments, type JsPrintContext } from "./context.js";
-import { printExpressionOrHelper } from "./expressions.js";
+import { printExpressionOrHelper, printNodeCore } from "./expressions.js";
 import { printJsxNode } from "./jsx.js";
 import { needsParens } from "./parens.js";
 import { printProgram, printStatementNode } from "./statements.js";
@@ -28,7 +28,30 @@ export function printAstToDoc(
   const tracker = new CommentTracker(parsed.totalCount);
   const resolvedQuotes = resolveJsFileQuoteHints(parsed.file, config, autoQuoteHints);
 
+  let inForInitializer = false;
   const printNode = (node: t.Node, parent?: t.Node, key?: string): Doc => {
+    const previous = inForInitializer;
+    if (parent?.type === "ForStatement" && key === "init") {
+      inForInitializer = true;
+    } else if (inForInitializer && parent && (
+      (t.isFunction(parent) && !(t.isArrowFunctionExpression(parent) && node === parent.body)) ||
+      t.isArrayExpression(parent) ||
+      t.isObjectExpression(parent) ||
+      parent.type === "TemplateLiteral" ||
+      ((t.isCallExpression(parent) || t.isOptionalCallExpression(parent) || t.isNewExpression(parent)) &&
+        node !== parent.callee) ||
+      ((t.isMemberExpression(parent) || t.isOptionalMemberExpression(parent)) && node === parent.property)
+    )) {
+      inForInitializer = false;
+    }
+    try {
+      return printNodeWithComments(node, parent, key);
+    } finally {
+      inForInitializer = previous;
+    }
+  };
+
+  const printNodeWithComments = (node: t.Node, parent?: t.Node, key?: string): Doc => {
     if (node.type === "Program") {
       return printProgram(node, ctx);
     }
@@ -63,7 +86,12 @@ export function printAstToDoc(
     attachments: parsed.attachments,
     comments: parsed.comments,
     tracker,
+    get inForInitializer() {
+      return inForInitializer;
+    },
     printNode,
+    printClassMemberCore: (node, parent) =>
+      printTypeScriptNode(node, ctx, parent) ?? printNodeCore(node, ctx, parsed.file, parent),
     printTsNode: (node, parent) => printTypeScriptNode(node, ctx, parent)
   };
 

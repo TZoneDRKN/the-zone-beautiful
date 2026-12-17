@@ -29,6 +29,17 @@ const DEFAULT_OPTS: PrintOptions = {
 };
 
 describe("Iterative Wadler-Lindig Doc IR printer", () => {
+  it("keeps leading empty verbatim lines empty under initial indentation", () => {
+    const doc = [verbatim("\nraw"), hardline, "next"];
+    expect(printDocToString(doc, { ...DEFAULT_OPTS, initialIndentLevel: 1 }))
+      .toBe("\nraw\n    next\n");
+  });
+
+  it("detects the line comment after a regular expression following return", () => {
+    const doc = ["return /'/;", lineSuffix(" // keep"), lineSuffixBoundary, "}"];
+    expect(printDocToString(doc, DEFAULT_OPTS)).toBe("return /'/; // keep\n}\n");
+  });
+
   it("renders groups flat when fitting within printWidth and breaks when exceeding", () => {
     const doc = group(["(", indent([softline, "alpha,", line, "beta,", line, "gamma"]), softline, ")"]);
     expect(printDocToString(doc, { ...DEFAULT_OPTS, printWidth: 40 })).toBe("(alpha, beta, gamma)\n");

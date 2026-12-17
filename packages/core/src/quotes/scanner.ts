@@ -1,6 +1,6 @@
 import type { AutoQuoteHints, QuoteCategory, QuoteChoice } from "../config/types.js";
 import type { LanguageId } from "../plugin/types.js";
-import { decodeOuterQuoteEscapes, isNeutralQuoteContent } from "./helpers.js";
+import { decodeOuterQuoteEscapes, isNeutralQuoteContent, REGEX_PREV_KEYWORDS } from "./helpers.js";
 
 export interface CategoryQuoteCounts {
   single: number;
@@ -90,6 +90,31 @@ function scanCssQuotes(
       const nl = source.indexOf("\n", i + 2);
       i = nl === -1 ? source.length : nl + 1;
       continue;
+    }
+    if ((ch === "u" || ch === "U") && source.slice(i, i + 4).toLowerCase() === "url(" &&
+      (i === 0 || !/[\w-]/.test(source[i - 1]!))) {
+      let argument = i + 4;
+      while (argument < source.length && /\s/.test(source[argument]!)) argument++;
+      if (source[argument] !== "'" && source[argument] !== '"') {
+        i = argument;
+        let depth = 1;
+        while (i < source.length && depth > 0) {
+          const urlChar = source[i];
+          if (urlChar === "\\") {
+            i += 2;
+            continue;
+          }
+          if (urlChar === "/" && source[i + 1] === "*") {
+            const end = source.indexOf("*/", i + 2);
+            i = end === -1 ? source.length : end + 2;
+            continue;
+          }
+          if (urlChar === "(") depth++;
+          if (urlChar === ")") depth--;
+          i++;
+        }
+        continue;
+      }
     }
     if (ch === "@") {
       const rest = source.slice(i, i + 12).toLowerCase();
@@ -197,21 +222,6 @@ function scanHtmlQuotes(
   }
 }
 
-const REGEX_PREV_KEYWORDS = new Set([
-  "return",
-  "case",
-  "throw",
-  "in",
-  "of",
-  "typeof",
-  "void",
-  "delete",
-  "yield",
-  "await",
-  "else",
-  "do"
-]);
-
 function isRegexLikely(lastWord: string, lastPunct: string): boolean {
   if (lastWord.length === 0 && lastPunct.length === 0) {
     return true;
@@ -289,9 +299,12 @@ function scanJsQuotes(
   const len = source.length;
   let lastWord = "";
   let lastPunct = "";
-  let inImportOrExportFrom = false;
-  let pendingFromKeyword = false;
-  let importBraceBase = 0;
+  let moduleClause: {
+    kind: "import" | "export";
+    braceBase: number;
+    phase: "names" | "source" | "afterSource" | "attributeStart" | "attributes" |
+      "equals" | "require" | "requireArgument";
+  } | undefined;
   let braceDepth = 0;
 
   const scopes: JsScanScope[] = [{ kind: "js", baseBraceDepth: 0 }];
@@ -384,7 +397,7 @@ function scanJsQuotes(
       }
       if (ch === ">") {
         if (top.typeDepth > 0) {
-          top.typeDepth--;
+          if (source[i - 1] !== "=") top.typeDepth--;
           i++;
           continue;
         }
@@ -400,9 +413,10 @@ function scanJsQuotes(
         continue;
       }
       if (ch === '"' || ch === "'") {
-        const { endIdx, innerRaw, closed } = scanQuotedString(source, i, true, false);
+        const isAttribute = top.typeDepth === 0;
+        const { endIdx, innerRaw, closed } = scanQuotedString(source, i, isAttribute, !isAttribute);
         if (closed) {
-          recordQuote(anchors, counts, "jsxAttributes", ch, innerRaw, false);
+          recordQuote(anchors, counts, isAttribute ? "jsxAttributes" : "jsStrings", ch, innerRaw, !isAttribute);
         }
         i = endIdx + 1;
         continue;
@@ -467,15 +481,19 @@ function scanJsQuotes(
 
     if (ch === '"' || ch === "'") {
       const { endIdx, innerRaw, closed } = scanQuotedString(source, i, false, true);
-      const inSpecifiers = inImportOrExportFrom && braceDepth > importBraceBase;
+      const phase = moduleClause?.phase;
+      const sideEffectImport = phase === "names" && moduleClause?.kind === "import" && lastWord === "import";
+      const inSpecifiers = phase === "names" && moduleClause !== undefined &&
+        (braceDepth > moduleClause.braceBase || (moduleClause.kind === "export" && lastWord === "as"));
       if (closed) {
-        const isImport =
-          inImportOrExportFrom && (pendingFromKeyword || (lastWord === "import" && lastPunct === ""));
+        const isImport = inSpecifiers || sideEffectImport || phase === "source" ||
+          phase === "attributes" || phase === "requireArgument";
         recordQuote(anchors, counts, isImport ? "jsImports" : "jsStrings", ch, innerRaw, true);
       }
-      if (!inSpecifiers) {
-        inImportOrExportFrom = false;
-        pendingFromKeyword = false;
+      if (moduleClause && (phase === "source" || sideEffectImport)) {
+        moduleClause.phase = "afterSource";
+      } else if (!inSpecifiers && phase !== "attributes") {
+        moduleClause = undefined;
       }
       lastWord = "";
       lastPunct = ch;
@@ -493,14 +511,23 @@ function scanJsQuotes(
       while (j < len && /[A-Za-z0-9_$]/.test(source[j]!)) j++;
       const word = source.slice(i, j);
       if ((word === "import" || word === "export") && lastPunct !== ".") {
-        inImportOrExportFrom = true;
-        pendingFromKeyword = false;
-        importBraceBase = braceDepth;
-      } else if (word === "from" && inImportOrExportFrom && braceDepth === importBraceBase) {
-        pendingFromKeyword = true;
+        if (!moduleClause || braceDepth === moduleClause.braceBase) {
+          moduleClause = { kind: word, braceBase: braceDepth, phase: "names" };
+        }
+      } else if (moduleClause?.phase === "afterSource") {
+        if (word === "with" || word === "assert") {
+          moduleClause.phase = "attributeStart";
+        } else {
+          moduleClause = undefined;
+        }
+      } else if (moduleClause?.phase === "equals") {
+        if (word === "require") moduleClause.phase = "require";
+        else moduleClause = undefined;
+      } else if (word === "from" && moduleClause?.phase === "names" && braceDepth === moduleClause.braceBase) {
+        moduleClause.phase = "source";
       } else if (
-        inImportOrExportFrom &&
-        braceDepth === importBraceBase &&
+        moduleClause?.phase === "names" &&
+        braceDepth === moduleClause.braceBase &&
         (word === "const" ||
           word === "let" ||
           word === "var" ||
@@ -511,8 +538,7 @@ function scanJsQuotes(
           word === "interface" ||
           word === "enum")
       ) {
-        inImportOrExportFrom = false;
-        pendingFromKeyword = false;
+        moduleClause = undefined;
       }
       lastWord = word;
       lastPunct = "";
@@ -554,6 +580,7 @@ function scanJsQuotes(
     }
 
     if (ch === "{") {
+      if (moduleClause?.phase === "attributeStart") moduleClause.phase = "attributes";
       braceDepth++;
       lastWord = "";
       lastPunct = "{";
@@ -574,15 +601,22 @@ function scanJsQuotes(
         continue;
       }
       braceDepth = Math.max(0, braceDepth - 1);
+      if (moduleClause?.phase === "attributes" && braceDepth === moduleClause.braceBase) {
+        moduleClause = undefined;
+      }
       lastWord = "";
       lastPunct = "}";
       i++;
       continue;
     }
 
-    if (ch === ";") {
-      inImportOrExportFrom = false;
-      pendingFromKeyword = false;
+    if (ch === "=" && moduleClause?.kind === "import" && braceDepth === moduleClause.braceBase &&
+      (moduleClause.phase === "names" || moduleClause.phase === "source")) {
+      moduleClause.phase = "equals";
+    } else if (ch === "(" && moduleClause?.phase === "require") {
+      moduleClause.phase = "requireArgument";
+    } else if (ch === ";" || ch === "(" || ch === "." || moduleClause?.phase === "afterSource") {
+      moduleClause = undefined;
     }
 
     lastWord = "";

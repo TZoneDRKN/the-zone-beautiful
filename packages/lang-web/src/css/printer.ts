@@ -476,8 +476,8 @@ function normalizeSelectorItem(
       }
       out += item.slice(start, i).replace(/\r$/, "");
       flushOut();
-      if (i < item.length && item[i] === "\n") {
-        segments.push(hardline);
+      segments.push(hardline);
+      if (i < item.length) {
         i++;
       }
       continue;

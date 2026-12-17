@@ -127,16 +127,7 @@ export function tokenizeCssValue(rawValue: string, isScss: boolean): CssValueTok
     }
 
     // Binary operators surrounded by whitespace (keep unary +1/+10px attached as a word token)
-    const prevTok = tokens[tokens.length - 1];
-    const isUnaryPlus =
-      ch === "+" &&
-      next !== undefined &&
-      /[0-9.]/.test(next) &&
-      (!prevTok ||
-        prevTok.type === "operator" ||
-        prevTok.type === "comma" ||
-        prevTok.type === "function-open" ||
-        (prevTok.type === "paren" && prevTok.raw === "("));
+    const isUnaryPlus = ch === "+" && next !== undefined && /[0-9.]/.test(next);
     if (ch === "/" || ch === "*" || (ch === "+" && !isUnaryPlus)) {
       push("operator", ch);
       i++;

@@ -1,5 +1,6 @@
 import * as t from "@babel/types";
 import {
+  breakParent,
   concat,
   hardline,
   lineSuffix,
@@ -26,7 +27,9 @@ export interface JsPrintContext {
   readonly attachments: CommentAttachmentMap;
   readonly comments: readonly AttachedComment[];
   readonly tracker: CommentTracker;
+  readonly inForInitializer: boolean;
   readonly printNode: PrintNodeFn;
+  readonly printClassMemberCore: (node: t.ClassBody["body"][number], parent: t.ClassBody) => Doc;
   readonly printTsNode: (node: t.Node, parent?: t.Node) => Doc | undefined;
 }
 
@@ -49,9 +52,9 @@ export function withComments(
   node: t.Node,
   innerDoc: Doc,
   ctx: JsPrintContext,
-  options?: { readonly skipTrailing?: boolean }
+  options?: { readonly skipLeading?: boolean; readonly skipTrailing?: boolean }
 ): Doc {
-  const leading = ctx.attachments.leading.get(node);
+  const leading = options?.skipLeading ? undefined : ctx.attachments.leading.get(node);
   const trailing = options?.skipTrailing ? undefined : ctx.attachments.trailing.get(node);
 
   if ((!leading || leading.length === 0) && (!trailing || trailing.length === 0)) {
@@ -85,13 +88,8 @@ export function withComments(
       const onSameLine =
         !brokeLine && cStart >= nodeEnd && !ctx.source.slice(nodeEnd, cStart).includes("\n");
       if (c.type === "CommentLine") {
-        if (onSameLine) {
-          parts.push(lineSuffix([" ", printCommentNode(c, ctx)]));
-          brokeLine = true;
-        } else {
-          parts.push(hardline, printCommentNode(c, ctx));
-          brokeLine = true;
-        }
+        parts.push(lineSuffix([onSameLine ? " " : hardline, printCommentNode(c, ctx)]), breakParent);
+        brokeLine = true;
       } else {
         if (onSameLine) {
           parts.push(" ", printCommentNode(c, ctx));
@@ -135,7 +133,7 @@ export function formatStringLiteral(
 }
 
 export function statementNeedsSemicolon(
-  node: t.Statement | t.ClassProperty | t.ClassPrivateProperty | t.ClassAccessorProperty | t.TSPropertySignature | t.TSMethodSignature | t.TSIndexSignature | t.TSCallSignatureDeclaration | t.TSConstructSignatureDeclaration,
+  node: t.Statement | t.ClassProperty | t.ClassPrivateProperty | t.ClassAccessorProperty | t.TSDeclareMethod | t.TSPropertySignature | t.TSMethodSignature | t.TSIndexSignature | t.TSCallSignatureDeclaration | t.TSConstructSignatureDeclaration,
   ctx: JsPrintContext
 ): boolean {
   const mode = ctx.config.semicolons;
