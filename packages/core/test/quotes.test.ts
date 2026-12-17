@@ -150,6 +150,31 @@ describe("scanSourceQuotes lightweight scanner", () => {
     expect(counts.jsxAttributes).toEqual({ single: 0, double: 1 });
   });
 
+  it.each([
+    'export type Foo = { a: "bar" };',
+    'export = { a: "bar" };',
+    'export namespace N { const x = "bar"; }',
+    'export module N { const x = "bar"; }',
+    'export declare namespace N { type T = "bar"; }'
+  ])("classifies strings in %s as jsStrings", (source) => {
+    const { anchors, counts } = scanSourceQuotes(source, "typescript");
+    expect(anchors.jsImports).toBeUndefined();
+    expect(anchors.jsStrings).toBe("double");
+    expect(counts.jsImports).toEqual({ single: 0, double: 0 });
+    expect(counts.jsStrings).toEqual({ single: 0, double: 1 });
+  });
+
+  it("keeps type re-exports and contextual module names in jsImports", () => {
+    const source = [
+      'export type { T } from "types";',
+      'export * as namespace from "exports";',
+      'import module from "dependency";'
+    ].join("\n");
+    const { counts } = scanSourceQuotes(source, "typescript");
+    expect(counts.jsImports).toEqual({ single: 0, double: 3 });
+    expect(counts.jsStrings).toEqual({ single: 0, double: 0 });
+  });
+
   it("scans quoted URLs and strings after unquoted SCSS URLs", () => {
     const source = '.a { src: url(https://example.com/f(1)//g.woff2) format(\'woff2\'), url("other"); }';
     expect(scanSourceQuotes(source, "scss").counts.cssStrings).toEqual({ single: 1, double: 1 });

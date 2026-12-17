@@ -536,7 +536,10 @@ function scanJsQuotes(
           word === "default" ||
           word === "async" ||
           word === "interface" ||
-          word === "enum")
+          word === "enum" ||
+          (moduleClause.kind === "export" &&
+            (lastWord === "export" || lastWord === "declare") &&
+            (word === "namespace" || word === "module")))
       ) {
         moduleClause = undefined;
       }
@@ -615,7 +618,8 @@ function scanJsQuotes(
       moduleClause.phase = "equals";
     } else if (ch === "(" && moduleClause?.phase === "require") {
       moduleClause.phase = "requireArgument";
-    } else if (ch === ";" || ch === "(" || ch === "." || moduleClause?.phase === "afterSource") {
+    } else if (ch === ";" || ch === "(" || ch === "." || moduleClause?.phase === "afterSource" ||
+      (ch === "=" && moduleClause?.kind === "export")) {
       moduleClause = undefined;
     }
 

@@ -83,6 +83,7 @@ const config = {
 
 ## Links & Feedback
 
+- **Release Notes:** [Changelog](https://github.com/TZoneDRKN/the-zone-beautiful/blob/main/packages/vscode-extension/CHANGELOG.md)
 - **GitHub Repository:** [https://github.com/TZoneDRKN/the-zone-beautiful](https://github.com/TZoneDRKN/the-zone-beautiful)
 - **Technical Specification:** [https://github.com/TZoneDRKN/the-zone-beautiful/blob/main/docs/spec.md](https://github.com/TZoneDRKN/the-zone-beautiful/blob/main/docs/spec.md)
 - **Configuration JSON Schema:** [https://github.com/TZoneDRKN/the-zone-beautiful/blob/main/schemas/tzonebeautiful.schema.json](https://github.com/TZoneDRKN/the-zone-beautiful/blob/main/schemas/tzonebeautiful.schema.json)

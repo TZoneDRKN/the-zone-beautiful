@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.2.7
+
+- Fixed automatic quote detection for TypeScript projects. Strings in exported type aliases, export assignments, and namespace or module declarations now contribute to regular string preferences. Type re-exports still contribute to module quote preferences.
+
 ## 0.2.6
 
 - **Format Selection** now handles function declarations with `return` and preserves multiline template content in JavaScript, TypeScript, and embedded scripts.
