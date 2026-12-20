@@ -20,7 +20,25 @@ export interface PrintAstInput {
 
 const childKeyCache = new Map<string, readonly string[]>();
 
+/** Leaf nodes never need parentheses, so their parent key is not worth computing. */
+const KEYLESS_NODE_TYPES = new Set([
+  "Identifier",
+  "StringLiteral",
+  "NumericLiteral",
+  "BooleanLiteral",
+  "NullLiteral",
+  "RegExpLiteral",
+  "BigIntLiteral",
+  "ThisExpression",
+  "Super",
+  "TemplateElement"
+]);
+
+/** Name of the field of `parent` that holds `node`, so key-dependent parenthesization rules always apply. */
 function findChildKey(parent: t.Node, node: t.Node): string | undefined {
+  if (KEYLESS_NODE_TYPES.has(node.type)) {
+    return undefined;
+  }
   let keys = childKeyCache.get(parent.type);
   if (!keys) {
     keys = (t.VISITOR_KEYS[parent.type] ?? []) as readonly string[];
@@ -30,7 +48,7 @@ function findChildKey(parent: t.Node, node: t.Node): string | undefined {
   for (const k of keys) {
     const v = rec[k];
     if (v === node) return k;
-    if (Array.isArray(v) && v.includes(node)) return k;
+    if (Array.isArray(v) && v.indexOf(node) !== -1) return k;
   }
   return undefined;
 }
