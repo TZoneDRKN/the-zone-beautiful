@@ -34,10 +34,19 @@ function getWorkspaceConfig(scope?: vscode.ConfigurationScope): VsCodeConfigLike
   };
 }
 
-function toDocumentAdapter(document: vscode.TextDocument): DocumentAdapter | undefined {
-  const lang = document.languageId as LanguageId;
+function toDocumentAdapter(
+  document: vscode.TextDocument,
+  registry: FormatterRegistry
+): DocumentAdapter | undefined {
+  let lang = document.languageId as LanguageId;
   if (!V1_FORMATTER_LANGUAGES.includes(lang)) {
     return undefined;
+  }
+  if (lang === "json" && document.uri.scheme === "file") {
+    const inferred = registry.inferLanguageId(document.uri.fsPath);
+    if (inferred === "jsonc") {
+      lang = "jsonc";
+    }
   }
   const folder = vscode.workspace.getWorkspaceFolder(document.uri);
   return {
@@ -68,12 +77,17 @@ export async function activate(context: vscode.ExtensionContext): Promise<void> 
   const ensurePluginsRegistered = async (): Promise<void> => {
     if (!pluginsPromise) {
       pluginsPromise = (async () => {
-        const [{ jsLanguagePlugin }, { webLanguagePlugins }] = await Promise.all([
-          import("@the-zone-beautiful/lang-js"),
-          import("@the-zone-beautiful/lang-web")
-        ]);
+        const [{ jsLanguagePlugin }, { webLanguagePlugins }, { jsonLanguagePlugins }] =
+          await Promise.all([
+            import("@the-zone-beautiful/lang-js"),
+            import("@the-zone-beautiful/lang-web"),
+            import("@the-zone-beautiful/lang-json")
+          ]);
         registry.register(jsLanguagePlugin);
         for (const plugin of webLanguagePlugins) {
+          registry.register(plugin);
+        }
+        for (const plugin of jsonLanguagePlugins) {
           registry.register(plugin);
         }
       })();
@@ -98,10 +112,25 @@ export async function activate(context: vscode.ExtensionContext): Promise<void> 
   const outputChannel = vscode.window.createOutputChannel("The Zone Beautiful");
   const statusBar = vscode.window.createStatusBarItem(vscode.StatusBarAlignment.Right, 100);
   statusBar.command = "theZoneBeautiful.showOutput";
-  const diagnostics = new DiagnosticsController(outputChannel, statusBar, () => {
-    const doc = vscode.window.activeTextEditor?.document;
-    return vscode.workspace.getConfiguration("theZoneBeautiful", doc).get<boolean>("debugLogs", false);
-  });
+  const diagnostics = new DiagnosticsController(
+    outputChannel,
+    statusBar,
+    () => {
+      const doc = vscode.window.activeTextEditor?.document;
+      return vscode.workspace
+        .getConfiguration("theZoneBeautiful", doc)
+        .get<boolean>("debugLogs", false);
+    },
+    (summary) => {
+      void vscode.window
+        .showWarningMessage(`The Zone Beautiful skipped formatting (${summary}).`, "Show Output")
+        .then((choice) => {
+          if (choice === "Show Output") {
+            outputChannel.show(true);
+          }
+        });
+    }
+  );
   activeDiagnostics = diagnostics;
   diagnostics.logInfo(`The Zone Beautiful activated (v${getExtensionVersion()}).`);
 
@@ -111,7 +140,7 @@ export async function activate(context: vscode.ExtensionContext): Promise<void> 
 
   const docFormatter = vscode.languages.registerDocumentFormattingEditProvider(docSelector, {
     async provideDocumentFormattingEdits(document) {
-      const adapter = toDocumentAdapter(document);
+      const adapter = toDocumentAdapter(document, registry);
       if (!adapter) {
         return [];
       }
@@ -130,7 +159,7 @@ export async function activate(context: vscode.ExtensionContext): Promise<void> 
 
   const rangeFormatter = vscode.languages.registerDocumentRangeFormattingEditProvider(docSelector, {
     async provideDocumentRangeFormattingEdits(document, range) {
-      const adapter = toDocumentAdapter(document);
+      const adapter = toDocumentAdapter(document, registry);
       if (!adapter) {
         return [];
       }
@@ -258,6 +287,13 @@ export async function activate(context: vscode.ExtensionContext): Promise<void> 
   });
 
   const configWatcher = vscode.workspace.createFileSystemWatcher("**/.tzonebeautiful.{json,jsonc}");
+  const editorConfigWatcher = vscode.workspace.createFileSystemWatcher("**/.editorconfig");
+  const onEditorConfigEvent = (uri: vscode.Uri) => {
+    configLoader.invalidateCache(uri.fsPath);
+  };
+  editorConfigWatcher.onDidCreate(onEditorConfigEvent);
+  editorConfigWatcher.onDidChange(onEditorConfigEvent);
+  editorConfigWatcher.onDidDelete(onEditorConfigEvent);
   configWatcher.onDidCreate((uri) => {
     configLoader.invalidateCache(uri.fsPath);
     quoteTracker.invalidateProject();
@@ -310,6 +346,7 @@ export async function activate(context: vscode.ExtensionContext): Promise<void> 
     onDocClose,
     onDocSave,
     configWatcher,
+    editorConfigWatcher,
     ignoreWatcher,
     onConfigChange,
     onEditorChange

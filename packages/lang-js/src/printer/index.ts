@@ -18,6 +18,23 @@ export interface PrintAstInput {
   readonly usedLegacyDecorators: boolean;
 }
 
+const childKeyCache = new Map<string, readonly string[]>();
+
+function findChildKey(parent: t.Node, node: t.Node): string | undefined {
+  let keys = childKeyCache.get(parent.type);
+  if (!keys) {
+    keys = (t.VISITOR_KEYS[parent.type] ?? []) as readonly string[];
+    childKeyCache.set(parent.type, keys);
+  }
+  const rec = parent as unknown as Record<string, unknown>;
+  for (const k of keys) {
+    const v = rec[k];
+    if (v === node) return k;
+    if (Array.isArray(v) && v.includes(node)) return k;
+  }
+  return undefined;
+}
+
 export function printAstToDoc(
   parsed: PrintAstInput,
   source: string,
@@ -29,7 +46,9 @@ export function printAstToDoc(
   const resolvedQuotes = resolveJsFileQuoteHints(parsed.file, config, autoQuoteHints);
 
   let inForInitializer = false;
-  const printNode = (node: t.Node, parent?: t.Node, key?: string): Doc => {
+  const printNode = (node: t.Node, parent?: t.Node, explicitKey?: string): Doc => {
+    // Many call sites omit the child key; infer it so key-dependent parenthesization rules always fire.
+    const key = explicitKey ?? (parent ? findChildKey(parent, node) : undefined);
     const previous = inForInitializer;
     if (parent?.type === "ForStatement" && key === "init") {
       inForInitializer = true;

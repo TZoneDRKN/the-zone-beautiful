@@ -21,10 +21,24 @@ describe("parse5 HTML parser & fail-closed guard", () => {
     expect(parsed.isFullDocument).toBe(false);
   });
 
-  it("fails closed with HtmlSyntaxError on unclosed tags, comments, or mismatched elements", () => {
+  it("accepts HTML5 elements with legally omitted end tags", () => {
+    const cases = [
+      "<div><p>one<p>two</div>",
+      "<ul><li>alpha<li>beta</ul>",
+      "<table><tr><td>a<td>b<tr><td>c<td>d</table>",
+      "<select><option>1<option>2</select>",
+      "<!DOCTYPE html><html><head><title>x</title><body><p>hi"
+    ];
+    for (const html of cases) {
+      expect(() => parseHtmlSource(html)).not.toThrow();
+    }
+  });
+
+  it("fails closed with HtmlSyntaxError on non-optional unclosed tags, comments, or mismatched elements", () => {
     expect(() => parseHtmlSource("<div unclosed")).toThrow(HtmlSyntaxError);
     expect(() => parseHtmlSource("<!-- unclosed comment")).toThrow(HtmlSyntaxError);
     expect(() => parseHtmlSource("<div><span></div>")).toThrow(HtmlSyntaxError);
+    expect(() => parseHtmlSource("<p>hello <b>world</p>")).toThrow(HtmlSyntaxError);
 
     try {
       parseHtmlSource("<div>\n  <span>\n</div>");

@@ -58,6 +58,27 @@ function resolveSourceAttributeName(
   return defaultKey;
 }
 
+/** Returns the attribute value exactly as written (character references intact), or undefined when unknown. */
+function readRawAttributeValue(
+  source: string,
+  attrLoc: { startOffset: number; endOffset: number } | undefined
+): string | undefined {
+  if (!attrLoc) {
+    return undefined;
+  }
+  const raw = source.slice(attrLoc.startOffset, attrLoc.endOffset);
+  const eqIdx = raw.indexOf("=");
+  if (eqIdx === -1) {
+    return undefined;
+  }
+  const afterEq = raw.slice(eqIdx + 1).trimStart();
+  const first = afterEq[0];
+  if ((first === '"' || first === "'") && afterEq.length >= 2 && afterEq.endsWith(first)) {
+    return afterEq.slice(1, -1);
+  }
+  return first === '"' || first === "'" ? undefined : afterEq;
+}
+
 /** Formats an HTML attribute preserving boolean attributes and fewest-escapes entities cleanly. */
 export function formatHtmlAttribute(
   attr: Token.Attribute,
@@ -83,6 +104,13 @@ export function formatHtmlAttribute(
     quoteChar = chooseSmartQuote(attr.value, quoteMode) === "single" ? "'" : '"';
   }
 
-  const formatted = `${attrKey}=${quoteChar}${escapeHtmlAttrContent(attr.value, quoteChar)}${quoteChar}`;
+  const rawValue = readRawAttributeValue(source, attrLoc);
+  const content =
+    rawValue !== undefined
+      ? quoteChar === '"'
+        ? rawValue.replaceAll('"', "&quot;").replace(/&(?:apos|#39|#x27);/gi, "'")
+        : rawValue.replaceAll("'", "&#39;").replace(/&(?:quot|#34|#x22);/gi, '"')
+      : escapeHtmlAttrContent(attr.value, quoteChar);
+  const formatted = `${attrKey}=${quoteChar}${content}${quoteChar}`;
   return formatted.includes("\n") ? verbatim(formatted) : formatted;
 }

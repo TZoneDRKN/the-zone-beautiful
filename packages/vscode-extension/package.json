@@ -2,7 +2,7 @@
   "name": "the-zone-beautiful",
   "displayName": "The Zone Beautiful",
   "description": "Independent, Prettier-free multi-language code formatter preserving intentional manual line breaks.",
-  "version": "0.2.7",
+  "version": "0.2.8",
   "publisher": "TZoneDRKN",
   "license": "MIT",
   "repository": {
@@ -33,7 +33,9 @@
     "tsx",
     "html",
     "css",
-    "scss"
+    "scss",
+    "json",
+    "jsonc"
   ],
   "main": "./dist/extension.js",
   "activationEvents": [
@@ -44,6 +46,8 @@
     "onLanguage:html",
     "onLanguage:css",
     "onLanguage:scss",
+    "onLanguage:json",
+    "onLanguage:jsonc",
     "onCommand:theZoneBeautiful.formatDocument",
     "onCommand:theZoneBeautiful.setDefaultFormatter",
     "onCommand:theZoneBeautiful.createConfigFile",
@@ -326,7 +330,8 @@
   "dependencies": {
     "@the-zone-beautiful/core": "*",
     "@the-zone-beautiful/lang-js": "*",
-    "@the-zone-beautiful/lang-web": "*"
+    "@the-zone-beautiful/lang-web": "*",
+    "@the-zone-beautiful/lang-json": "*"
   },
   "devDependencies": {
     "@types/mocha": "^10.0.10",

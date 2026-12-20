@@ -26,7 +26,12 @@ import {
   type JsPrintContext
 } from "./context.js";
 import { getPrecedence, needsParens } from "./parens.js";
-import { printBodyWithBraces, printClassLike, printStatementSequence } from "./statements.js";
+import {
+  hasLeadingLineBreakComment,
+  printBodyWithBraces,
+  printClassLike,
+  printStatementSequence
+} from "./statements.js";
 import { formatJsStringLiteral } from "../quotes.js";
 
 function hasArrowParamParensInSource(
@@ -258,7 +263,11 @@ export function printNodeCore(node: t.Node, ctx: JsPrintContext, file: t.File, p
       const parts: Doc[] = [ctx.printNode(node.id, node, "id")];
       if (node.definite) parts.push("!");
       if (node.init) {
-        parts.push(" = ", ctx.printNode(node.init, node, "init"));
+        const initDoc = ctx.printNode(node.init, node, "init");
+        // A comment before the value moves the value to its own indented line instead of leaving it flush left.
+        parts.push(
+          hasLeadingLineBreakComment(node.init, ctx) ? concat([" =", indent(concat([hardline, initDoc]))]) : concat([" = ", initDoc])
+        );
       }
       return concat(parts);
     }
@@ -373,6 +382,7 @@ export function printNodeCore(node: t.Node, ctx: JsPrintContext, file: t.File, p
           mode: ctx.config.lineBreaks.callArgs,
           bracketSpacing: false,
           trailingCommaCategory: "all",
+          hugArgs: true,
           containerNode: node,
           printItem: (a) => ctx.printNode(a, node)
         },
@@ -395,6 +405,7 @@ export function printNodeCore(node: t.Node, ctx: JsPrintContext, file: t.File, p
           mode: ctx.config.lineBreaks.callArgs,
           bracketSpacing: false,
           trailingCommaCategory: "all",
+          hugArgs: true,
           containerNode: node,
           printItem: (a) => ctx.printNode(a, node)
         },

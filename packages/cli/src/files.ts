@@ -6,6 +6,8 @@ import type { FormatterRegistry, IgnoreResolver } from "@the-zone-beautiful/core
 export interface DiscoverTargetFilesResult {
   readonly files: string[];
   readonly unsupportedExplicit: string[];
+  /** Literal (non-glob) patterns that do not exist on disk. */
+  readonly missing: string[];
 }
 
 function toPosixPattern(pattern: string): string {
@@ -28,6 +30,7 @@ export async function discoverTargetFiles(
 ): Promise<DiscoverTargetFilesResult> {
   const candidateFiles = new Set<string>();
   const unsupportedExplicit: string[] = [];
+  const missing: string[] = [];
 
   for (const rawPattern of patterns) {
     const posixPattern = toPosixPattern(rawPattern);
@@ -50,7 +53,7 @@ export async function discoverTargetFiles(
           onlyFiles: true,
           absolute: true,
           dot: false,
-          ignore: ["**/node_modules/**", "**/.git/**"]
+          ignore: ["**/node_modules/**", "**/.git/**", "**/dist/**"]
         });
         for (const match of matches) {
           const normalized = resolve(match);
@@ -62,12 +65,17 @@ export async function discoverTargetFiles(
       }
     }
 
+    if (!fg.isDynamicPattern(posixPattern)) {
+      missing.push(rawPattern);
+      continue;
+    }
+
     const matches = await fg(posixPattern, {
       cwd,
       onlyFiles: true,
       absolute: true,
       dot: false,
-      ignore: ["**/node_modules/**", "**/.git/**"]
+      ignore: ["**/node_modules/**", "**/.git/**", "**/dist/**"]
     });
     for (const match of matches) {
       const normalized = resolve(match);
@@ -90,6 +98,7 @@ export async function discoverTargetFiles(
 
   return {
     files: kept,
-    unsupportedExplicit: [...new Set(unsupportedExplicit)].sort()
+    unsupportedExplicit: [...new Set(unsupportedExplicit)].sort(),
+    missing: [...new Set(missing)]
   };
 }

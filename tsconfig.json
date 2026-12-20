@@ -11,6 +11,9 @@
       "path": "packages/lang-web"
     },
     {
+      "path": "packages/lang-json"
+    },
+    {
       "path": "packages/cli"
     }
   ]

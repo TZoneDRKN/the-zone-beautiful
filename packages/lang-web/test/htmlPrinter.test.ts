@@ -186,4 +186,18 @@ describe("HTML printer, entities, whitespace modes & embedded delegation", () =>
     expect(divMatch).not.toBeNull();
     expect(html.slice(divMatch!.startOffset, divMatch!.endOffset)).toContain("<div>");
   });
+
+  it("emits explicit closing tags for HTML5 optional end tags idempotently", async () => {
+    const legacy = "<ul>\n  <li>one\n  <li>two\n</ul>\n";
+    const first = (await formatHtml(legacy)).output;
+    expect(first).toContain("<li>one</li>");
+    expect(first).toContain("<li>two</li>");
+    const second = (await formatHtml(first)).output;
+    expect(second).toBe(first);
+
+    const paragraphs = "<div><p>first<p>second</div>";
+    const pFirst = (await formatHtml(paragraphs)).output;
+    expect(pFirst).toBe("<div><p>first</p><p>second</p></div>\n");
+    expect((await formatHtml(pFirst)).output).toBe(pFirst);
+  });
 });

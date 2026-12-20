@@ -97,4 +97,33 @@ describe("CLI file discovery & nested ignore resolution", () => {
     const byDir = await discoverTargetFiles(["app/(marketing)/users/[id]"], dir, registry, ignoreResolver);
     expect(byDir.files).toEqual([resolve(pagePath)]);
   });
+
+  it("reports literal paths that do not exist instead of silently skipping them", async () => {
+    const dir = makeTempDir();
+    writeFileSync(join(dir, "a.ts"), "export {};\n", "utf8");
+    const registry = createRegistry();
+    const result = await discoverTargetFiles(
+      ["a.ts", "missing.ts", "none/**/*.ts"],
+      dir,
+      registry,
+      new IgnoreResolver()
+    );
+    expect(result.files).toEqual([resolve(dir, "a.ts")]);
+    expect(result.missing).toEqual(["missing.ts"]);
+  });
+
+  it("skips build output in dist/ when expanding directories, but not explicit files", async () => {
+    const dir = makeTempDir();
+    mkdirSync(join(dir, "src"), { recursive: true });
+    mkdirSync(join(dir, "dist"), { recursive: true });
+    writeFileSync(join(dir, "src", "a.ts"), "export {};\n", "utf8");
+    writeFileSync(join(dir, "dist", "a.js"), "exports.a = 1;\n", "utf8");
+    const registry = createRegistry();
+
+    const expanded = await discoverTargetFiles(["."], dir, registry, new IgnoreResolver());
+    expect(expanded.files).toEqual([resolve(dir, "src", "a.ts")]);
+
+    const explicit = await discoverTargetFiles(["dist/a.js"], dir, registry, new IgnoreResolver());
+    expect(explicit.files).toEqual([resolve(dir, "dist", "a.js")]);
+  });
 });

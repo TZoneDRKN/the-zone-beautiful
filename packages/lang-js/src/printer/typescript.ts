@@ -17,7 +17,7 @@ import {
   withComments,
   type JsPrintContext
 } from "./context.js";
-import { printDelimitedList } from "./collections.js";
+import { hasTrailingCommaInSource, printDelimitedList } from "./collections.js";
 import { printBlockOpen, printStatementSequence } from "./statements.js";
 import { formatJsStringLiteral } from "../quotes.js";
 
@@ -164,6 +164,25 @@ function printTypeElementCore(
   }
 }
 
+/** Prints `<A, B>`; breaks one entry per line when a line comment is attached, so `//` never swallows the rest. */
+function printTypeParamList(
+  params: readonly t.Node[],
+  parent: t.Node,
+  ctx: JsPrintContext,
+  tail: string
+): Doc {
+  const hasLineComment = params.some(
+    (p) =>
+      ctx.attachments.trailing.get(p)?.some((c) => c.type === "CommentLine") ||
+      ctx.attachments.leading.get(p)?.some((c) => c.type === "CommentLine")
+  );
+  const printed = params.map((p) => ctx.printNode(p, parent));
+  if (!hasLineComment) {
+    return concat(["<", join(", ", printed), tail, ">"]);
+  }
+  return concat(["<", indent(concat([hardline, join(concat([",", hardline]), printed)])), hardline, ">"]);
+}
+
 export function printTypeScriptNode(
   node: t.Node,
   ctx: JsPrintContext,
@@ -219,16 +238,11 @@ export function printTypeScriptNode(
         node.params.length === 1 &&
         !node.params[0]!.constraint &&
         !node.params[0]!.default;
-      return concat([
-        "<",
-        join(", ", node.params.map((p) => ctx.printNode(p, node))),
-        needsTsxArrowComma ? "," : "",
-        ">"
-      ]);
+      return printTypeParamList(node.params, node, ctx, needsTsxArrowComma ? "," : "");
     }
 
     case "TSTypeParameterInstantiation":
-      return concat(["<", join(", ", node.params.map((p) => ctx.printNode(p, node))), ">"]);
+      return printTypeParamList(node.params, node, ctx, "");
 
     case "TSQualifiedName":
       return concat([ctx.printNode(node.left, node), ".", node.right.name]);
@@ -447,6 +461,16 @@ export function printTypeScriptNode(
         const lines: Doc[] = [];
         if (members.length > 0) {
           lines.push(join([",", hardline], members));
+          const lastMember = node.members[node.members.length - 1]!;
+          const tc = ctx.config.trailingComma;
+          if (
+            tc === "es5" ||
+            tc === "all" ||
+            (tc === "preserve" &&
+              hasTrailingCommaInSource(ctx.source, lastMember.end ?? 0, (node.end ?? 1) - 1))
+          ) {
+            lines.push(",");
+          }
         }
         if (dangling.length > 0) {
           if (lines.length > 0) lines.push(hardline);

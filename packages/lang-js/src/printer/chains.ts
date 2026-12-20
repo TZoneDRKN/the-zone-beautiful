@@ -141,6 +141,7 @@ export function tryPrintMethodChain(
             mode: ctx.config.lineBreaks.callArgs,
             bracketSpacing: false,
             trailingCommaCategory: "all",
+            hugArgs: true,
             containerNode: call,
             printItem: (arg) => ctx.printNode(arg, call)
           },
@@ -174,6 +175,7 @@ export function tryPrintMethodChain(
         mode: ctx.config.lineBreaks.callArgs,
         bracketSpacing: false,
         trailingCommaCategory: "all",
+        hugArgs: true,
         containerNode: call,
         printItem: (arg) => ctx.printNode(arg, call)
       },

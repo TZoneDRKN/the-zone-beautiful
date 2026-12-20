@@ -203,10 +203,28 @@ export function attachCommentsSingleOwner(file: t.File): {
       preceding.loc !== undefined &&
       preceding.loc.end.line === cLine;
 
-    const afterArrayComma = comment.type === "CommentLine" &&
-      (t.isArrayExpression(enclosing) || t.isArrayPattern(enclosing)) &&
+    // "item, // note" keeps the note with the item it follows, for every comma-separated list.
+    const afterListComma = comment.type === "CommentLine" &&
+      !t.isSequenceExpression(enclosing) &&
       tokensBefore.length === 1 && tokensBefore[0]?.type.label === ",";
-    if (preceding !== undefined && sameLineAsPreceding && (!hasSepBefore || afterArrayComma) && !hasClosingBefore) {
+    // "a ?? /* @__PURE__ */ new X()": a block comment after a binary operator belongs to the right operand.
+    const afterBinaryOperator =
+      comment.type === "CommentBlock" &&
+      (t.isBinaryExpression(enclosing) || t.isLogicalExpression(enclosing)) &&
+      preceding === enclosing.left &&
+      following === enclosing.right &&
+      tokensBefore.length > 0 &&
+      !hasClosingBefore;
+    // "obj./* c */prop": a comment after the member dot belongs to the property, so it never hops over the dot.
+    const afterMemberDot =
+      (t.isMemberExpression(enclosing) || t.isOptionalMemberExpression(enclosing)) &&
+      !enclosing.computed &&
+      preceding === enclosing.object &&
+      following === enclosing.property &&
+      tokensBefore.some((tok) => tok.type.label === "." || tok.type.label === "?.");
+    if (afterBinaryOperator || afterMemberDot) {
+      pushComment(attachments.leading, following!, comment);
+    } else if (preceding !== undefined && sameLineAsPreceding && (!hasSepBefore || afterListComma) && !hasClosingBefore) {
       pushComment(attachments.trailing, preceding, comment);
     } else if (following !== undefined && !hasClosingAfter) {
       pushComment(attachments.leading, following, comment);

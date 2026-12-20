@@ -2,6 +2,7 @@ import * as t from "@babel/types";
 import {
   concat,
   hardline,
+  hasLineBreakBetween,
   indent,
   join,
   line,
@@ -524,7 +525,7 @@ function hasTrailingLineComment(node: t.Node | null | undefined, ctx: JsPrintCon
   return Boolean(node && ctx.attachments.trailing.get(node)?.some((c) => c.type === "CommentLine"));
 }
 
-function hasLeadingLineBreakComment(node: t.Node, ctx: JsPrintContext): boolean {
+export function hasLeadingLineBreakComment(node: t.Node, ctx: JsPrintContext): boolean {
   const leading = ctx.attachments.leading.get(node);
   if (!leading || leading.length === 0) {
     return false;
@@ -620,7 +621,22 @@ function printSingleStatement(
         ((parent?.type === "ForInStatement" || parent?.type === "ForOfStatement") && key === "left");
       const decls = stmt.declarations.map((d) => ctx.printNode(d, stmt));
       const declarePrefix = stmt.declare ? "declare " : "";
-      return concat([declarePrefix, stmt.kind, " ", join([",", line], decls), isForClause ? "" : semi]);
+      // Declarators share a line unless the source split them; continuation lines are indented.
+      const rest: Doc[] = [];
+      for (let i = 1; i < decls.length; i++) {
+        const prevEnd = stmt.declarations[i - 1]!.end ?? 0;
+        const curStart = stmt.declarations[i]!.start ?? 0;
+        const split = !isForClause && hasLineBreakBetween(ctx.source, prevEnd, curStart);
+        rest.push(",", split ? hardline : " ", decls[i]!);
+      }
+      return concat([
+        declarePrefix,
+        stmt.kind,
+        " ",
+        decls[0] ?? "",
+        rest.length > 0 ? indent(concat(rest)) : "",
+        isForClause ? "" : semi
+      ]);
     }
 
     case "ReturnStatement": {
@@ -675,6 +691,7 @@ function printSingleStatement(
       const parts: Doc[] = [
         "if (",
         ctx.printNode(stmt.test, stmt, "test"),
+        lineSuffixBoundary,
         ")",
         stmt.consequent.type === "BlockStatement"
           ? printBodyWithBraces(stmt.consequent, ctx)
@@ -703,6 +720,7 @@ function printSingleStatement(
       return concat([
         "while (",
         ctx.printNode(stmt.test, stmt, "test"),
+        lineSuffixBoundary,
         ")",
         stmt.body.type === "EmptyStatement"
           ? withComments(stmt.body, ";", ctx)
@@ -722,6 +740,7 @@ function printSingleStatement(
           : " ",
         "while (",
         ctx.printNode(stmt.test, stmt, "test"),
+        lineSuffixBoundary,
         ")",
         semi
       ]);
@@ -865,6 +884,7 @@ function printSingleStatement(
       return concat([
         "switch (",
         ctx.printNode(stmt.discriminant, stmt, "discriminant"),
+        lineSuffixBoundary,
         ")",
         printBlockOpen(ctx),
         bodyParts,

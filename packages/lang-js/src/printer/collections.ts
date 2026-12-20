@@ -30,11 +30,13 @@ export interface DelimitedListOptions<TItem extends t.Node> {
   readonly trailingCommaCategory: "es5" | "all" | "none";
   readonly containerNode: t.Node;
   readonly groupId?: symbol | undefined;
+  /** Call arguments only: keep `fn(a, () => {...})` hugged when the source has no break around the items. */
+  readonly hugArgs?: boolean;
   readonly printItem: (item: TItem, index: number) => Doc;
   readonly canHaveTrailingComma?: (lastItem: TItem) => boolean;
 }
 
-function hasTrailingCommaInSource(
+export function hasTrailingCommaInSource(
   source: string,
   lastItemEnd: number,
   closeStartOffset: number
@@ -117,6 +119,105 @@ function printEmptyContainer(
   return `${openDelim}${closeDelim}`;
 }
 
+/** Renders a Doc on a single line (groups never break, `line` becomes a space); hard lines are kept. */
+function flattenDoc(doc: Doc): Doc {
+  if (typeof doc === "string") {
+    return doc;
+  }
+  if (Array.isArray(doc)) {
+    return doc.map(flattenDoc);
+  }
+  const node = doc as Exclude<Doc, string | readonly Doc[]>;
+  switch (node.type) {
+    case "group":
+      return flattenDoc(node.contents);
+    case "indent":
+    case "dedent":
+    case "align":
+    case "line-suffix":
+      return { ...node, contents: flattenDoc(node.contents) };
+    case "if-break":
+      return flattenDoc(node.flatContents);
+    case "line":
+      return node.hard || node.literal ? node : node.soft ? "" : " ";
+    case "fill":
+      return { ...node, parts: node.parts.map(flattenDoc) };
+    default:
+      return node;
+  }
+}
+
+function containsLineBreak(ctx: JsPrintContext, node: t.Node): boolean {
+  return hasLineBreakBetween(ctx.source, node.start ?? 0, node.end ?? 0);
+}
+
+function isHuggableArg(node: t.Node, ctx: JsPrintContext): boolean {
+  if (!containsLineBreak(ctx, node)) {
+    return false;
+  }
+  switch (node.type) {
+    case "ArrowFunctionExpression":
+      return node.body.type === "BlockStatement";
+    case "FunctionExpression":
+    case "ObjectExpression":
+    case "ArrayExpression":
+      return true;
+    case "CallExpression":
+    case "OptionalCallExpression":
+    case "NewExpression": {
+      const lastArg = node.arguments[node.arguments.length - 1];
+      return lastArg !== undefined && isHuggableArg(lastArg, ctx);
+    }
+    default:
+      return false;
+  }
+}
+
+/**
+ * Returns the index of the first/last argument that may stay attached to the parentheses, or -1.
+ * Requires no source break around the items and no comments, so only the hugged argument spans lines.
+ */
+function findHugIndex(
+  items: readonly t.Node[],
+  openEndOffset: number,
+  closeStartOffset: number,
+  ctx: JsPrintContext
+): number {
+  if (items.length === 0) {
+    return -1;
+  }
+  const first = items[0]!;
+  const last = items[items.length - 1]!;
+  if (
+    hasLineBreakBetween(ctx.source, openEndOffset, first.start ?? 0) ||
+    hasLineBreakBetween(ctx.source, last.end ?? 0, closeStartOffset)
+  ) {
+    return -1;
+  }
+  for (let i = 0; i < items.length; i++) {
+    const item = items[i]!;
+    const next = items[i + 1];
+    if (
+      ctx.attachments.leading.get(item)?.length ||
+      ctx.attachments.trailing.get(item)?.length ||
+      (next && hasLineBreakBetween(ctx.source, item.end ?? 0, next.start ?? 0))
+    ) {
+      return -1;
+    }
+  }
+  const lastIndex = items.length - 1;
+  const candidates = isHuggableArg(last, ctx) ? [lastIndex] : [];
+  if (items.length > 1 && isHuggableArg(first, ctx) && first.type !== "ObjectExpression" && first.type !== "ArrayExpression") {
+    candidates.push(0);
+  }
+  for (const idx of candidates) {
+    if (items.every((it, i) => i === idx || !containsLineBreak(ctx, it))) {
+      return idx;
+    }
+  }
+  return -1;
+}
+
 /** Formats a delimited container with container-level preserveBreak expansion and trailing commas. */
 export function printDelimitedList<TItem extends t.Node>(
   opts: DelimitedListOptions<TItem>,
@@ -130,6 +231,19 @@ export function printDelimitedList<TItem extends t.Node>(
 
   const nonNullItems = items.filter((it): it is TItem => it !== null);
   const lastItem = items[items.length - 1] ?? null;
+
+  if (opts.hugArgs && opts.mode === "preserve" && nonNullItems.length === items.length) {
+    const hugIndex = findHugIndex(nonNullItems, opts.openEndOffset, opts.closeStartOffset, ctx);
+    if (hugIndex >= 0 && printDanglingComments(containerNode, ctx).length === 0) {
+      const docs: Doc[] = [];
+      nonNullItems.forEach((item, i) => {
+        if (i > 0) docs.push(", ");
+        const printed = opts.printItem(item, i);
+        docs.push(i === hugIndex ? printed : flattenDoc(printed));
+      });
+      return concat([opts.openDelim, ...docs, opts.closeDelim]);
+    }
+  }
 
   // Measure line breaks strictly across items inside delimiters (excluding outer comments)
   const firstStart = nonNullItems[0]?.start ?? opts.openEndOffset;

@@ -1,6 +1,6 @@
 import { existsSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
-import { createStarterConfig } from "@the-zone-beautiful/core";
+import { createStarterConfig, type ZoneBeautifulConfig } from "@the-zone-beautiful/core";
 
 export const STARTER_CONFIG_JSON = `${JSON.stringify(createStarterConfig(), null, 4)}\n`;
 
@@ -10,7 +10,8 @@ export type WriteStarterConfigResult =
 
 export async function writeStarterConfig(
   cwd: string,
-  force: boolean
+  force: boolean,
+  customConfig?: ZoneBeautifulConfig
 ): Promise<WriteStarterConfigResult> {
   const targetJson = join(cwd, ".tzonebeautiful.json");
   const targetJsonc = join(cwd, ".tzonebeautiful.jsonc");
@@ -28,8 +29,11 @@ export async function writeStarterConfig(
   }
 
   const writePath = existing ?? targetJson;
+  const content = customConfig
+    ? `${JSON.stringify(customConfig, null, 4)}\n`
+    : STARTER_CONFIG_JSON;
   try {
-    writeFileSync(writePath, STARTER_CONFIG_JSON, "utf8");
+    writeFileSync(writePath, content, "utf8");
   } catch (error) {
     return {
       ok: false,

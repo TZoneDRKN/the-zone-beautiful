@@ -42,6 +42,7 @@ const config = {
 | TypeScript & TSX | `.ts`, `.mts`, `.cts`, `.d.ts`, `.tsx` | `@babel/parser` |
 | HTML (with embedded `<script>` & `<style>`) | `.html`, `.htm` | `parse5` + delegated JS/CSS |
 | CSS & SCSS | `.css`, `.scss` | `postcss` & `postcss-scss` |
+| JSON & JSONC | `.json`, `.jsonc` | `jsonc-parser` |
 
 ## Key Capabilities
 
@@ -51,7 +52,7 @@ const config = {
 - **Minimal Diff Edits**: Computes line-granular edits (`computeLineEdits`) so editor cursors, folds, breakpoints, and undo history stay intact.
 - **Format Selection**: Formats complete statements, expressions, and embedded HTML blocks while preserving the contents of multiline template literals.
 - **Fail-Closed Safety**: Never rewrites files on syntax errors or mismatched comment counts — aborts cleanly with zero edits and reports diagnostics in Output. Non-void HTML5 elements (including tags with optional closing tags in HTML5 such as `<p>`, `<li>`, or `<td>`) intentionally require explicit closing tags so unclosed markup is never silently auto-closed.
-- **Shared Config & Ignore Parity**: Reads `.tzonebeautiful.json` / `.tzonebeautiful.jsonc` (with glob `overrides`) and `.tzonebeautifulignore` identically to the companion `tzone-beautiful` (`tzb`) CLI available in the source repository.
+- **Shared Config & Ignore Parity**: Reads `.tzonebeautiful.json` / `.tzonebeautiful.jsonc` (with glob `overrides`) and `.tzonebeautifulignore` identically to the companion `tzone-beautiful` (`tzb`) CLI available in the source repository. When no `.tzonebeautiful.json` is found, `.editorconfig` (`indent_style`, `indent_size`, `tab_width`, `end_of_line`, `max_line_length`, `trim_trailing_whitespace`, `insert_final_newline`) is used as the base, and your VS Code settings still take priority.
 
 ## Quick Start
 

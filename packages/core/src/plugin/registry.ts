@@ -35,6 +35,9 @@ export class FormatterRegistry {
     if (ext === undefined) {
       return undefined;
     }
+    if (ext === ".json" && this.isKnownJsoncPath(filePath)) {
+      return "jsonc";
+    }
     const direct = this.extensionToLanguage.get(ext);
     if (direct !== undefined) {
       return direct;
@@ -62,6 +65,10 @@ export class FormatterRegistry {
         return "css";
       case ".scss":
         return "scss";
+      case ".json":
+        return "json";
+      case ".jsonc":
+        return "jsonc";
       default:
         return undefined;
     }
@@ -84,6 +91,23 @@ export class FormatterRegistry {
       this.initPromises.set(plugin, promise);
     }
     await promise;
+  }
+
+  private isKnownJsoncPath(filePath: string): boolean {
+    const normalized = filePath.replaceAll("\\", "/").toLowerCase();
+    const name = basename(normalized);
+    if (
+      name === "tsconfig.json" ||
+      name === "jsconfig.json" ||
+      /^tsconfig\.[^/]+\.json$/.test(name) ||
+      /^jsconfig\.[^/]+\.json$/.test(name) ||
+      name === ".tzonebeautiful.json" ||
+      name === ".prettierrc.json" ||
+      name === ".eslintrc.json"
+    ) {
+      return true;
+    }
+    return normalized.includes("/.vscode/") && name.endsWith(".json");
   }
 
   private extractExtension(filePath: string): string | undefined {

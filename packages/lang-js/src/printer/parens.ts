@@ -315,7 +315,9 @@ export function needsParens(
         }
         if (
           node.operator !== parent.operator ||
+          parent.operator === "+" ||
           parent.operator === "-" ||
+          parent.operator === "*" ||
           parent.operator === "/" ||
           parent.operator === "%" ||
           parent.operator === "<<" ||
@@ -411,7 +413,7 @@ export function needsParens(
     ) {
       return true;
     }
-    if (key === "alternate" && node.type === "SequenceExpression") {
+    if ((key === "consequent" || key === "alternate") && node.type === "SequenceExpression") {
       return true;
     }
   }
@@ -433,6 +435,12 @@ export function needsParens(
       parent.type === "NewExpression" ||
       parent.type === "ArrayExpression" ||
       (parent.type === "ObjectProperty" && (key === "value" || key === "key")) ||
+      (key === "key" &&
+        (parent.type === "ObjectMethod" ||
+          parent.type === "ClassMethod" ||
+          parent.type === "ClassPrivateMethod" ||
+          parent.type === "ClassProperty" ||
+          parent.type === "ClassAccessorProperty")) ||
       parent.type === "SpreadElement" ||
       (parent.type === "Decorator" && key === "expression")
     ) {

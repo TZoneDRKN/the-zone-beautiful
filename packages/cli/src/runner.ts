@@ -11,10 +11,18 @@ import {
   type ResolvedConfig
 } from "@the-zone-beautiful/core";
 import { jsLanguagePlugin } from "@the-zone-beautiful/lang-js";
+import { jsonLanguagePlugins } from "@the-zone-beautiful/lang-json";
 import { webLanguagePlugins } from "@the-zone-beautiful/lang-web";
 import { formatHelpText, parseCliArgs } from "./args.js";
+import {
+  computeConfigHash,
+  computeSha256,
+  DEFAULT_CACHE_FILENAME,
+  FormatCache
+} from "./cache.js";
 import { discoverTargetFiles } from "./files.js";
 import { writeStarterConfig } from "./init.js";
+import { importPrettierConfig } from "./prettierImport.js";
 
 export interface CliIO {
   readonly cwd: string;
@@ -33,6 +41,9 @@ export function createCliRegistry(): FormatterRegistry {
   const registry = new FormatterRegistry();
   registry.register(jsLanguagePlugin);
   for (const plugin of webLanguagePlugins) {
+    registry.register(plugin);
+  }
+  for (const plugin of jsonLanguagePlugins) {
     registry.register(plugin);
   }
   return registry;
@@ -147,6 +158,24 @@ export async function runCli(argv: readonly string[], io: CliIO): Promise<0 | 1 
   }
 
   if (args.mode === "init") {
+    if (args.fromPrettier) {
+      const imported = importPrettierConfig(io.cwd, args.fromPrettierPath);
+      if (!imported.ok) {
+        io.stderr(`[ERROR] ${imported.message}\n`);
+        return 2;
+      }
+      const initRes = await writeStarterConfig(io.cwd, args.force, imported.config);
+      if (!initRes.ok) {
+        io.stderr(`[ERROR] ${initRes.message}\n`);
+        return 2;
+      }
+      for (const w of imported.warnings) {
+        io.stderr(`[WARN] ${w}\n`);
+      }
+      io.stdout(`Created ${initRes.path} (migrated from ${imported.sourcePath})\n`);
+      return 0;
+    }
+
     const initRes = await writeStarterConfig(io.cwd, args.force);
     if (!initRes.ok) {
       io.stderr(`[ERROR] ${initRes.message}\n`);
@@ -165,7 +194,7 @@ export async function runCli(argv: readonly string[], io: CliIO): Promise<0 | 1 
 
   const getAutoQuoteHintsForFile = async (
     config: ResolvedConfig,
-    configSource: "explicit" | "project" | "editor" | "defaults",
+    configSource: "explicit" | "project" | "editor" | "editorconfig" | "defaults",
     configFilePath: string | undefined,
     targetFilePath: string | undefined
   ): Promise<AutoQuoteHints | undefined> => {
@@ -252,6 +281,13 @@ export async function runCli(argv: readonly string[], io: CliIO): Promise<0 | 1 
     return 2;
   }
 
+  if (discovery.missing.length > 0) {
+    for (const pattern of discovery.missing) {
+      io.stderr(`[ERROR] ${pattern} NOT_FOUND: No such file or directory.\n`);
+    }
+    return 2;
+  }
+
   if (discovery.files.length === 0) {
     io.stderr("[WARN] No matching supported files found.\n");
     return 0;
@@ -316,6 +352,17 @@ export async function runCli(argv: readonly string[], io: CliIO): Promise<0 | 1 
   }
 
   // --write or --check across batches
+  const cache = args.cache
+    ? new FormatCache(
+        resolve(io.cwd, args.cacheLocation ?? DEFAULT_CACHE_FILENAME),
+        io.cwd,
+        getCliVersion()
+      )
+    : undefined;
+  if (cache) {
+    await cache.load();
+  }
+
   interface FileOutcome {
     readonly filePath: string;
     readonly relPath: string;
@@ -361,6 +408,7 @@ export async function runCli(argv: readonly string[], io: CliIO): Promise<0 | 1 
       try {
         source = await readFile(filePath, "utf8");
       } catch (error) {
+        cache?.invalidate(filePath);
         return {
           filePath,
           relPath,
@@ -370,6 +418,20 @@ export async function runCli(argv: readonly string[], io: CliIO): Promise<0 | 1 
           errorMessage: (error as Error).message
         };
       }
+
+      const contentHash = cache ? computeSha256(source) : "";
+      const configHash = cache
+        ? computeConfigHash(resolvedConfig.config, autoQuoteHints)
+        : "";
+      if (cache && cache.isCleanHit(filePath, contentHash, configHash)) {
+        return {
+          filePath,
+          relPath,
+          ok: true,
+          changed: false
+        };
+      }
+
       const res = await formatDocument(registry, {
         source,
         filePath,
@@ -378,6 +440,7 @@ export async function runCli(argv: readonly string[], io: CliIO): Promise<0 | 1 
       });
 
       if (!res.ok) {
+        cache?.invalidate(filePath);
         return {
           filePath,
           relPath,
@@ -394,6 +457,7 @@ export async function runCli(argv: readonly string[], io: CliIO): Promise<0 | 1 
         try {
           await writeFile(filePath, res.formatted, "utf8");
         } catch (error) {
+          cache?.invalidate(filePath);
           return {
             filePath,
             relPath,
@@ -403,6 +467,11 @@ export async function runCli(argv: readonly string[], io: CliIO): Promise<0 | 1 
             errorMessage: (error as Error).message
           };
         }
+        cache?.markClean(filePath, computeSha256(res.formatted), configHash);
+      } else if (!res.changed) {
+        cache?.markClean(filePath, contentHash, configHash);
+      } else {
+        cache?.invalidate(filePath);
       }
 
       return {
@@ -414,6 +483,14 @@ export async function runCli(argv: readonly string[], io: CliIO): Promise<0 | 1 
       };
     }
   );
+
+  if (cache) {
+    try {
+      await cache.save();
+    } catch (error) {
+      io.stderr(`[WARN] Unable to write cache file ${cache.cachePath}: ${(error as Error).message}\n`);
+    }
+  }
 
   let hasFatalError = false;
   const dirtyPaths: string[] = [];
@@ -429,14 +506,18 @@ export async function runCli(argv: readonly string[], io: CliIO): Promise<0 | 1 
     }
   }
 
+  // Report unformatted files even when other files failed, so one parse error never hides them.
+  if (args.mode === "check") {
+    for (const p of dirtyPaths.sort()) {
+      io.stdout(`${p}\n`);
+    }
+  }
+
   if (hasFatalError) {
     return 2;
   }
 
   if (args.mode === "check" && dirtyPaths.length > 0) {
-    for (const p of dirtyPaths.sort()) {
-      io.stdout(`${p}\n`);
-    }
     return 1;
   }
 

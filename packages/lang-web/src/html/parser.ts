@@ -53,6 +53,30 @@ export const HTML_VOID_ELEMENTS = new Set([
   "wbr"
 ]);
 
+/** HTML5 elements whose closing tags may be legally omitted (WHATWG §13.1.2.4). */
+export const HTML_OPTIONAL_END_TAG_ELEMENTS = new Set([
+  "html",
+  "head",
+  "body",
+  "li",
+  "dt",
+  "dd",
+  "p",
+  "rb",
+  "rt",
+  "rtc",
+  "rp",
+  "optgroup",
+  "option",
+  "colgroup",
+  "thead",
+  "tbody",
+  "tfoot",
+  "tr",
+  "td",
+  "th"
+]);
+
 const FATAL_PARSE5_ERRORS = new Set([
   "eof-in-tag",
   "eof-in-comment",
@@ -261,6 +285,7 @@ function validateAndCountTree(root: HtmlDocument | HtmlDocumentFragment, source:
       const tagLower = el.tagName.toLowerCase();
       const isForeign = el.namespaceURI !== XHTML_NS;
       const isVoid = HTML_VOID_ELEMENTS.has(tagLower);
+      const isOptionalEnd = HTML_OPTIONAL_END_TAG_ELEMENTS.has(tagLower);
 
       if (loc !== undefined && loc !== null && !loc.endTag) {
         if (isForeign) {
@@ -274,7 +299,7 @@ function validateAndCountTree(root: HtmlDocument | HtmlDocumentFragment, source:
               loc.startCol
             );
           }
-        } else if (!isVoid) {
+        } else if (!isVoid && !isOptionalEnd) {
           throw new HtmlSyntaxError(
             `Unclosed HTML tag <${el.tagName}>.`,
             loc.startLine,

@@ -1,5 +1,14 @@
 # Changelog
 
+## 0.2.8
+
+- **JSON and JSONC** files can now be formatted. `tsconfig.json`, `jsconfig.json`, `.vscode/*.json`, and `.jsonc` files keep their comments and trailing commas, strict `.json` stays fail-closed, and a UTF-8 byte order mark is accepted.
+- **`.editorconfig`** is now read (`indent_style`, `indent_size`, `tab_width`, `end_of_line`, `max_line_length`, `trim_trailing_whitespace`, `insert_final_newline`) when no `.tzonebeautiful.json` is found. VS Code settings still take priority.
+- **VS Code extension** shows a notification with a **Show Output** action when a file is skipped, and the status bar names the error code.
+- **CLI** gains `--cache` / `--cache-location` to skip unchanged files and `--init --from-prettier` to migrate a JSON or JSONC Prettier configuration. A path that does not exist now fails with `NOT_FOUND` instead of passing silently, `--check` still lists unformatted files when another file has a parse error, and `dist/` is skipped when a directory is expanded.
+- **JavaScript and TypeScript** keep parentheses that change meaning, such as `{ k: (a, b) }`, `c ? (a(), b) : d`, and `a + (b + c)`. A line comment after a comma stays with its item, callbacks and object arguments stay attached to the call (`arr.map((x) => {`), `var a = 1, b = 2` follows the source layout, multi-line enums get a trailing comma, and comments in `if` conditions, after binary operators (`/* @__PURE__ */`), and after a member dot no longer move on a second format.
+- **HTML** keeps character references such as `&nbsp;` and `&copy;` exactly as written, no longer inserts an implied `<tbody>`, and no longer adds a line break between adjacent inline elements at the document root.
+
 ## 0.2.7
 
 - Fixed automatic quote detection for TypeScript projects. Strings in exported type aliases, export assignments, and namespace or module declarations now contribute to regular string preferences. Type re-exports still contribute to module quote preferences.

@@ -10,7 +10,7 @@
 
 [![CI](https://github.com/TZoneDRKN/the-zone-beautiful/actions/workflows/ci.yml/badge.svg)](https://github.com/TZoneDRKN/the-zone-beautiful/actions/workflows/ci.yml)
 [![VS Code Marketplace](https://img.shields.io/visual-studio-marketplace/v/TZoneDRKN.the-zone-beautiful?label=VS%20Code%20Marketplace&color=0F0F12)](https://marketplace.visualstudio.com/items?itemName=TZoneDRKN.the-zone-beautiful)
-[![Version](https://img.shields.io/badge/version-0.2.7-0F0F12)](./packages/vscode-extension/CHANGELOG.md)
+[![Version](https://img.shields.io/badge/version-0.2.8-0F0F12)](./packages/vscode-extension/CHANGELOG.md)
 [![Node](https://img.shields.io/badge/node-%3E%3D20-0F0F12)](./package.json)
 [![License: MIT](https://img.shields.io/badge/license-MIT-C8102E)](./LICENSE)
 
@@ -48,6 +48,7 @@ const service = {
 | TypeScript & TSX | `.ts`, `.mts`, `.cts`, `.d.ts`, `.tsx` | `@babel/parser` | Full TS syntax, `returnParentheses`, `quoteProps`, `operatorPosition` |
 | HTML | `.html`, `.htm` | `parse5` | Entity safety, strict explicit closing tags (fail-closed), `htmlWhitespaceSensitivity`, `<script>`/`<style>` delegation |
 | CSS & SCSS | `.css`, `.scss` | `postcss` / `postcss-scss` | Nesting, `$variables`, `@mixin`/`@use`/`@if`, Allman `@else`, `;` termination |
+| JSON & JSONC | `.json`, `.jsonc` | `jsonc-parser` | Comments and trailing commas in JSONC (`tsconfig.json`, `.vscode/*.json`), strict `.json` stays fail-closed, line-break preservation |
 
 - **12 Per-Construct Line Break Modes (`lineBreaks.*`):** Independently set `"preserve"`, `"collapse"`, or `"expand"` for objects, arrays, imports, exports, parameters, arguments, chains, ternaries, JSX attributes/children, HTML attributes, and CSS rules.
 - **Smart & Context-Aware Quoting:** Separate `quotes` (JS/TS/CSS/SCSS), `jsxQuotes` (JSX attributes), and `htmlQuotes` (HTML attributes) with fewest-escapes preservation and `"auto"` detection (`autoQuoteMode`: `"file"` | `"project-majority"` | `"project-follow"`).
@@ -62,7 +63,8 @@ The repository is structured as a strict TypeScript monorepo with a parser-free 
 | [`packages/core`](./packages/core) | Parser-free Wadler-Lindig Doc IR & iterative printer, `preserveBreak`/`preserveGroup`, config/override loader, `.tzonebeautifulignore` resolver, fail-closed pipeline, smart-quote scanner, and Myers `LineEdit` engine |
 | [`packages/lang-js`](./packages/lang-js) | JS, JSX, TS, and TSX AST engine (`@babel/parser`), single-owner token-aware comment attachment, `tzone-ignore` directives, and range snapping |
 | [`packages/lang-web`](./packages/lang-web) | HTML (`parse5` with delegated `<script>`/`<style>` formatting) and CSS/SCSS (`postcss` / `postcss-scss`) printers |
-| [`packages/cli`](./packages/cli) | Cross-platform bundled CLI (`tzone-beautiful` / `tzb`) supporting `--write`, `--check`, `--stdin --stdin-filepath`, `--init`, and `project-majority` workspace scanning |
+| [`packages/lang-json`](./packages/lang-json) | JSON and JSONC printer (`jsonc-parser`) with comment preservation |
+| [`packages/cli`](./packages/cli) | Cross-platform bundled CLI (`tzone-beautiful` / `tzb`) supporting `--write`, `--check`, `--stdin --stdin-filepath`, `--init` (optionally `--from-prettier`), `--cache`, and `project-majority` workspace scanning |
 | [`packages/vscode-extension`](./packages/vscode-extension) | VS Code extension (`DocumentFormattingEditProvider` and `DocumentRangeFormattingEditProvider`) with `project-follow` quote tracking and diagnostics UI |
 
 ### Core Guarantees
@@ -95,6 +97,8 @@ After `npm run build`, invoke the bundled CLI directly with Node.js (or link it 
 node packages/cli/dist/cli.js --init
 node packages/cli/dist/cli.js --check .
 node packages/cli/dist/cli.js --write src/
+node packages/cli/dist/cli.js --check --cache .   # skip files unchanged since the last clean run
+node packages/cli/dist/cli.js --init --from-prettier   # migrate a JSON/JSONC Prettier config
 ```
 
 ### Installing the VS Code Extension
@@ -108,12 +112,12 @@ code --install-extension TZoneDRKN.the-zone-beautiful
 To install a locally built `.vsix` after `npm run build` and `npm run audit:release`:
 
 ```bash
-code --install-extension packages/vscode-extension/the-zone-beautiful-0.2.7.vsix --force
+code --install-extension packages/vscode-extension/the-zone-beautiful-0.2.8.vsix --force
 ```
 
 ## Configuration Example
 
-Create `.tzonebeautiful.json` or `.tzonebeautiful.jsonc` at your repository root (or run `tzone-beautiful --init`):
+Create `.tzonebeautiful.json` or `.tzonebeautiful.jsonc` at your repository root (or run `tzone-beautiful --init`). When no such file exists, `.editorconfig` (`indent_style`, `indent_size`, `tab_width`, `end_of_line`, `max_line_length`, `trim_trailing_whitespace`, `insert_final_newline`) is used as the base instead:
 
 ```json
 {

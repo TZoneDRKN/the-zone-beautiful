@@ -11,7 +11,9 @@ export const V1_FORMATTER_LANGUAGES: readonly LanguageId[] = [
   "typescriptreact",
   "html",
   "css",
-  "scss"
+  "scss",
+  "json",
+  "jsonc"
 ];
 
 export type ConfigSectionUpdater = (

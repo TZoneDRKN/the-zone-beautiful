@@ -1,6 +1,6 @@
 {
   "name": "the-zone-beautiful",
-  "version": "0.2.7",
+  "version": "0.2.8",
   "private": true,
   "description": "Independent, Prettier-grade, customizable multi-language code formatter, CLI, and VS Code extension.",
   "license": "MIT",

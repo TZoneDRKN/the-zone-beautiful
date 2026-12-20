@@ -8,6 +8,7 @@ const defaultExport = Reflect.get(jsoncModule as object, "default") as
 const parseJsonc = jsoncModule.parse ?? defaultExport?.parse ?? jsoncModule.parse;
 import picomatch from "picomatch";
 import { BUILT_IN_DEFAULTS, DEFAULT_LINE_BREAKS } from "./defaults.js";
+import { EditorConfigResolver } from "./editorconfig.js";
 import type {
   ConfigOverrideOptions,
   EditorFormattingFallback,
@@ -32,7 +33,7 @@ export interface ResolveConfigOptions {
 
 export interface ResolveConfigResult {
   readonly config: ResolvedConfig;
-  readonly source: "explicit" | "project" | "editor" | "defaults";
+  readonly source: "explicit" | "project" | "editor" | "editorconfig" | "defaults";
   readonly configFilePath?: string;
 }
 
@@ -95,14 +96,17 @@ async function findNearestConfigFile(startDir: string, workspaceRoot?: string): 
 
 export class ConfigLoader {
   private readonly cache = new Map<string, CachedConfigEntry>();
+  private readonly editorConfigResolver = new EditorConfigResolver();
 
   invalidateCache(filePath?: string): void {
     if (filePath === undefined) {
       this.cache.clear();
+      this.editorConfigResolver.invalidateCache();
       return;
     }
     const normalized = resolve(filePath);
     this.cache.delete(normalized);
+    this.editorConfigResolver.invalidateCache(normalized);
   }
 
   private async loadConfigFile(configPath: string): Promise<Partial<ZoneBeautifulConfig>> {
@@ -195,24 +199,55 @@ export class ConfigLoader {
       };
     }
 
+    let base: ResolvedConfig = { ...BUILT_IN_DEFAULTS, lineBreaks: { ...DEFAULT_LINE_BREAKS } };
+    let ecResult: Awaited<ReturnType<EditorConfigResolver["resolve"]>> | undefined;
+    if (filePath !== undefined && filePath.length > 0) {
+      ecResult = await this.editorConfigResolver.resolve(filePath, opts.workspaceRoot);
+      if (ecResult.found) {
+        base = mergeConfig(base, ecResult.options);
+      }
+    }
+
     if (opts.editorFormatting !== undefined) {
       const validatedEditor = validatePartialFormattingOptions(
         opts.editorFormatting,
         "theZoneBeautiful"
       );
       const hasAnyEditorKeys = Object.keys(validatedEditor).length > 0;
-      const resolved = mergeConfig(
-        { ...BUILT_IN_DEFAULTS, lineBreaks: { ...DEFAULT_LINE_BREAKS } },
-        validatedEditor
-      );
+      const resolved = mergeConfig(base, validatedEditor);
+      if (hasAnyEditorKeys) {
+        return {
+          config: resolved,
+          source: "editor"
+        };
+      }
+      if (ecResult?.found) {
+        return {
+          config: resolved,
+          source: "editorconfig",
+          ...(ecResult.configFilePath !== undefined
+            ? { configFilePath: ecResult.configFilePath }
+            : {})
+        };
+      }
       return {
         config: resolved,
-        source: hasAnyEditorKeys ? "editor" : "defaults"
+        source: "defaults"
+      };
+    }
+
+    if (ecResult?.found) {
+      return {
+        config: base,
+        source: "editorconfig",
+        ...(ecResult.configFilePath !== undefined
+          ? { configFilePath: ecResult.configFilePath }
+          : {})
       };
     }
 
     return {
-      config: { ...BUILT_IN_DEFAULTS, lineBreaks: { ...DEFAULT_LINE_BREAKS } },
+      config: base,
       source: "defaults"
     };
   }

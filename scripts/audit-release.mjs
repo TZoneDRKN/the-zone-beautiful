@@ -141,7 +141,8 @@ for (const manifestPath of collectPackageJsonFiles()) {
 for (const [label, fileRel, exportName] of [
   ["core", "packages/core/src/index.ts", "CORE_VERSION"],
   ["lang-js", "packages/lang-js/src/index.ts", "LANG_JS_VERSION"],
-  ["lang-web", "packages/lang-web/src/index.ts", "LANG_WEB_VERSION"]
+  ["lang-web", "packages/lang-web/src/index.ts", "LANG_WEB_VERSION"],
+  ["lang-json", "packages/lang-json/src/index.ts", "LANG_JSON_VERSION"]
 ]) {
   const src = readFileSync(resolve(root, fileRel), "utf8");
   const match = src.match(new RegExp(`export const ${exportName}\\s*=\\s*"([^"]+)"`));

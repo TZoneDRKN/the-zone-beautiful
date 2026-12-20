@@ -172,7 +172,7 @@ export async function resolveDocumentFormattingContext(opts: {
 }): Promise<{
   readonly ignored: boolean;
   readonly config: ResolvedConfig;
-  readonly source: "explicit" | "project" | "editor" | "defaults";
+  readonly source: "explicit" | "project" | "editor" | "editorconfig" | "defaults";
   readonly configFilePath?: string;
   readonly operational: OperationalSettings;
   readonly editorFormatting?: ConfigOverrideOptions;

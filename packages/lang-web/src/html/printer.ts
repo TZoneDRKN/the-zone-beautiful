@@ -50,6 +50,7 @@ const INLINE_TAGS = new Set([
   "bdi",
   "bdo",
   "br",
+  "button",
   "cite",
   "code",
   "data",
@@ -69,11 +70,13 @@ const INLINE_TAGS = new Set([
   "ruby",
   "s",
   "samp",
+  "select",
   "small",
   "span",
   "strong",
   "sub",
   "sup",
+  "textarea",
   "time",
   "u",
   "var",
@@ -215,14 +218,19 @@ function printOpeningTag(
 function printTextNode(
   node: HtmlTextNode,
   trimLeading: boolean,
-  trimTrailing: boolean
+  trimTrailing: boolean,
+  source: string
 ): string {
-  const text = node.value;
+  // Print the source text as written so character references (&nbsp;, &copy;, ...) are never decoded.
+  const loc = node.sourceCodeLocation;
+  const fromSource = loc !== undefined && loc !== null;
+  const text = fromSource ? source.slice(loc.startOffset, loc.endOffset) : node.value;
+  const escapeText = fromSource ? (value: string): string => value : escapeHtmlText;
   if (!/[\r\n]/.test(text)) {
     let out = text;
     if (trimLeading) out = out.trimStart();
     if (trimTrailing) out = out.trimEnd();
-    return escapeHtmlText(out);
+    return escapeText(out);
   }
   const hasLeadingSpace = !trimLeading && /^[ \t\r\n]/.test(text);
   const hasTrailingSpace = !trimTrailing && /[ \t\r\n]$/.test(text);
@@ -230,7 +238,7 @@ function printTextNode(
   if (collapsed.length === 0) {
     return "";
   }
-  const escaped = escapeHtmlText(collapsed);
+  const escaped = escapeText(collapsed);
   return `${hasLeadingSpace ? " " : ""}${escaped}${hasTrailingSpace ? " " : ""}`;
 }
 
@@ -397,6 +405,7 @@ export async function printHtmlToDoc(
       readonly isBlockGroup?: boolean | undefined;
       readonly inlineContentSensitive?: boolean | undefined;
       readonly trimInlineEdges?: boolean | undefined;
+      readonly trimTrailingEdge?: boolean | undefined;
       readonly isRoot?: boolean | undefined;
     }
   ): Doc[] => {
@@ -505,7 +514,10 @@ export async function printHtmlToDoc(
       if ("tagName" in node) {
         const el = node as HtmlElement;
         const tagLower = el.tagName.toLowerCase();
-        if (!el.sourceCodeLocation && (tagLower === "html" || tagLower === "head" || tagLower === "body")) {
+        if (
+          !el.sourceCodeLocation &&
+          (tagLower === "html" || tagLower === "head" || tagLower === "body" || tagLower === "tbody")
+        ) {
           const synthDocs = printNodeList(el.childNodes, {
             depth: opts.depth,
             parentWillBreak: true
@@ -613,9 +625,10 @@ export async function printHtmlToDoc(
         }
         const trimLeading = (opts.trimInlineEdges && !prevSignificant) ||
           (opts.parentWillBreak && (!prevSignificant || sawNewlineSincePrev || !opts.inlineContentSensitive));
-        const trimTrailing = (opts.trimInlineEdges && !hasNextSignificant) ||
+        const trimTrailing =
+          ((opts.trimInlineEdges || opts.trimTrailingEdge) && !hasNextSignificant) ||
           (opts.parentWillBreak && (!hasNextSignificant || !opts.inlineContentSensitive));
-        out.push(printTextNode(node as HtmlTextNode, trimLeading, trimTrailing));
+        out.push(printTextNode(node as HtmlTextNode, trimLeading, trimTrailing, ctx.source));
         prevSignificant = node;
         sawNewlineSincePrev = false;
         sawWhitespaceSincePrev = false;
@@ -768,12 +781,14 @@ export async function printHtmlToDoc(
       sensitivity !== "ignore" &&
       (INLINE_TAGS.has(tagLower) || hasInlineElementChild || hasInlineTextChild);
 
+    const omittedEndTag = loc?.startTag !== undefined && loc?.endTag === undefined;
     const childDocs = printNodeList(children, {
       depth: depth + 1,
       parentWillBreak: shouldBreak,
       isBlockGroup: !shouldBreak && !useInlineFlow,
       trimInlineEdges: sensitivity === "css" && !INLINE_TAGS.has(tagLower) &&
         ctx.config.lineBreaks.htmlElements === "collapse",
+      trimTrailingEdge: omittedEndTag && sensitivity !== "strict",
       inlineContentSensitive
     });
 
@@ -804,7 +819,8 @@ export async function printHtmlToDoc(
   const rootDocs = printNodeList(rootChildren, {
     depth: 0,
     parentWillBreak: true,
-    isRoot: true
+    isRoot: true,
+    inlineContentSensitive: ctx.config.htmlWhitespaceSensitivity !== "ignore"
   });
 
   return { doc: concat(rootDocs), printedCommentCount };

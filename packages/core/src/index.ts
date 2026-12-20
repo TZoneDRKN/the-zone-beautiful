@@ -1,4 +1,4 @@
-export const CORE_VERSION = "0.2.7";
+export const CORE_VERSION = "0.2.8";
 
 export * from "./doc/types.js";
 export * from "./doc/builders.js";
@@ -7,6 +7,7 @@ export * from "./doc/printer.js";
 
 export * from "./config/types.js";
 export * from "./config/defaults.js";
+export * from "./config/editorconfig.js";
 export * from "./config/validator.js";
 export * from "./config/loader.js";
 export * from "./config/ignore.js";

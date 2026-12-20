@@ -1,0 +1,21 @@
+{
+  "name": "@the-zone-beautiful/lang-json",
+  "version": "0.2.8",
+  "type": "module",
+  "license": "MIT",
+  "main": "./dist/index.js",
+  "types": "./dist/index.d.ts",
+  "exports": {
+    ".": {
+      "types": "./dist/index.d.ts",
+      "import": "./dist/index.js"
+    }
+  },
+  "scripts": {
+    "build": "tsc -p tsconfig.json"
+  },
+  "dependencies": {
+    "@the-zone-beautiful/core": "*",
+    "jsonc-parser": "^3.3.1"
+  }
+}

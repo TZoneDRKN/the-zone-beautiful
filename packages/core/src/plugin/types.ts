@@ -8,7 +8,9 @@ export type LanguageId =
   | "typescriptreact"
   | "html"
   | "css"
-  | "scss";
+  | "scss"
+  | "json"
+  | "jsonc";
 
 export type FormatErrorCode =
   | "UNSUPPORTED_LANGUAGE"

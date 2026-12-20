@@ -120,4 +120,19 @@ describe("Bundled CLI process-spawn integration tests", () => {
     expect(stdinFollow.status).toBe(0);
     expect(stdinFollow.stdout).toBe("const k = 'v';\n");
   }, 30_000);
+
+  it("fails on a missing path and still lists unformatted files next to a parse error", () => {
+    const dir = makeTempDir();
+    writeFileSync(join(dir, "dirty.js"), "const a=1\n", "utf8");
+    writeFileSync(join(dir, "broken.js"), "garbage {{{", "utf8");
+
+    const missing = runBin(["--check", "nope.js"], dir);
+    expect(missing.status).toBe(2);
+    expect(missing.stderr).toContain("NOT_FOUND");
+
+    const mixed = runBin(["--check", "."], dir);
+    expect(mixed.status).toBe(2);
+    expect(mixed.stderr).toContain("broken.js");
+    expect(mixed.stdout).toContain("dirty.js");
+  }, 30_000);
 });
