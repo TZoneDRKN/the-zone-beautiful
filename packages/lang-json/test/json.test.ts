@@ -186,6 +186,34 @@ describe("@the-zone-beautiful/lang-json", () => {
     }
   });
 
+  it.each([
+    ['{\n"a": 1 // c1\n, // c2\n"b": 2\n}\n', '{\n    "a": 1, // c1\n    // c2\n    "b": 2,\n}\n'],
+    ['{\n"a": 1 // c1\n/* c2 */,\n"b": 2\n}\n', '{\n    "a": 1, // c1\n    /* c2 */\n    "b": 2,\n}\n'],
+    ['[\n1 // c1\n, // c2\n2\n]\n', '[\n    1, // c1\n    // c2\n    2,\n]\n'],
+    ['{\n"a": // c\n// d\n1\n}\n', '{\n    "a": // c\n    // d\n    1,\n}\n']
+  ])("keeps every line comment on its own line: %j", async (source, expected) => {
+    const res = await runFormat(source, "jsonc");
+    expect(res.ok && res.formatted).toBe(expected);
+    const again = await runFormat(expected, "jsonc");
+    expect(again.ok && again.formatted).toBe(expected);
+  });
+
+  it.each(["\n", "\r\n"])("keeps the inside of a multi-line block comment as written (%j)", async (eol) => {
+    const source = ["{", "  /*", "   * a", "", "", "", "   * b   ", "   */", '  "a": 1', "}", ""].join(eol);
+    const expected = ["{", "    /*", "   * a", "", "", "", "   * b   ", "   */", '    "a": 1,', "}", ""].join(eol);
+    const res = await runFormat(source, "jsonc");
+    expect(res.ok && res.formatted).toBe(expected);
+  });
+
+  it("breaks every container around a multi-line block comment, even in collapse mode", async () => {
+    const lineBreaks = { ...BUILT_IN_DEFAULTS.lineBreaks, objectLiteral: "collapse" as const };
+    const first = await runFormat('{"o": {"x": /* a\n\n\nb */ 1}}\n', "jsonc", { lineBreaks });
+    expect(first.ok && first.formatted).toBe('{\n    "o": {\n        "x": /* a\n\n\nb */ 1,\n    },\n}\n');
+    if (!first.ok) return;
+    const second = await runFormat(first.formatted, "jsonc", { lineBreaks });
+    expect(second.ok && second.formatted).toBe(first.formatted);
+  });
+
   it("accepts a leading UTF-8 byte order mark", async () => {
     const result = await runFormat("\ufeff{\"a\":1}", "json");
     expect(result.ok).toBe(true);

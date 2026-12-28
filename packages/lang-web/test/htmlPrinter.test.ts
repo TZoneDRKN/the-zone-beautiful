@@ -219,6 +219,23 @@ describe("HTML printer, entities, whitespace modes & embedded delegation", () =>
     expect((await formatHtml(first)).output).toBe(first);
   });
 
+  it("treats an implied <tbody> or <colgroup> as transparent", async () => {
+    const oneLine = "<table><tr><td>a</td></tr><tr><td>b</td></tr></table>\n";
+    expect((await formatHtml(oneLine)).output).toBe(oneLine);
+
+    const script = "<table>\n<tr>\n<td>\n<script>\na();\n</script>\n</td>\n</tr>\n</table>\n";
+    const embedded = await formatHtml(script, {}, () => ({
+      ok: true,
+      formatted: "a();",
+      changed: true,
+      languageId: "javascript"
+    }));
+    expect(embedded.output).toContain("\n            <script>\n                a();\n");
+
+    const columns = "<table><col><tr><td>a</td></tr></table>\n";
+    expect((await formatHtml(columns)).output).toBe(columns);
+  });
+
   it("keeps the content of an ignored <body> whose end tag is omitted", async () => {
     const first = (await formatHtml("<html>\n<!-- tzone-ignore -->\n<body>\n<p>keep me\n")).output;
     expect(first).toContain("<body>\n<p>keep me");

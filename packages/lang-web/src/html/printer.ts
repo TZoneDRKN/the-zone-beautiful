@@ -84,6 +84,9 @@ const INLINE_TAGS = new Set([
   "wbr"
 ]);
 
+/** Table wrappers parse5 inserts when the source omits them. They are never printed. */
+const IMPLIED_TABLE_TAGS = new Set(["tbody", "colgroup"]);
+
 const SKIPPED_SCRIPT_TYPES = new Set([
   "application/json",
   "application/ld+json",
@@ -299,7 +302,7 @@ export async function printHtmlToDoc(
         const el = node as HtmlElement;
         const tagLower = el.tagName.toLowerCase();
         const loc = el.sourceCodeLocation;
-        if (!loc && (tagLower === "html" || tagLower === "head" || tagLower === "body")) {
+        if (!loc && (tagLower === "html" || tagLower === "head" || tagLower === "body" || IMPLIED_TABLE_TAGS.has(tagLower))) {
           collectEmbedded(el.childNodes, depth);
           i++;
           continue;
@@ -527,12 +530,13 @@ export async function printHtmlToDoc(
         const tagLower = el.tagName.toLowerCase();
         if (
           !el.sourceCodeLocation &&
-          (tagLower === "html" || tagLower === "head" || tagLower === "body" || tagLower === "tbody")
+          (tagLower === "html" || tagLower === "head" || tagLower === "body" || IMPLIED_TABLE_TAGS.has(tagLower))
         ) {
-          const synthDocs = printNodeList(el.childNodes, {
-            depth: opts.depth,
-            parentWillBreak: true
-          });
+          // An implied table wrapper lives inside the table's own layout; the implied document wrappers always break.
+          const synthDocs = printNodeList(
+            el.childNodes,
+            IMPLIED_TABLE_TAGS.has(tagLower) ? opts : { depth: opts.depth, parentWillBreak: true }
+          );
           if (synthDocs.length > 0) {
             if (opts.parentWillBreak && prevSignificant) {
               out.push(hardline);

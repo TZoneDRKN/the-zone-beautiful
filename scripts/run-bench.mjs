@@ -20,7 +20,8 @@ try {
     alias: {
       "@the-zone-beautiful/core": resolve(root, "packages/core/dist/index.js"),
       "@the-zone-beautiful/lang-js": resolve(root, "packages/lang-js/dist/index.js"),
-      "@the-zone-beautiful/lang-web": resolve(root, "packages/lang-web/dist/index.js")
+      "@the-zone-beautiful/lang-web": resolve(root, "packages/lang-web/dist/index.js"),
+      "@the-zone-beautiful/lang-json": resolve(root, "packages/lang-json/dist/index.js")
     },
     banner: {
       js: 'import { createRequire as __createRequire } from "node:module"; const require = __createRequire(import.meta.url);'

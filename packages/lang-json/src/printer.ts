@@ -6,6 +6,7 @@ import {
   indent,
   line,
   softline,
+  verbatim,
   type Doc,
   type FormatContext
 } from "@the-zone-beautiful/core";
@@ -33,8 +34,9 @@ function hardlines(count: number): Doc[] {
   return out;
 }
 
-function hasLineComment(comments: readonly JsonComment[]): boolean {
-  return comments.some((c) => c.kind === "line");
+/** A line comment or a multi-line block comment cannot sit inside a flat container. */
+function hasBreakingComment(comments: readonly JsonComment[]): boolean {
+  return comments.some((c) => c.kind === "line" || c.text.includes("\n"));
 }
 
 function shouldEmitTrailingComma(
@@ -71,7 +73,8 @@ export function printJsonToDoc(
 
   const printComment = (comment: JsonComment): Doc => {
     printedCommentCount++;
-    return comment.text;
+    // Verbatim keeps the printer from trimming lines or dropping blank ones inside the comment.
+    return comment.text.includes("\n") ? verbatim(comment.text.replace(/\r\n/g, "\n")) : comment.text;
   };
 
   const printCommentBlock = (
@@ -91,36 +94,36 @@ export function printJsonToDoc(
     return { docs, lastEndLine: last };
   };
 
+  // A line comment runs to the end of its line, so whatever follows one starts on a new line.
   const printInlineComments = (comments: readonly JsonComment[]): Doc[] => {
     const docs: Doc[] = [];
+    let separator: Doc = " ";
     for (const c of comments) {
-      docs.push(" ", printComment(c));
+      docs.push(separator, printComment(c));
+      separator = c.kind === "line" ? hardline : " ";
     }
     return docs;
   };
 
+  /** Inline comments that more code follows. */
   const printInlineCommentsSafe = (comments: readonly JsonComment[]): Doc[] => {
-    const docs: Doc[] = [];
-    for (let i = 0; i < comments.length; i++) {
-      const c = comments[i]!;
-      docs.push(" ", printComment(c));
-      if (c.kind === "line") {
-        docs.push(hardline);
-      }
+    const docs = printInlineComments(comments);
+    if (comments[comments.length - 1]?.kind === "line") {
+      docs.push(hardline);
     }
     return docs;
   };
 
   const hasMustBreakInObject = (node: JsonObjectNode): boolean => {
-    if (hasLineComment(node.trailingInnerComments)) {
+    if (hasBreakingComment(node.trailingInnerComments)) {
       return true;
     }
     for (const p of node.properties) {
       if (
-        hasLineComment(p.leadingComments) ||
-        hasLineComment(p.beforeColonComments) ||
-        hasLineComment(p.afterColonComments) ||
-        hasLineComment(p.trailingComments)
+        hasBreakingComment(p.leadingComments) ||
+        hasBreakingComment(p.beforeColonComments) ||
+        hasBreakingComment(p.afterColonComments) ||
+        hasBreakingComment(p.trailingComments)
       ) {
         return true;
       }
@@ -129,11 +132,11 @@ export function printJsonToDoc(
   };
 
   const hasMustBreakInArray = (node: JsonArrayNode): boolean => {
-    if (hasLineComment(node.trailingInnerComments)) {
+    if (hasBreakingComment(node.trailingInnerComments)) {
       return true;
     }
     for (const el of node.elements) {
-      if (hasLineComment(el.leadingComments) || hasLineComment(el.trailingComments)) {
+      if (hasBreakingComment(el.leadingComments) || hasBreakingComment(el.trailingComments)) {
         return true;
       }
     }
@@ -180,7 +183,10 @@ export function printJsonToDoc(
     if (prop.afterColonComments.length > 0) {
       parts.push(...printInlineCommentsSafe(prop.afterColonComments));
     }
-    parts.push(" ", printValue(prop.value));
+    if (prop.afterColonComments[prop.afterColonComments.length - 1]?.kind !== "line") {
+      parts.push(" ");
+    }
+    parts.push(printValue(prop.value));
     if (includeComma) {
       parts.push(",");
     }

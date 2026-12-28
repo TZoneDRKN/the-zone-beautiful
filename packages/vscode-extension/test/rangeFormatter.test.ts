@@ -10,6 +10,7 @@ import {
 } from "@the-zone-beautiful/core";
 import { jsLanguagePlugin } from "@the-zone-beautiful/lang-js";
 import { webLanguagePlugins } from "@the-zone-beautiful/lang-web";
+import { jsonLanguagePlugins } from "@the-zone-beautiful/lang-json";
 import { provideRangeEdits } from "../src/providers/rangeFormatter.js";
 import type { VsCodeConfigLike } from "../src/settings.js";
 
@@ -72,6 +73,42 @@ describe("VS Code DocumentRangeFormattingEditProvider core adapter", () => {
     );
     expect(edits.length).toBeGreaterThan(0);
     expect(applyLineEdits(source, edits)).toContain(expected);
+  });
+
+  it.each([
+    [
+      "json",
+      "data.json",
+      '{\n    "keep":{"a":1},\n    "edit": {"b":2,"c":[3]}\n}\n',
+      '"b"',
+      '{\n    "keep":{"a":1},\n    "edit": { "b": 2, "c": [3] }\n}\n'
+    ],
+    [
+      "jsonc",
+      "tsconfig.json",
+      '{\n"x": {\n// why\n"y":1\n},\n"keep":[1,2]\n}\n',
+      '"y"',
+      '{\n"x": {\n        // why\n        "y": 1\n    },\n"keep":[1,2]\n}\n'
+    ],
+    ["json", "root.json", '{"a":1}\n', '"a"', '{ "a": 1 }\n']
+  ] as const)("formats the smallest %s object or array around a selection in %s", async (languageId, name, source, select, expected) => {
+    const dir = makeTempDir();
+    const registry = createRegistry();
+    for (const plugin of jsonLanguagePlugins) {
+      registry.register(plugin);
+    }
+    const startOffset = source.indexOf(select);
+    const edits = await provideRangeEdits(
+      { uriScheme: "file", filePath: join(dir, name), workspaceFolderFsPath: dir, languageId, text: source },
+      { startOffset, endOffset: startOffset + select.length },
+      {
+        registry,
+        configLoader: new ConfigLoader(),
+        ignoreResolver: new IgnoreResolver(),
+        workspaceConfig: makeConfig({ enable: true })
+      }
+    );
+    expect(applyLineEdits(source, edits)).toBe(expected);
   });
 
   it("initializes the plugin before parsing and fits an expression selection within printWidth", async () => {

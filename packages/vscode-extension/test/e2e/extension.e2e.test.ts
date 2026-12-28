@@ -110,7 +110,7 @@ export function run(): Promise<void> {
       assert.ok(rangeDoc.getText().includes("const a = { x: 1, y: 2 };"), "Expected selected statement formatted");
       assert.ok(rangeDoc.getText().includes("const keep=3;"), "Expected unselected statement untouched");
 
-      // 5. All 7 languages & module extensions (.mjs, .cjs, .js, .jsx, .ts, .mts, .cts, .d.ts, .tsx, .html, .htm, .css, .scss)
+      // 5. All 9 languages & module extensions (.mjs, .cjs, .js, .jsx, .ts, .mts, .cts, .d.ts, .tsx, .html, .htm, .css, .scss)
       const langSuiteDir = path.join(rootDir, "langs");
 
       // 5a. ESM (.mjs): top-level await, import attributes, import.meta
@@ -273,6 +273,28 @@ export function run(): Promise<void> {
       assert.ok(scssDoc.getText().includes("/// @param $w"));
       assert.ok(scssDoc.getText().includes('$m: ("primary": #fff);'));
 
+      // 5j. JSON (.json) and JSONC, including a .json file VS Code treats as JSONC
+      const jsonDoc = await formatAndAssertIdempotent(
+        path.join(langSuiteDir, "data.json"),
+        '{"name":"x","list":[1,2]}\n',
+        ["json"]
+      );
+      assert.strictEqual(jsonDoc.getText(), '{ "name": "x", "list": [1, 2] }\n');
+
+      const tsconfigDoc = await formatAndAssertIdempotent(
+        path.join(langSuiteDir, "tsconfig.json"),
+        '{\n// keep\n"strict":true\n}\n',
+        ["json", "jsonc"]
+      );
+      assert.strictEqual(tsconfigDoc.getText(), '{\n    // keep\n    "strict": true\n}\n');
+
+      const jsoncFileDoc = await formatAndAssertIdempotent(
+        path.join(langSuiteDir, "notes.jsonc"),
+        '{\n"a":1 // one\n, // two\n"b":2\n}\n',
+        ["jsonc"]
+      );
+      assert.ok(jsoncFileDoc.getText().includes('"a": 1, // one\n    // two\n'));
+
       // 6. Range formatting across TS class method, HTML <script> & <template>, CSS, and SCSS
       const rangeSuiteDir = path.join(rootDir, "ranges");
       fs.mkdirSync(rangeSuiteDir, { recursive: true });
@@ -312,6 +334,14 @@ export function run(): Promise<void> {
       assert.ok(cssRangeDoc.getText().includes(".keep{color:red}"));
       assert.ok(cssRangeDoc.getText().includes(".edit {\n    margin: 0;\n    padding: 0;\n}"));
 
+      const jsonRangePath = path.join(rangeSuiteDir, "sel.json");
+      fs.writeFileSync(jsonRangePath, '{\n    "keep":{"a":1},\n    "edit": {"b":2}\n}\n', "utf8");
+      const jsonRangeDoc = await vscode.workspace.openTextDocument(jsonRangePath);
+      const jsonRangeEd = await vscode.window.showTextDocument(jsonRangeDoc);
+      jsonRangeEd.selection = new vscode.Selection(2, 13, 2, 16);
+      await vscode.commands.executeCommand("editor.action.formatSelection");
+      assert.strictEqual(jsonRangeDoc.getText(), '{\n    "keep":{"a":1},\n    "edit": { "b": 2 }\n}\n');
+
       // 7. Fail-closed broken syntax across TS, HTML, CSS, SCSS
       const brokenDir = path.join(rootDir, "broken");
       fs.mkdirSync(brokenDir, { recursive: true });
@@ -320,7 +350,8 @@ export function run(): Promise<void> {
         ["bad.html", "<div><span></div>\n"],
         ["stray.html", "<div>hi</div></div>\n"],
         ["bad.css", ".a { color: ; }\n"],
-        ["bad.scss", ".a { color: red;\n"]
+        ["bad.scss", ".a { color: red;\n"],
+        ["bad.json", '{"a":1,}\n']
       ] as const) {
         const bp = path.join(brokenDir, name);
         fs.writeFileSync(bp, src, "utf8");

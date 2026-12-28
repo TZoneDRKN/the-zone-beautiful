@@ -234,7 +234,7 @@ export function printDelimitedList<TItem extends t.Node>(
 
   if (opts.hugArgs && opts.mode === "preserve" && nonNullItems.length === items.length) {
     const hugIndex = findHugIndex(nonNullItems, opts.openEndOffset, opts.closeStartOffset, ctx);
-    if (hugIndex >= 0 && printDanglingComments(containerNode, ctx).length === 0) {
+    if (hugIndex >= 0 && !ctx.attachments.dangling.get(containerNode)?.length) {
       const docs: Doc[] = [];
       nonNullItems.forEach((item, i) => {
         if (i > 0) docs.push(", ");

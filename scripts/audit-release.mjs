@@ -112,7 +112,7 @@ assert.ok(existsSync(noticesPath), "Missing generated THIRD_PARTY_NOTICES.txt");
 const noticesStats = statSync(noticesPath);
 assert.ok(noticesStats.size > 500, `THIRD_PARTY_NOTICES.txt unexpectedly small (${noticesStats.size} bytes)`);
 const noticesContent = readFileSync(noticesPath, "utf8");
-for (const dep of ["@babel/parser", "parse5", "postcss", "ignore", "diff"]) {
+for (const dep of ["@babel/parser", "parse5", "postcss", "jsonc-parser", "ignore", "diff"]) {
   assert.ok(
     noticesContent.includes(`Component: ${dep}@`),
     `Missing bundled dependency notice for ${dep} in THIRD_PARTY_NOTICES.txt`

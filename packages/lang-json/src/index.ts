@@ -1,11 +1,13 @@
 import type { LanguagePlugin } from "@the-zone-beautiful/core";
 import { parseJsonSource, type JsonMode, type JsonParsedAst } from "./parser.js";
 import { printJsonToDoc } from "./printer.js";
+import { findJsonEnclosingRange } from "./range.js";
 
-export const LANG_JSON_VERSION = "0.2.9";
+export const LANG_JSON_VERSION = "0.2.10";
 
 export * from "./parser.js";
 export * from "./printer.js";
+export * from "./range.js";
 
 function createJsonPlugin(mode: JsonMode): LanguagePlugin<JsonParsedAst> {
   return {
@@ -25,6 +27,10 @@ function createJsonPlugin(mode: JsonMode): LanguagePlugin<JsonParsedAst> {
     verifyReparse(formatted) {
       const reparsed = parseJsonSource(formatted, mode);
       return { commentCount: reparsed.commentCount };
+    },
+
+    findEnclosingRange(parsed, startOffset, endOffset, ctx) {
+      return findJsonEnclosingRange(parsed.ast, startOffset, endOffset, ctx.source);
     }
   };
 }

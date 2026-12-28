@@ -140,11 +140,11 @@ export async function activate(context: vscode.ExtensionContext): Promise<void> 
 
   const docFormatter = vscode.languages.registerDocumentFormattingEditProvider(docSelector, {
     async provideDocumentFormattingEdits(document) {
+      await ensurePluginsRegistered();
       const adapter = toDocumentAdapter(document, registry);
       if (!adapter) {
         return [];
       }
-      await ensurePluginsRegistered();
       const edits = await provideDocumentEdits(adapter, {
         registry,
         configLoader,
@@ -159,11 +159,11 @@ export async function activate(context: vscode.ExtensionContext): Promise<void> 
 
   const rangeFormatter = vscode.languages.registerDocumentRangeFormattingEditProvider(docSelector, {
     async provideDocumentRangeFormattingEdits(document, range) {
+      await ensurePluginsRegistered();
       const adapter = toDocumentAdapter(document, registry);
       if (!adapter) {
         return [];
       }
-      await ensurePluginsRegistered();
       const startOffset = document.offsetAt(range.start);
       const endOffset = document.offsetAt(range.end);
       const edits = await provideRangeEdits(

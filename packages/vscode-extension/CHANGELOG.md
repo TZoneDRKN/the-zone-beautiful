@@ -1,5 +1,13 @@
 # Changelog
 
+## 0.2.10
+
+- **Format Selection** now works in JSON and JSONC, formatting the smallest object or array around the selection.
+- **JSONC** no longer removes blank lines or trailing spaces inside a multi-line `/* */` comment.
+- **JavaScript and TypeScript** no longer fail to format a file when a comment follows a parenthesized multi-line argument, as in `foo((() => {...}) /* c */)`.
+- **JSONC** keeps several `//` comments around one comma on separate lines instead of rejecting the file, and no longer indents a value one extra space after a line comment.
+- **HTML** tables written on one line stay on one line, `<script>` and `<style>` inside a table are no longer indented one level too deep, and an implied `<colgroup>` is no longer written out.
+
 ## 0.2.9
 
 - **HTML** with omitted optional closing tags (`<li>`, `<p>`, `<td>`, ...) now lays out like the same markup with the tags written. A second format no longer changes nested lists, blank lines between siblings are kept, a `tzone-ignore` element no longer gains a blank line on every format, and **Format Selection** stops at the element's content.

@@ -8,7 +8,7 @@
 | **PRD Reference** | [docs/prd.md](./prd.md) |
 | **Repository** | `git@github.com:TZoneDRKN/the-zone-beautiful.git` |
 | **Specification Status** | v1.3 (Updated for `0.2.0`: Smart Quotes, Auto Modes, `htmlQuotes`, `quoteProps`, `operatorPosition`) |
-| **V1 Target Languages** | `javascript` (`.js`, `.mjs`, `.cjs`), `javascriptreact` (`.jsx`), `typescript` (`.ts`, `.mts`, `.cts`), `typescriptreact` (`.tsx`), `html` (`.html`, `.htm`), `css` (`.css`), `scss` (`.scss`) |
+| **V1 Target Languages** | `javascript` (`.js`, `.mjs`, `.cjs`), `javascriptreact` (`.jsx`), `typescript` (`.ts`, `.mts`, `.cts`), `typescriptreact` (`.tsx`), `html` (`.html`, `.htm`), `css` (`.css`), `scss` (`.scss`), `json` (`.json`), `jsonc` (`.jsonc`) |
 | **V1 Delivery Surfaces** | VS Code Extension (`.vsix`) & Cross-Platform Node.js CLI (`tzone-beautiful` / `tzb`) |
 
 ### 1.1 Runtime & Build Toolchain
@@ -267,7 +267,9 @@ export type LanguageId =
   | "typescriptreact"
   | "html"
   | "css"
-  | "scss";
+  | "scss"
+  | "json"
+  | "jsonc";
 
 export type LineBreakMode = "preserve" | "collapse" | "expand";
 
@@ -312,16 +314,24 @@ export interface FormatFailure {
 
 export type FormatResult = FormatSuccess | FormatFailure;
 
+export interface FormatEmbeddedOptions {
+  readonly baseIndentLevel?: number | undefined;
+  readonly rangeOffset?: number | undefined;
+  readonly autoQuoteHints?: AutoQuoteHints | undefined;
+  readonly indentOutput?: boolean | undefined;
+}
+
 export interface FormatContext {
   readonly source: string;
   readonly filePath?: string;
   readonly languageId: LanguageId;
   readonly config: ResolvedConfig;
   readonly warnings: FormatWarning[];
+  readonly autoQuoteHints?: AutoQuoteHints | undefined;
   formatEmbedded(
     languageId: LanguageId,
     code: string,
-    options?: { baseIndentLevel?: number; rangeOffset?: number }
+    options?: FormatEmbeddedOptions
   ): Promise<FormatResult>;
 }
 
@@ -396,13 +406,35 @@ export type ConfigOverrideOptions = Partial<
   lineBreaks?: Partial<LineBreaksConfig>;
 };
 
+export interface ConfigOverrideRule {
+  files: string[];
+  options: ConfigOverrideOptions;
+}
+
+export type QuoteChoice = "double" | "single";
+export type QuoteMode = QuoteChoice | "preserve" | "auto";
+export type AutoQuoteMode = "file" | "project-majority" | "project-follow";
+export type QuoteCategory =
+  | "jsImports"
+  | "jsStrings"
+  | "jsxAttributes"
+  | "htmlAttributes"
+  | "cssStrings";
+export type QuotePropsMode = "preserve" | "as-needed" | "consistent";
+export type OperatorPosition = "end" | "start";
+export type AutoQuoteHints = Partial<Record<QuoteCategory, QuoteChoice>>;
+
 export interface ZoneBeautifulConfig {
   tabWidth: number;
   useTabs: boolean;
   printWidth: number;
   endOfLine: "lf" | "crlf" | "auto";
-  quotes: "double" | "single" | "preserve";
-  jsxQuotes: "double" | "single" | "preserve";
+  quotes: QuoteMode;
+  jsxQuotes: QuoteMode;
+  htmlQuotes: QuoteMode;
+  autoQuoteMode: AutoQuoteMode;
+  quoteProps: QuotePropsMode;
+  operatorPosition: OperatorPosition;
   semicolons: "insert" | "remove" | "preserve";
   trailingComma: "all" | "es5" | "none" | "preserve";
   bracketSpacing: boolean;
@@ -418,10 +450,7 @@ export interface ZoneBeautifulConfig {
   trimTrailingWhitespace: boolean;
   insertFinalNewline: boolean;
   lineBreaks: LineBreaksConfig;
-  overrides?: Array<{
-    files: string[];
-    options: ConfigOverrideOptions;
-  }>;
+  overrides?: ConfigOverrideRule[];
 }
 ```
 
@@ -432,7 +461,7 @@ export interface ZoneBeautifulConfig {
    - **When a project config exists (explicit `configPath` or discovered `.tzonebeautiful.json` / `.tzonebeautiful.jsonc`):**
      `BUILT_IN_DEFAULTS` ← `projectConfig` ← `matchingOverrides` (deep-merging `lineBreaks` rather than overwriting the entire `lineBreaks` object). `overrides[].files` globs match file paths **relative to the config file's directory** using `picomatch` with `{ matchBase: true, dot: true }` (normalized to `/` so patterns like `*.tsx` match nested directories). All VS Code `theZoneBeautiful.*` formatting options are ignored so editor and CLI produce 100% identical output.
    - **When NO project config exists:**
-     `BUILT_IN_DEFAULTS` ← `userVSCodeFormattingSettings` ← `workspaceVSCodeFormattingSettings`. VS Code's `editor.tabSize` / `editor.insertSpaces` are NEVER implicitly inherited (defaults remain `tabWidth: 4`, `useTabs: false`).
+     `BUILT_IN_DEFAULTS` ← `.editorconfig` (`indent_style`, `indent_size`, `tab_width`, `end_of_line`, `max_line_length`, `trim_trailing_whitespace`, `insert_final_newline`) ← `userVSCodeFormattingSettings` ← `workspaceVSCodeFormattingSettings`. VS Code's `editor.tabSize` / `editor.insertSpaces` are NEVER implicitly inherited (defaults remain `tabWidth: 4`, `useTabs: false`).
    - **Operational Extension Settings:** `theZoneBeautiful.enable`, `theZoneBeautiful.debugLogs`, `theZoneBeautiful.configPath`, and `theZoneBeautiful.ignorePath` are operational and always read from VS Code settings regardless of `.tzonebeautiful.json`.
 4. **Shared `.tzonebeautifulignore` Engine (`packages/core/src/config/ignore.ts`):**
    - Uses `ignore` (gitignore syntax) walking upward for `.tzonebeautifulignore` (bounded by `workspaceRoot` or overridden via `theZoneBeautiful.ignorePath`, resolved relative to `workspaceFolder` root).
@@ -600,7 +629,10 @@ Options:
       --stdin                  Read code from stdin (requires --stdin-filepath)
       --stdin-filepath <path>  File path used to infer language and config for stdin
       --config <path>          Explicit path to .tzonebeautiful.json
+      --cache                  Skip files unchanged since the last clean run
+      --cache-location <path>  Path to the cache file (default: .tzonebeautifulcache)
       --init                   Create a starter .tzonebeautiful.json in cwd
+      --from-prettier [path]   With --init, migrate options from a JSON/JSONC Prettier config
       --force                  Allow --init to overwrite an existing .tzonebeautiful.json
   -v, --version                Print version (injected at build time)
   -h, --help                   Print help
@@ -638,7 +670,7 @@ Options:
 - `"engines": { "vscode": "^1.85.0" }`
 - `"main": "./dist/extension.js"`
 - **Lazy Activation Events:**
-  - `onLanguage:javascript`, `onLanguage:javascriptreact`, `onLanguage:typescript`, `onLanguage:typescriptreact`, `onLanguage:html`, `onLanguage:css`, `onLanguage:scss`
+  - `onLanguage:javascript`, `onLanguage:javascriptreact`, `onLanguage:typescript`, `onLanguage:typescriptreact`, `onLanguage:html`, `onLanguage:css`, `onLanguage:scss`, `onLanguage:json`, `onLanguage:jsonc`
   - `onCommand:theZoneBeautiful.formatDocument`
   - `onCommand:theZoneBeautiful.setDefaultFormatter`
   - `onCommand:theZoneBeautiful.createConfigFile`
@@ -651,18 +683,18 @@ Options:
 
 ### 7.2 Formatting Providers & Range Formatting
 1. **`DocumentFormattingEditProvider`:**
-   - Registered for all 7 V1 `languageId`s.
+   - Registered for all 9 supported `languageId`s.
    - Checks `theZoneBeautiful.enable` first. For non-`file:` / `untitled` documents, skips filesystem config/ignore discovery and formats using VS Code `theZoneBeautiful.*` settings (unless explicit `configPath` is configured). For `file:` URIs, resolves `workspaceRoot` via `vscode.workspace.getWorkspaceFolder(document.uri)` (multi-root safe) and checks `.tzonebeautifulignore` first; if ignored, logs debug info (when `debugLogs` is enabled) and returns `[]` cleanly.
    - Resolves config (`theZoneBeautiful.configPath` highest priority if set, else nearest `.tzonebeautiful.json`/`.jsonc` exclusively if present, else `theZoneBeautiful.*` formatting settings — never inheriting `editor.tabSize`), calls `formatDocument(document.getText(), ctx)`.
    - On `ok: true` and `changed: true`: converts `computeLineEdits(original, formatted)` into minimal `vscode.TextEdit[]` ranges, clears any active parse-error status bar warning, and logs any `warnings` (such as embedded HTML fallback) to OutputChannel.
    - On `ok: false`: returns `[]` (never alters editor buffer), logs structured `[ERROR] <file>:<line>:<col> <code> - <message>` to `"The Zone Beautiful"` `OutputChannel`, and updates status bar item (`$(warning) The Zone Beautiful: Parse error` — automatically cleared when switching active editors via `onDidChangeActiveTextEditor` or on the next clean format).
 2. **`DocumentRangeFormattingEditProvider`:**
    - Checks `.tzonebeautifulignore` first (for `file:` URIs); if ignored, returns `[]`.
-   - Parses the full document via `plugin.parse` and calls `plugin.findEnclosingRange(parsed, startOffset, endOffset, ctx)` to automatically snap/expand partial selections outward to the smallest enclosing complete AST statement, declaration, rule, or HTML embedded `<script>`/`<style>` block.
+   - Parses the full document via `plugin.parse` and calls `plugin.findEnclosingRange(parsed, startOffset, endOffset, ctx)` to automatically snap/expand partial selections outward to the smallest enclosing complete AST statement, declaration, rule, or HTML embedded `<script>`/`<style>` block. In JSON and JSONC the selection snaps to the smallest enclosing object or array.
    - **Base Indentation & `printWidth` Preservation:** Measures `baseIndentLevel` of the enclosing node's start line, formats the extracted slice with `effectivePrintWidth = Math.max(40, config.printWidth - baseIndentWidth)` (wrapping expression-only slices like `{ a: 1 }` in a synthetic expression marker internally when re-parsing/printing so `{ a: 1 }` is never misinterpreted as a `BlockStatement`), re-applies `baseIndent` to lines 2..N, and emits minimal `TextEdit`s strictly inside `[enclosing.startOffset, enclosing.endOffset]`.
    - If the surrounding context has fatal syntax errors or cannot cleanly snap to a valid AST node, logs info to OutputChannel and returns `[]` (fail-closed).
 3. **`Set as Default Formatter` Command:**
-   - Prompts the user via `vscode.window.showQuickPick` (`"Workspace Settings"` vs. `"Global User Settings"`) and sets `"editor.defaultFormatter": "TZoneDRKN.the-zone-beautiful"` across all 7 V1 language blocks (`[javascript]`, `[javascriptreact]`, `[typescript]`, `[typescriptreact]`, `[html]`, `[css]`, `[scss]`).
+   - Prompts the user via `vscode.window.showQuickPick` (`"Workspace Settings"` vs. `"Global User Settings"`) and sets `"editor.defaultFormatter": "TZoneDRKN.the-zone-beautiful"` across all 9 supported language blocks (`[javascript]`, `[javascriptreact]`, `[typescript]`, `[typescriptreact]`, `[html]`, `[css]`, `[scss]`, `[json]`, `[jsonc]`).
 
 ### 7.3 Config Watching & Extension Bundling
 - **Watcher:** `vscode.workspace.createFileSystemWatcher("**/.tzonebeautiful.{json,jsonc}")` and `**/.tzonebeautifulignore` invalidate `core`'s config/ignore caches on create/change/delete; `vscode.workspace.onDidChangeConfiguration` clears resolved VS Code setting snapshots.
@@ -723,7 +755,7 @@ All V1 design edge cases have been resolved and locked into this specification:
 | **14** | **HTML `htmlQuotes` & CSS `;`** | HTML attributes honor `htmlQuotes` (`"double" \| "single" \| "preserve" \| "auto"`, default `"double"`, independent of JS/CSS `quotes`) with fewest-escapes selection; CSS/SCSS always terminates every declaration (including the last) with `;` and preserves `@charset "..."` double quotes. |
 | **15** | **JS Parens & Allman Branches** | Strip redundant user parentheses in JS/TS while strictly preserving operator/grammar precedence; under `placeOpenBraceOnNewLine: true` (Allman), `else`, `catch`, `finally`, and SCSS `@else` break onto a new line (`}\nelse`). |
 | **16** | **CLI Globs, Flags & `--init`** | Broad globs auto-filter to V1 extensions (exit `0` + warning if 0 match); `--write` + `--check` conflict (exit `2`); `--stdin` + file patterns conflict (exit `2`); `--init` refuses overwrite unless `--force` is passed; `--stdin --stdin-filepath` honors `.tzonebeautifulignore`. |
-| **17** | **VS Code `configPath` & Default Formatter** | Explicit `theZoneBeautiful.configPath` overrides automatic `.tzonebeautiful.json` discovery; `Set as Default Formatter` prompts Workspace vs. Global User settings across all 7 V1 languages. |
+| **17** | **VS Code `configPath` & Default Formatter** | Explicit `theZoneBeautiful.configPath` overrides automatic `.tzonebeautiful.json` discovery; `Set as Default Formatter` prompts Workspace vs. Global User settings across all 9 supported languages. |
 
 ---
 

@@ -11,6 +11,7 @@ import {
 } from "@the-zone-beautiful/core";
 import { jsLanguagePlugin } from "@the-zone-beautiful/lang-js";
 import { webLanguagePlugins } from "@the-zone-beautiful/lang-web";
+import { jsonLanguagePlugins } from "@the-zone-beautiful/lang-json";
 
 const require = createRequire(import.meta.url);
 const here = dirname(fileURLToPath(import.meta.url));
@@ -127,6 +128,27 @@ function generateScssLines(targetLines: number): string {
   return `${lines.join("\n")}\n`;
 }
 
+function generateJsoncLines(targetLines: number): string {
+  const lines: string[] = ["{"];
+  let idx = 0;
+  while (lines.length + 7 <= targetLines) {
+    lines.push(
+      `    // entry ${idx}`,
+      `    "item-${idx}": {`,
+      `        "id": ${idx},`,
+      `        "name": "entry ${idx}", /* label */`,
+      `        "tags": ["a", "b", "c"]`,
+      "    },"
+    );
+    idx++;
+  }
+  while (lines.length < targetLines - 1) {
+    lines.push(`    "pad-${lines.length}": ${lines.length},`);
+  }
+  lines.push("}");
+  return `${lines.join("\n")}\n`;
+}
+
 function computePercentile(samples: number[], pct: number): number {
   const sorted = [...samples].sort((a, b) => a - b);
   const index = Math.min(sorted.length - 1, Math.ceil(sorted.length * pct) - 1);
@@ -138,12 +160,16 @@ registry.register(jsLanguagePlugin);
 for (const plugin of webLanguagePlugins) {
   registry.register(plugin);
 }
+for (const plugin of jsonLanguagePlugins) {
+  registry.register(plugin);
+}
 
 const cases: Array<{ lang: LanguageId; file: string; source: string }> = [
   { lang: "typescriptreact", file: "bench.tsx", source: generateTsxLines(1000) },
   { lang: "typescript", file: "bench.ts", source: generateTsLines(1000) },
   { lang: "html", file: "bench.html", source: generateHtmlLines(1000) },
-  { lang: "scss", file: "bench.scss", source: generateScssLines(1000) }
+  { lang: "scss", file: "bench.scss", source: generateScssLines(1000) },
+  { lang: "jsonc", file: "bench.jsonc", source: generateJsoncLines(1000) }
 ];
 
 // Shared CI runners pause unpredictably, so one noisy round must not fail the gate. A case passes when any

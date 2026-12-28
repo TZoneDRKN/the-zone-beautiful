@@ -66,3 +66,15 @@ describe("conditional types keep the layout and the comments they were written w
     expect(await format(input)).toBe(expected);
   });
 });
+
+describe("a comment after a parenthesized argument is printed once", () => {
+  it.each([
+    "foo((() => {\n  x();\n}) /* c */);\n",
+    "foo(a, ({\n  b: 1\n}) /* c */);\n",
+    "a.b().c((() => {\n  x();\n}) /* c */);\n"
+  ])("formats %j", async (input) => {
+    const first = await format(input);
+    expect(first).toContain("/* c */");
+    expect(await format(first)).toBe(first);
+  });
+});
