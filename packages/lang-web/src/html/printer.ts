@@ -30,6 +30,7 @@ import {
 } from "./ignore.js";
 import {
   HTML_VOID_ELEMENTS,
+  htmlElementEndOffset,
   type HtmlChildNode,
   type HtmlCommentNode,
   type HtmlDocument,
@@ -416,6 +417,16 @@ export async function printHtmlToDoc(
     let sawWhitespaceSincePrev = false;
     let i = 0;
 
+    // Hand the whitespace swallowed by an omitted end tag back to the sibling list, where an explicit tag leaves it.
+    // Strict mode keeps it inside the element, where it is significant.
+    if (ctx.config.htmlWhitespaceSensitivity !== "strict") {
+      nodes = nodes.flatMap((node) => {
+        if (!("tagName" in node) || !node.sourceCodeLocation || node.sourceCodeLocation.endTag) return [node];
+        const gap = ctx.source.slice(htmlElementEndOffset(node, ctx.source), node.sourceCodeLocation.endOffset);
+        return gap ? [node, { nodeName: "#text", value: gap } as HtmlTextNode] : [node];
+      });
+    }
+
     while (i < nodes.length) {
       const node = nodes[i]!;
 
@@ -563,7 +574,8 @@ export async function printHtmlToDoc(
           const el = node as HtmlElement;
           if (el.sourceCodeLocation) {
             printedCommentCount += countHtmlCommentsInNode(el);
-            out.push(verbatim(ctx.source.slice(el.sourceCodeLocation.startOffset, el.sourceCodeLocation.endOffset)));
+            const end = htmlElementEndOffset(el, ctx.source);
+            out.push(verbatim(ctx.source.slice(el.sourceCodeLocation.startOffset, end)));
             prevSignificant = node;
             sawNewlineSincePrev = false;
             sawWhitespaceSincePrev = false;
@@ -747,8 +759,11 @@ export async function printHtmlToDoc(
 
     const hasSourceBreak =
       loc?.startTag !== undefined &&
-      loc?.endTag !== undefined &&
-      hasLineBreakBetween(ctx.source, loc.startTag.endOffset, loc.endTag.startOffset);
+      hasLineBreakBetween(
+        ctx.source,
+        loc.startTag.endOffset,
+        loc.endTag?.startOffset ?? htmlElementEndOffset(el, ctx.source)
+      );
 
     let shouldBreak: boolean;
     let inlineContentSensitive = false;

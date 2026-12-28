@@ -1,5 +1,11 @@
 import type { EnclosingRangeMatch, FormatContext } from "@the-zone-beautiful/core";
-import type { HtmlDocument, HtmlDocumentFragment, HtmlElement, HtmlParsedAst } from "./parser.js";
+import {
+  htmlElementEndOffset,
+  type HtmlDocument,
+  type HtmlDocumentFragment,
+  type HtmlElement,
+  type HtmlParsedAst
+} from "./parser.js";
 import { resolveEmbeddedScriptLanguage, resolveEmbeddedStyleLanguage } from "./printer.js";
 
 function computeIndentLevel(source: string, offset: number, tabWidth: number): number {
@@ -88,7 +94,7 @@ export function findHtmlEnclosingRange(
 
   return {
     startOffset: loc.startOffset,
-    endOffset: loc.endOffset,
+    endOffset: htmlElementEndOffset(matched, ctx.source),
     baseIndentLevel: computeIndentLevel(ctx.source, loc.startOffset, ctx.config.tabWidth)
   };
 }

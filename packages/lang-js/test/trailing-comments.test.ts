@@ -46,3 +46,23 @@ describe("comments keep their owner across repeated formatting", () => {
     expect(await format(input)).toBe(expected);
   });
 });
+
+describe("conditional types keep the layout and the comments they were written with", () => {
+  it.each([
+    ["type A<T> = T extends string ? 1 : 2;\n", "type A<T> = T extends string ? 1 : 2;\n"],
+    [
+      "type A<T> = T extends string // is string\n  ? 1\n  : 2;\n",
+      "type A<T> = T extends string // is string\n    ? 1\n    : 2;\n"
+    ],
+    [
+      "type A<T> = T extends string ? 1 // one\n  : 2; // two\n",
+      "type A<T> = T extends string\n    ? 1 // one\n    : 2; // two\n"
+    ],
+    [
+      "type A<T> = T extends (infer U)[]\n  ? U\n  : never;\n",
+      "type A<T> = T extends (infer U)[]\n    ? U\n    : never;\n"
+    ]
+  ])("formats %j", async (input, expected) => {
+    expect(await format(input)).toBe(expected);
+  });
+});

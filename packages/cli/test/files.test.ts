@@ -5,6 +5,7 @@ import { afterEach, describe, expect, it } from "vitest";
 import { FormatterRegistry, IgnoreResolver } from "@the-zone-beautiful/core";
 import { jsLanguagePlugin } from "@the-zone-beautiful/lang-js";
 import { webLanguagePlugins } from "@the-zone-beautiful/lang-web";
+import { jsonLanguagePlugins } from "@the-zone-beautiful/lang-json";
 import { discoverTargetFiles } from "../src/files.js";
 
 const tempDirs: string[] = [];
@@ -110,6 +111,37 @@ describe("CLI file discovery & nested ignore resolution", () => {
     );
     expect(result.files).toEqual([resolve(dir, "a.ts")]);
     expect(result.missing).toEqual(["missing.ts"]);
+  });
+
+  it("includes dot files and dot folders, except version-control data and Yarn's generated files", async () => {
+    const dir = makeTempDir();
+    for (const folder of [".vscode", ".devcontainer", ".git", ".yarn/releases"]) {
+      mkdirSync(join(dir, folder), { recursive: true });
+    }
+    for (const file of [
+      ".eslintrc.cjs",
+      ".vscode/settings.json",
+      ".devcontainer/devcontainer.json",
+      ".git/hook.js",
+      ".yarn/releases/yarn.cjs",
+      ".pnp.cjs"
+    ]) {
+      writeFileSync(join(dir, file), "{}\n", "utf8");
+    }
+    const registry = createRegistry();
+    for (const plugin of jsonLanguagePlugins) {
+      registry.register(plugin);
+    }
+
+    const expected = [".devcontainer/devcontainer.json", ".eslintrc.cjs", ".vscode/settings.json"]
+      .map((file) => resolve(dir, file))
+      .sort();
+    for (const pattern of [".", "**/*.{json,cjs,js}"]) {
+      const result = await discoverTargetFiles([pattern], dir, registry, new IgnoreResolver());
+      expect(result.files).toEqual(expected);
+    }
+    expect(registry.inferLanguageId(resolve(dir, ".devcontainer/devcontainer.json"))).toBe("jsonc");
+    expect(registry.inferLanguageId(resolve(dir, ".devcontainer.json"))).toBe("jsonc");
   });
 
   it("skips build output in dist/ when expanding directories, but not explicit files", async () => {

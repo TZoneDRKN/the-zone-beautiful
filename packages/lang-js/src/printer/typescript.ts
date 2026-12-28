@@ -334,16 +334,31 @@ export function printTypeScriptNode(
     case "TSIndexedAccessType":
       return concat([ctx.printNode(node.objectType, node, "objectType"), "[", ctx.printNode(node.indexType, node, "indexType"), "]"]);
 
-    case "TSConditionalType":
-      return concat([
-        ctx.printNode(node.checkType, node, "checkType"),
-        " extends ",
-        ctx.printNode(node.extendsType, node, "extendsType"),
-        " ? ",
-        ctx.printNode(node.trueType, node),
-        " : ",
-        ctx.printNode(node.falseType, node)
-      ]);
+    case "TSConditionalType": {
+      const checkDoc = ctx.printNode(node.checkType, node, "checkType");
+      const extendsDoc = ctx.printNode(node.extendsType, node, "extendsType");
+      const trueDoc = ctx.printNode(node.trueType, node, "trueType");
+      const falseDoc = ctx.printNode(node.falseType, node, "falseType");
+      // Keep the layout the author chose: a break between the parts, or a line comment on any of them, expands it.
+      const parts = [node.checkType, node.extendsType, node.trueType, node.falseType];
+      const hasLineComment = parts.some(
+        (p) =>
+          ctx.attachments.leading.get(p)?.some((c) => c.type === "CommentLine") ||
+          ctx.attachments.trailing.get(p)?.some((c) => c.type === "CommentLine")
+      );
+      const sourceBroken = parts.some(
+        (p, i) => i > 0 && hasLineBreakBetween(ctx.source, parts[i - 1]!.end ?? 0, p.start ?? 0)
+      );
+      if (hasLineComment || sourceBroken) {
+        return concat([
+          checkDoc,
+          " extends ",
+          extendsDoc,
+          indent(concat([hardline, "? ", trueDoc, hardline, ": ", falseDoc]))
+        ]);
+      }
+      return concat([checkDoc, " extends ", extendsDoc, " ? ", trueDoc, " : ", falseDoc]);
+    }
 
     case "TSTypeOperator":
       return concat([node.operator, " ", ctx.printNode(node.typeAnnotation, node, "typeAnnotation")]);

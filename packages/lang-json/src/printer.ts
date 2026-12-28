@@ -63,6 +63,12 @@ export function printJsonToDoc(
   let printedCommentCount = 0;
   const maxBlankLines = ctx.config.maxBlankLines;
 
+  // Tools that read a .json file often reject trailing commas, even when they allow comments: never add one there.
+  const trailingComma =
+    ctx.filePath?.toLowerCase().endsWith(".json") && ctx.config.trailingComma !== "none"
+      ? "preserve"
+      : ctx.config.trailingComma;
+
   const printComment = (comment: JsonComment): Doc => {
     printedCommentCount++;
     return comment.text;
@@ -219,7 +225,7 @@ export function printJsonToDoc(
     const lastProp = node.properties[node.properties.length - 1]!;
     const trailingCommaMulti = shouldEmitTrailingComma(
       parsed.mode,
-      ctx.config.trailingComma,
+      trailingComma,
       lastProp.hasTrailingComma
     );
 
@@ -323,7 +329,7 @@ export function printJsonToDoc(
     const lastEl = node.elements[node.elements.length - 1]!;
     const trailingCommaMulti = shouldEmitTrailingComma(
       parsed.mode,
-      ctx.config.trailingComma,
+      trailingComma,
       lastEl.hasTrailingComma
     );
 

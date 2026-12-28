@@ -10,7 +10,7 @@
 
 [![CI](https://github.com/TZoneDRKN/the-zone-beautiful/actions/workflows/ci.yml/badge.svg)](https://github.com/TZoneDRKN/the-zone-beautiful/actions/workflows/ci.yml)
 [![VS Code Marketplace](https://img.shields.io/visual-studio-marketplace/v/TZoneDRKN.the-zone-beautiful?label=VS%20Code%20Marketplace&color=0F0F12)](https://marketplace.visualstudio.com/items?itemName=TZoneDRKN.the-zone-beautiful)
-[![Version](https://img.shields.io/badge/version-0.2.8-0F0F12)](./packages/vscode-extension/CHANGELOG.md)
+[![Version](https://img.shields.io/badge/version-0.2.9-0F0F12)](./packages/vscode-extension/CHANGELOG.md)
 [![Node](https://img.shields.io/badge/node-%3E%3D20-0F0F12)](./package.json)
 [![License: MIT](https://img.shields.io/badge/license-MIT-C8102E)](./LICENSE)
 
@@ -46,9 +46,9 @@ const service = {
 |---|---|---|---|
 | JavaScript & JSX | `.js`, `.mjs`, `.cjs`, `.jsx` | `@babel/parser` | ASI-safe `;` removal, legacy decorators fallback, JSX spacing & `jsxQuotes` |
 | TypeScript & TSX | `.ts`, `.mts`, `.cts`, `.d.ts`, `.tsx` | `@babel/parser` | Full TS syntax, `returnParentheses`, `quoteProps`, `operatorPosition` |
-| HTML | `.html`, `.htm` | `parse5` | Entity safety, strict explicit closing tags (fail-closed), `htmlWhitespaceSensitivity`, `<script>`/`<style>` delegation |
+| HTML | `.html`, `.htm` | `parse5` | Entity safety, omitted optional closing tags written out, other unclosed tags fail closed, `htmlWhitespaceSensitivity`, `<script>`/`<style>` delegation |
 | CSS & SCSS | `.css`, `.scss` | `postcss` / `postcss-scss` | Nesting, `$variables`, `@mixin`/`@use`/`@if`, Allman `@else`, `;` termination |
-| JSON & JSONC | `.json`, `.jsonc` | `jsonc-parser` | Comments and trailing commas in JSONC (`tsconfig.json`, `.vscode/*.json`), strict `.json` stays fail-closed, line-break preservation |
+| JSON & JSONC | `.json`, `.jsonc` | `jsonc-parser` | Comments and trailing commas in JSONC (`tsconfig.json`, `.vscode/*.json`), no trailing commas added to `.json` files, strict `.json` stays fail-closed, line-break preservation |
 
 - **12 Per-Construct Line Break Modes (`lineBreaks.*`):** Independently set `"preserve"`, `"collapse"`, or `"expand"` for objects, arrays, imports, exports, parameters, arguments, chains, ternaries, JSX attributes/children, HTML attributes, and CSS rules.
 - **Smart & Context-Aware Quoting:** Separate `quotes` (JS/TS/CSS/SCSS), `jsxQuotes` (JSX attributes), and `htmlQuotes` (HTML attributes) with fewest-escapes preservation and `"auto"` detection (`autoQuoteMode`: `"file"` | `"project-majority"` | `"project-follow"`).
@@ -95,7 +95,7 @@ After `npm run build`, invoke the bundled CLI directly with Node.js (or link it 
 
 ```bash
 node packages/cli/dist/cli.js --init
-node packages/cli/dist/cli.js --check .
+node packages/cli/dist/cli.js --check .   # includes dot files; honors .gitignore and .tzonebeautifulignore
 node packages/cli/dist/cli.js --write src/
 node packages/cli/dist/cli.js --check --cache .   # skip files unchanged since the last clean run
 node packages/cli/dist/cli.js --init --from-prettier   # migrate a JSON/JSONC Prettier config
@@ -112,7 +112,7 @@ code --install-extension TZoneDRKN.the-zone-beautiful
 To install a locally built `.vsix` after `npm run build` and `npm run audit:release`:
 
 ```bash
-code --install-extension packages/vscode-extension/the-zone-beautiful-0.2.8.vsix --force
+code --install-extension packages/vscode-extension/the-zone-beautiful-0.2.9.vsix --force
 ```
 
 ## Configuration Example

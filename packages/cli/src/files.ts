@@ -10,6 +10,22 @@ export interface DiscoverTargetFilesResult {
   readonly missing: string[];
 }
 
+// Dot files are formatted too; version-control data, dependencies, build output and Yarn's generated files are not.
+const GLOB_OPTIONS = {
+  onlyFiles: true,
+  absolute: true,
+  dot: true,
+  ignore: [
+    "**/node_modules/**",
+    "**/.git/**",
+    "**/.hg/**",
+    "**/.svn/**",
+    "**/dist/**",
+    "**/.yarn/**",
+    "**/.pnp.*"
+  ]
+};
+
 function toPosixPattern(pattern: string): string {
   return pattern.replaceAll("\\", "/");
 }
@@ -48,13 +64,7 @@ export async function discoverTargetFiles(
       }
 
       if (stat.isDirectory()) {
-        const matches = await fg("**/*", {
-          cwd: absCandidate,
-          onlyFiles: true,
-          absolute: true,
-          dot: false,
-          ignore: ["**/node_modules/**", "**/.git/**", "**/dist/**"]
-        });
+        const matches = await fg("**/*", { ...GLOB_OPTIONS, cwd: absCandidate });
         for (const match of matches) {
           const normalized = resolve(match);
           if (registry.inferLanguageId(normalized) !== undefined) {
@@ -70,13 +80,7 @@ export async function discoverTargetFiles(
       continue;
     }
 
-    const matches = await fg(posixPattern, {
-      cwd,
-      onlyFiles: true,
-      absolute: true,
-      dot: false,
-      ignore: ["**/node_modules/**", "**/.git/**", "**/dist/**"]
-    });
+    const matches = await fg(posixPattern, { ...GLOB_OPTIONS, cwd });
     for (const match of matches) {
       const normalized = resolve(match);
       if (registry.inferLanguageId(normalized) !== undefined) {

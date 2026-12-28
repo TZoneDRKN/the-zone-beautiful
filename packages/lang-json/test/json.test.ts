@@ -171,6 +171,21 @@ describe("@the-zone-beautiful/lang-json", () => {
     expect(registry.inferLanguageId("/repo/.tzonebeautiful.json")).toBe("jsonc");
   });
 
+  it("never adds a trailing comma to a .json file read as JSONC, but keeps the ones it has", async () => {
+    const registry = createRegistry();
+    for (const [source, expected] of [
+      ['{\n// c\n"a": [\n1\n]\n}\n', '{\n    // c\n    "a": [\n        1\n    ]\n}\n'],
+      ['{\n"a": 1,\n}\n', '{\n    "a": 1,\n}\n']
+    ]) {
+      const res = await formatDocument(registry, {
+        source: source!,
+        filePath: "/repo/.eslintrc.json",
+        config: BUILT_IN_DEFAULTS
+      });
+      expect(res.ok && res.formatted).toBe(expected);
+    }
+  });
+
   it("accepts a leading UTF-8 byte order mark", async () => {
     const result = await runFormat("\ufeff{\"a\":1}", "json");
     expect(result.ok).toBe(true);

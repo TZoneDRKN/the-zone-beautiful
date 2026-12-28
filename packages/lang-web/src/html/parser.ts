@@ -77,6 +77,25 @@ export const HTML_OPTIONAL_END_TAG_ELEMENTS = new Set([
   "th"
 ]);
 
+/** End of an element's own source. With an omitted end tag parse5 ends it at the next token, so drop that whitespace. */
+export function htmlElementEndOffset(el: HtmlElement, source: string): number {
+  const loc = el.sourceCodeLocation!;
+  let end = loc.endOffset;
+  if (!loc.endTag) {
+    // parse5 ends an unclosed <body> at its start tag, so its last descendants can reach further.
+    let last: HtmlChildNode | undefined = el.childNodes[el.childNodes.length - 1];
+    while (last) {
+      end = Math.max(end, last.sourceCodeLocation?.endOffset ?? 0);
+      last = "childNodes" in last ? last.childNodes[last.childNodes.length - 1] : undefined;
+    }
+    // Text following </html> is appended to that <body> too, which would put the tag inside its range.
+    const htmlClose = /<\/html\s*>\s*$/i.exec(source.slice(loc.startOffset, end));
+    if (htmlClose) end = loc.startOffset + htmlClose.index;
+    while (end > loc.startOffset && " \t\r\n\f".includes(source[end - 1]!)) end--;
+  }
+  return end;
+}
+
 const FATAL_PARSE5_ERRORS = new Set([
   "eof-in-tag",
   "eof-in-comment",

@@ -103,7 +103,9 @@ export class FormatterRegistry {
       /^jsconfig\.[^/]+\.json$/.test(name) ||
       name === ".tzonebeautiful.json" ||
       name === ".prettierrc.json" ||
-      name === ".eslintrc.json"
+      name === ".eslintrc.json" ||
+      name === "devcontainer.json" ||
+      name === ".devcontainer.json"
     ) {
       return true;
     }

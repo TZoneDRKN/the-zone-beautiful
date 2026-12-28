@@ -2,7 +2,7 @@ import type { LanguagePlugin } from "@the-zone-beautiful/core";
 import { parseJsonSource, type JsonMode, type JsonParsedAst } from "./parser.js";
 import { printJsonToDoc } from "./printer.js";
 
-export const LANG_JSON_VERSION = "0.2.8";
+export const LANG_JSON_VERSION = "0.2.9";
 
 export * from "./parser.js";
 export * from "./printer.js";

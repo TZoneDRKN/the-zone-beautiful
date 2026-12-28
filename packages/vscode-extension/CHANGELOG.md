@@ -1,5 +1,12 @@
 # Changelog
 
+## 0.2.9
+
+- **HTML** with omitted optional closing tags (`<li>`, `<p>`, `<td>`, ...) now lays out like the same markup with the tags written. A second format no longer changes nested lists, blank lines between siblings are kept, a `tzone-ignore` element no longer gains a blank line on every format, and **Format Selection** stops at the element's content.
+- **CLI** now formats dot files and dot folders such as `.vscode/`, `.devcontainer/`, and `.eslintrc.cjs` when expanding a directory or glob. `.git`, `node_modules`, `dist`, `.yarn`, `.pnp.*`, and ignored paths are still skipped.
+- **JSON** files with a `.json` extension that allow comments, such as `tsconfig.json` and `.tzonebeautiful.json`, no longer get trailing commas added. `.jsonc` files still follow `trailingComma`. `devcontainer.json` is read as JSONC.
+- **TypeScript** conditional types keep the multi-line layout and line comments they were written with.
+
 ## 0.2.8
 
 - **JSON and JSONC** files can now be formatted. `tsconfig.json`, `jsconfig.json`, `.vscode/*.json`, and `.jsonc` files keep their comments and trailing commas, strict `.json` stays fail-closed, and a UTF-8 byte order mark is accepted.

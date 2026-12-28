@@ -200,4 +200,36 @@ describe("HTML printer, entities, whitespace modes & embedded delegation", () =>
     expect(pFirst).toBe("<div><p>first</p><p>second</p></div>\n");
     expect((await formatHtml(pFirst)).output).toBe(pFirst);
   });
+
+  it.each([
+    ["<ul>\n<li>a\n<ul>\n<li>b\n</ul>\n<li>c\n</ul>\n", "<ul>\n<li>a\n<ul>\n<li>b</li>\n</ul>\n</li>\n<li>c</li>\n</ul>\n"],
+    ["<p>a\n\n<p>b\n", "<p>a</p>\n\n<p>b</p>\n"],
+    ["<table>\n<tr><td>a\n\n<tr><td>b\n</table>\n", "<table>\n<tr><td>a</td></tr>\n\n<tr><td>b</td></tr>\n</table>\n"],
+    ["<head>\n<title>t</title>\n<body>\n<p>x\n", "<head>\n<title>t</title>\n</head>\n<body>\n<p>x</p>\n</body>\n"],
+    ["<p>one\ntwo\n<p>three\n", "<p>one\ntwo</p>\n<p>three</p>\n"]
+  ])("formats omitted end tags like explicit ones: %j", async (omitted, explicit) => {
+    const first = (await formatHtml(omitted)).output;
+    expect(first).toBe((await formatHtml(explicit)).output);
+    expect((await formatHtml(first)).output).toBe(first);
+  });
+
+  it("does not grow an ignored element whose end tag is omitted", async () => {
+    const first = (await formatHtml("<ul>\n<!-- tzone-ignore -->\n<li>a   x\n<li>b\n</ul>\n")).output;
+    expect(first).toBe("<ul>\n    <!-- tzone-ignore -->\n    <li>a   x\n    <li>b</li>\n</ul>\n");
+    expect((await formatHtml(first)).output).toBe(first);
+  });
+
+  it("keeps the content of an ignored <body> whose end tag is omitted", async () => {
+    const first = (await formatHtml("<html>\n<!-- tzone-ignore -->\n<body>\n<p>keep me\n")).output;
+    expect(first).toContain("<body>\n<p>keep me");
+    expect((await formatHtml(first)).output).toBe(first);
+  });
+
+  it("ends a range at the content of an element whose end tag is omitted", () => {
+    const html = "<ul>\n<li>one\n<li>two\n</ul>\n";
+    const ctx = { source: html, config: BUILT_IN_DEFAULTS } as FormatContext;
+    const at = html.indexOf("one");
+    const match = findHtmlEnclosingRange(parseHtmlSource(html), at, at + 3, ctx);
+    expect(html.slice(match!.startOffset, match!.endOffset)).toBe("<li>one");
+  });
 });
