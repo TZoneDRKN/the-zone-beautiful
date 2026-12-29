@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.2.11
+
+- **Configuration help** in English and Brazilian Portuguese, following the VS Code display language: hovering or completing an option in `.tzonebeautiful.json` / `.tzonebeautiful.jsonc`, or reading it in Settings, explains what it does and what each value means.
+- **Command names** in the Command Palette are also shown in Brazilian Portuguese.
+
 ## 0.2.10
 
 - **Format Selection** now works in JSON and JSONC, formatting the smallest object or array around the selection.

@@ -6,105 +6,469 @@
   "type": "object",
   "additionalProperties": false,
   "definitions": {
-    "lineBreakMode": {
-      "type": "string",
-      "enum": ["preserve", "collapse", "expand"],
-      "default": "preserve"
-    },
     "lineBreaks": {
       "type": "object",
       "additionalProperties": false,
       "properties": {
-        "jsxElement": { "$ref": "#/definitions/lineBreakMode" },
-        "jsxAttributes": { "$ref": "#/definitions/lineBreakMode" },
-        "objectLiteral": { "$ref": "#/definitions/lineBreakMode" },
-        "arrayLiteral": { "$ref": "#/definitions/lineBreakMode" },
-        "functionParams": { "$ref": "#/definitions/lineBreakMode" },
-        "callArgs": { "$ref": "#/definitions/lineBreakMode" },
-        "methodChains": { "$ref": "#/definitions/lineBreakMode" },
-        "imports": { "$ref": "#/definitions/lineBreakMode" },
-        "ternary": { "$ref": "#/definitions/lineBreakMode" },
-        "htmlElements": { "$ref": "#/definitions/lineBreakMode" },
-        "htmlAttributes": { "$ref": "#/definitions/lineBreakMode" },
-        "cssRules": { "$ref": "#/definitions/lineBreakMode" }
-      }
+        "jsxElement": {
+          "type": "string",
+          "enum": ["preserve", "collapse", "expand"],
+          "default": "preserve",
+          "description": "Line breaks in the content of JSX elements. Default: preserve.",
+          "enumDescriptions": [
+            "Keep your line breaks",
+            "Join on one line when it fits within printWidth",
+            "Always one item per line"
+          ]
+        },
+        "jsxAttributes": {
+          "type": "string",
+          "enum": ["preserve", "collapse", "expand"],
+          "default": "preserve",
+          "description": "Line breaks in JSX attributes. Default: preserve.",
+          "enumDescriptions": [
+            "Keep your line breaks",
+            "Join on one line when it fits within printWidth",
+            "Always one item per line"
+          ]
+        },
+        "objectLiteral": {
+          "type": "string",
+          "enum": ["preserve", "collapse", "expand"],
+          "default": "preserve",
+          "description": "Line breaks in objects. Default: preserve.",
+          "enumDescriptions": [
+            "Keep your line breaks",
+            "Join on one line when it fits within printWidth",
+            "Always one item per line"
+          ]
+        },
+        "arrayLiteral": {
+          "type": "string",
+          "enum": ["preserve", "collapse", "expand"],
+          "default": "preserve",
+          "description": "Line breaks in arrays. Default: preserve.",
+          "enumDescriptions": [
+            "Keep your line breaks",
+            "Join on one line when it fits within printWidth",
+            "Always one item per line"
+          ]
+        },
+        "functionParams": {
+          "type": "string",
+          "enum": ["preserve", "collapse", "expand"],
+          "default": "preserve",
+          "description": "Line breaks in function parameters. Default: preserve.",
+          "enumDescriptions": [
+            "Keep your line breaks",
+            "Join on one line when it fits within printWidth",
+            "Always one item per line"
+          ]
+        },
+        "callArgs": {
+          "type": "string",
+          "enum": ["preserve", "collapse", "expand"],
+          "default": "preserve",
+          "description": "Line breaks in function call arguments. Default: preserve.",
+          "enumDescriptions": [
+            "Keep your line breaks",
+            "Join on one line when it fits within printWidth",
+            "Always one item per line"
+          ]
+        },
+        "methodChains": {
+          "type": "string",
+          "enum": ["preserve", "collapse", "expand"],
+          "default": "preserve",
+          "description": "Line breaks in method chains such as a.b().c(). Default: preserve.",
+          "enumDescriptions": [
+            "Keep your line breaks",
+            "Join on one line when it fits within printWidth",
+            "Always one item per line"
+          ]
+        },
+        "imports": {
+          "type": "string",
+          "enum": ["preserve", "collapse", "expand"],
+          "default": "preserve",
+          "description": "Line breaks in import and export lists. Default: preserve.",
+          "enumDescriptions": [
+            "Keep your line breaks",
+            "Join on one line when it fits within printWidth",
+            "Always one item per line"
+          ]
+        },
+        "ternary": {
+          "type": "string",
+          "enum": ["preserve", "collapse", "expand"],
+          "default": "preserve",
+          "description": "Line breaks in ternary expressions (a ? b : c). Default: preserve.",
+          "enumDescriptions": [
+            "Keep your line breaks",
+            "Join on one line when it fits within printWidth",
+            "Always one item per line"
+          ]
+        },
+        "htmlElements": {
+          "type": "string",
+          "enum": ["preserve", "collapse", "expand"],
+          "default": "preserve",
+          "description": "Line breaks in the content of HTML elements. Default: preserve.",
+          "enumDescriptions": [
+            "Keep your line breaks",
+            "Join on one line when it fits within printWidth",
+            "Always one item per line"
+          ]
+        },
+        "htmlAttributes": {
+          "type": "string",
+          "enum": ["preserve", "collapse", "expand"],
+          "default": "preserve",
+          "description": "Line breaks in HTML attributes. Default: preserve.",
+          "enumDescriptions": [
+            "Keep your line breaks",
+            "Join on one line when it fits within printWidth",
+            "Always one item per line"
+          ]
+        },
+        "cssRules": {
+          "type": "string",
+          "enum": ["preserve", "collapse", "expand"],
+          "default": "preserve",
+          "description": "Line breaks in CSS and SCSS selectors and values. Default: preserve.",
+          "enumDescriptions": [
+            "Keep your line breaks",
+            "Join on one line when it fits within printWidth",
+            "Always one item per line"
+          ]
+        }
+      },
+      "description": "Line break behavior for each kind of construct."
     },
     "formattingOptions": {
       "type": "object",
       "additionalProperties": false,
       "properties": {
-        "tabWidth": { "type": "integer", "minimum": 1, "maximum": 16, "default": 4 },
-        "useTabs": { "type": "boolean", "default": false },
-        "printWidth": { "type": "integer", "minimum": 40, "maximum": 300, "default": 100 },
-        "endOfLine": { "type": "string", "enum": ["lf", "crlf", "auto"], "default": "auto" },
-        "quotes": { "type": "string", "enum": ["double", "single", "preserve", "auto"], "default": "double" },
-        "jsxQuotes": { "type": "string", "enum": ["double", "single", "preserve", "auto"], "default": "double" },
-        "htmlQuotes": { "type": "string", "enum": ["double", "single", "preserve", "auto"], "default": "double" },
-        "autoQuoteMode": { "type": "string", "enum": ["file", "project-majority", "project-follow"], "default": "file" },
-        "quoteProps": { "type": "string", "enum": ["preserve", "as-needed", "consistent"], "default": "preserve" },
-        "operatorPosition": { "type": "string", "enum": ["end", "start"], "default": "end" },
-        "semicolons": { "type": "string", "enum": ["insert", "remove", "preserve"], "default": "insert" },
-        "trailingComma": { "type": "string", "enum": ["all", "es5", "none", "preserve"], "default": "es5" },
-        "bracketSpacing": { "type": "boolean", "default": true },
-        "bracketSameLine": { "type": "boolean", "default": false },
-        "singleAttributePerLine": { "type": "boolean", "default": false },
-        "arrowParens": { "type": "string", "enum": ["always", "avoid", "preserve"], "default": "always" },
-        "placeOpenBraceOnNewLine": { "type": "boolean", "default": false },
-        "alignObjectProperties": { "type": "string", "enum": ["none", "colon", "value"], "default": "none" },
-        "returnParentheses": { "type": "string", "enum": ["auto", "always", "omit-single-root"], "default": "auto" },
-        "htmlWhitespaceSensitivity": { "type": "string", "enum": ["css", "strict", "ignore"], "default": "css" },
-        "maxBlankLines": { "type": "integer", "minimum": 0, "maximum": 5, "default": 1 },
-        "preserveEdgeBlankLines": { "type": "boolean", "default": false },
-        "trimTrailingWhitespace": { "type": "boolean", "default": true },
-        "insertFinalNewline": { "type": "boolean", "default": true },
-        "lineBreaks": { "$ref": "#/definitions/lineBreaks" }
+        "tabWidth": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 16,
+          "default": 4,
+          "description": "Number of spaces in one indentation level. Default: 4."
+        },
+        "useTabs": {
+          "type": "boolean",
+          "default": false,
+          "description": "true indents with tabs; false indents with spaces. Default: false."
+        },
+        "printWidth": {
+          "type": "integer",
+          "minimum": 40,
+          "maximum": 300,
+          "default": 100,
+          "description": "Preferred maximum line length. Longer code is broken into several lines. Default: 100."
+        },
+        "endOfLine": {
+          "type": "string",
+          "enum": ["auto", "lf", "crlf"],
+          "default": "auto",
+          "description": "Line ending written to the file. Default: auto.",
+          "enumDescriptions": [
+            "Keep what the file already uses",
+            "LF (Linux and macOS)",
+            "CRLF (Windows)"
+          ]
+        },
+        "quotes": {
+          "type": "string",
+          "enum": ["double", "single", "preserve", "auto"],
+          "default": "double",
+          "description": "Quotes used in JavaScript, TypeScript, CSS and SCSS strings. Default: double.",
+          "enumDescriptions": [
+            "Double quotes: \"text\"",
+            "Single quotes: 'text'",
+            "Keep them as written",
+            "Follow the style of the file or project (see autoQuoteMode)"
+          ]
+        },
+        "jsxQuotes": {
+          "type": "string",
+          "enum": ["double", "single", "preserve", "auto"],
+          "default": "double",
+          "description": "Quotes used in JSX attributes. Default: double.",
+          "enumDescriptions": [
+            "Double quotes: \"text\"",
+            "Single quotes: 'text'",
+            "Keep them as written",
+            "Follow the style of the file or project (see autoQuoteMode)"
+          ]
+        },
+        "htmlQuotes": {
+          "type": "string",
+          "enum": ["double", "single", "preserve", "auto"],
+          "default": "double",
+          "description": "Quotes used in HTML attributes. Default: double.",
+          "enumDescriptions": [
+            "Double quotes: \"text\"",
+            "Single quotes: 'text'",
+            "Keep them as written",
+            "Follow the style of the file or project (see autoQuoteMode)"
+          ]
+        },
+        "autoQuoteMode": {
+          "type": "string",
+          "enum": ["file", "project-majority", "project-follow"],
+          "default": "file",
+          "description": "Where to look for the style when a quote option is auto. Default: file.",
+          "enumDescriptions": [
+            "Follow the first strings of the current file",
+            "Follow what most of the project uses",
+            "Follow the changes you make in open files (the CLI uses the project majority)"
+          ]
+        },
+        "quoteProps": {
+          "type": "string",
+          "enum": ["preserve", "as-needed", "consistent"],
+          "default": "preserve",
+          "description": "Quotes around object property names in JavaScript and TypeScript. Default: preserve.",
+          "enumDescriptions": [
+            "Keep them as written",
+            "Only where the name requires them",
+            "If one name requires them, quote all names in the object"
+          ]
+        },
+        "operatorPosition": {
+          "type": "string",
+          "enum": ["end", "start"],
+          "default": "end",
+          "description": "Where the operator goes when an expression is broken into lines. Default: end.",
+          "enumDescriptions": [
+            "At the end of the line: a + b +",
+            "At the start of the next line: + c"
+          ]
+        },
+        "semicolons": {
+          "type": "string",
+          "enum": ["insert", "remove", "preserve"],
+          "default": "insert",
+          "description": "Semicolons at the end of JavaScript and TypeScript statements. Default: insert.",
+          "enumDescriptions": [
+            "Always add them",
+            "Remove them, keeping the ones needed for safety",
+            "Keep them as written"
+          ]
+        },
+        "trailingComma": {
+          "type": "string",
+          "enum": ["all", "es5", "none", "preserve"],
+          "default": "es5",
+          "description": "Comma after the last item of a multi-line list. Default: es5.",
+          "enumDescriptions": [
+            "Everywhere possible, including function arguments and parameters",
+            "In objects, arrays, imports and exports",
+            "Never",
+            "Keep them as written"
+          ]
+        },
+        "bracketSpacing": {
+          "type": "boolean",
+          "default": true,
+          "description": "true writes { a: 1 }; false writes {a: 1}. Default: true."
+        },
+        "bracketSameLine": {
+          "type": "boolean",
+          "default": false,
+          "description": "true keeps the closing > of a multi-line JSX or HTML tag after the last attribute; false puts it on its own line. Default: false."
+        },
+        "singleAttributePerLine": {
+          "type": "boolean",
+          "default": false,
+          "description": "true forces one attribute per line when a JSX or HTML tag spans several lines. Default: false."
+        },
+        "arrowParens": {
+          "type": "string",
+          "enum": ["always", "avoid", "preserve"],
+          "default": "always",
+          "description": "Parentheses around a single arrow function parameter. Default: always.",
+          "enumDescriptions": [
+            "Always: (x) => x",
+            "Only when required: x => x",
+            "Keep them as written"
+          ]
+        },
+        "placeOpenBraceOnNewLine": {
+          "type": "boolean",
+          "default": false,
+          "description": "true puts the opening { on its own line (Allman style). Default: false."
+        },
+        "alignObjectProperties": {
+          "type": "string",
+          "enum": ["none", "colon", "value"],
+          "default": "none",
+          "description": "Aligns neighboring one-line object properties. Default: none.",
+          "enumDescriptions": [
+            "No alignment",
+            "Align the colons",
+            "Align the values"
+          ]
+        },
+        "returnParentheses": {
+          "type": "string",
+          "enum": ["auto", "always", "omit-single-root"],
+          "default": "auto",
+          "description": "Parentheses around the JSX returned by a function. Default: auto.",
+          "enumDescriptions": [
+            "Only when the JSX spans several lines",
+            "Always, even on one line",
+            "Leave them out around a single root element"
+          ]
+        },
+        "htmlWhitespaceSensitivity": {
+          "type": "string",
+          "enum": ["css", "strict", "ignore"],
+          "default": "css",
+          "description": "How much care to take with spaces that may show on the HTML page. Default: css.",
+          "enumDescriptions": [
+            "Protect spaces around inline tags such as span and a",
+            "Protect spaces around every tag",
+            "Break lines freely; spaces on the page may change"
+          ]
+        },
+        "maxBlankLines": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 5,
+          "default": 1,
+          "description": "Maximum number of blank lines in a row. Default: 1."
+        },
+        "preserveEdgeBlankLines": {
+          "type": "boolean",
+          "default": false,
+          "description": "true keeps one blank line right after { or right before }. Default: false."
+        },
+        "trimTrailingWhitespace": {
+          "type": "boolean",
+          "default": true,
+          "description": "Removes spaces at the end of lines, without touching text such as template strings. Default: true."
+        },
+        "insertFinalNewline": {
+          "type": "boolean",
+          "default": true,
+          "description": "Ends the file with a line break. Default: true."
+        },
+        "lineBreaks": {
+          "$ref": "#/definitions/lineBreaks"
+        }
       }
     }
   },
   "properties": {
-    "$schema": { "type": "string" },
-    "tabWidth": { "$ref": "#/definitions/formattingOptions/properties/tabWidth" },
-    "useTabs": { "$ref": "#/definitions/formattingOptions/properties/useTabs" },
-    "printWidth": { "$ref": "#/definitions/formattingOptions/properties/printWidth" },
-    "endOfLine": { "$ref": "#/definitions/formattingOptions/properties/endOfLine" },
-    "quotes": { "$ref": "#/definitions/formattingOptions/properties/quotes" },
-    "jsxQuotes": { "$ref": "#/definitions/formattingOptions/properties/jsxQuotes" },
-    "htmlQuotes": { "$ref": "#/definitions/formattingOptions/properties/htmlQuotes" },
-    "autoQuoteMode": { "$ref": "#/definitions/formattingOptions/properties/autoQuoteMode" },
-    "quoteProps": { "$ref": "#/definitions/formattingOptions/properties/quoteProps" },
-    "operatorPosition": { "$ref": "#/definitions/formattingOptions/properties/operatorPosition" },
-    "semicolons": { "$ref": "#/definitions/formattingOptions/properties/semicolons" },
-    "trailingComma": { "$ref": "#/definitions/formattingOptions/properties/trailingComma" },
-    "bracketSpacing": { "$ref": "#/definitions/formattingOptions/properties/bracketSpacing" },
-    "bracketSameLine": { "$ref": "#/definitions/formattingOptions/properties/bracketSameLine" },
-    "singleAttributePerLine": { "$ref": "#/definitions/formattingOptions/properties/singleAttributePerLine" },
-    "arrowParens": { "$ref": "#/definitions/formattingOptions/properties/arrowParens" },
-    "placeOpenBraceOnNewLine": { "$ref": "#/definitions/formattingOptions/properties/placeOpenBraceOnNewLine" },
-    "alignObjectProperties": { "$ref": "#/definitions/formattingOptions/properties/alignObjectProperties" },
-    "returnParentheses": { "$ref": "#/definitions/formattingOptions/properties/returnParentheses" },
-    "htmlWhitespaceSensitivity": { "$ref": "#/definitions/formattingOptions/properties/htmlWhitespaceSensitivity" },
-    "maxBlankLines": { "$ref": "#/definitions/formattingOptions/properties/maxBlankLines" },
-    "preserveEdgeBlankLines": { "$ref": "#/definitions/formattingOptions/properties/preserveEdgeBlankLines" },
-    "trimTrailingWhitespace": { "$ref": "#/definitions/formattingOptions/properties/trimTrailingWhitespace" },
-    "insertFinalNewline": { "$ref": "#/definitions/formattingOptions/properties/insertFinalNewline" },
-    "lineBreaks": { "$ref": "#/definitions/lineBreaks" },
+    "$schema": {
+      "type": "string",
+      "description": "Address of the schema that describes this file."
+    },
+    "tabWidth": {
+      "$ref": "#/definitions/formattingOptions/properties/tabWidth"
+    },
+    "useTabs": {
+      "$ref": "#/definitions/formattingOptions/properties/useTabs"
+    },
+    "printWidth": {
+      "$ref": "#/definitions/formattingOptions/properties/printWidth"
+    },
+    "endOfLine": {
+      "$ref": "#/definitions/formattingOptions/properties/endOfLine"
+    },
+    "quotes": {
+      "$ref": "#/definitions/formattingOptions/properties/quotes"
+    },
+    "jsxQuotes": {
+      "$ref": "#/definitions/formattingOptions/properties/jsxQuotes"
+    },
+    "htmlQuotes": {
+      "$ref": "#/definitions/formattingOptions/properties/htmlQuotes"
+    },
+    "autoQuoteMode": {
+      "$ref": "#/definitions/formattingOptions/properties/autoQuoteMode"
+    },
+    "quoteProps": {
+      "$ref": "#/definitions/formattingOptions/properties/quoteProps"
+    },
+    "operatorPosition": {
+      "$ref": "#/definitions/formattingOptions/properties/operatorPosition"
+    },
+    "semicolons": {
+      "$ref": "#/definitions/formattingOptions/properties/semicolons"
+    },
+    "trailingComma": {
+      "$ref": "#/definitions/formattingOptions/properties/trailingComma"
+    },
+    "bracketSpacing": {
+      "$ref": "#/definitions/formattingOptions/properties/bracketSpacing"
+    },
+    "bracketSameLine": {
+      "$ref": "#/definitions/formattingOptions/properties/bracketSameLine"
+    },
+    "singleAttributePerLine": {
+      "$ref": "#/definitions/formattingOptions/properties/singleAttributePerLine"
+    },
+    "arrowParens": {
+      "$ref": "#/definitions/formattingOptions/properties/arrowParens"
+    },
+    "placeOpenBraceOnNewLine": {
+      "$ref": "#/definitions/formattingOptions/properties/placeOpenBraceOnNewLine"
+    },
+    "alignObjectProperties": {
+      "$ref": "#/definitions/formattingOptions/properties/alignObjectProperties"
+    },
+    "returnParentheses": {
+      "$ref": "#/definitions/formattingOptions/properties/returnParentheses"
+    },
+    "htmlWhitespaceSensitivity": {
+      "$ref": "#/definitions/formattingOptions/properties/htmlWhitespaceSensitivity"
+    },
+    "maxBlankLines": {
+      "$ref": "#/definitions/formattingOptions/properties/maxBlankLines"
+    },
+    "preserveEdgeBlankLines": {
+      "$ref": "#/definitions/formattingOptions/properties/preserveEdgeBlankLines"
+    },
+    "trimTrailingWhitespace": {
+      "$ref": "#/definitions/formattingOptions/properties/trimTrailingWhitespace"
+    },
+    "insertFinalNewline": {
+      "$ref": "#/definitions/formattingOptions/properties/insertFinalNewline"
+    },
+    "lineBreaks": {
+      "$ref": "#/definitions/lineBreaks",
+      "description": "Line break behavior for each kind of construct."
+    },
     "overrides": {
       "type": "array",
       "items": {
         "type": "object",
         "additionalProperties": false,
-        "required": ["files", "options"],
+        "required": [
+          "files",
+          "options"
+        ],
         "properties": {
           "files": {
             "type": "array",
             "minItems": 1,
-            "items": { "type": "string", "minLength": 1 }
+            "items": {
+              "type": "string",
+              "minLength": 1
+            },
+            "description": "Patterns of the files this rule applies to, such as *.test.ts."
           },
           "options": {
-            "$ref": "#/definitions/formattingOptions"
+            "$ref": "#/definitions/formattingOptions",
+            "description": "Options applied to those files."
           }
         }
-      }
+      },
+      "description": "Different options for some files."
     }
   }
 }

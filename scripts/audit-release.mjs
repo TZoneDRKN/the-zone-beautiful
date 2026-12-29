@@ -98,7 +98,10 @@ const expectedFiles = [
   "assets/icon.png",
   "dist/extension.js",
   "package.json",
-  "schemas/tzonebeautiful.schema.json"
+  "package.nls.json",
+  "package.nls.pt-br.json",
+  "schemas/tzonebeautiful.schema.json",
+  "schemas/tzonebeautiful.schema.pt-br.json"
 ].sort();
 
 assert.deepEqual(

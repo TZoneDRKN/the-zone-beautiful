@@ -1,4 +1,4 @@
-export const CORE_VERSION = "0.2.10";
+export const CORE_VERSION = "0.2.11";
 
 export * from "./doc/types.js";
 export * from "./doc/builders.js";

@@ -110,6 +110,34 @@ export function run(): Promise<void> {
       assert.ok(rangeDoc.getText().includes("const a = { x: 1, y: 2 };"), "Expected selected statement formatted");
       assert.ok(rangeDoc.getText().includes("const keep=3;"), "Expected unselected statement untouched");
 
+      // 4b. The config file explains an option on hover and each value on completion
+      const helpDir = path.join(rootDir, "help");
+      fs.mkdirSync(helpDir, { recursive: true });
+      const helpPath = path.join(helpDir, ".tzonebeautiful.json");
+      fs.writeFileSync(helpPath, '{\n    "quotes": "double"\n}\n', "utf8");
+      const helpDoc = await vscode.workspace.openTextDocument(helpPath);
+      await vscode.window.showTextDocument(helpDoc);
+      let hoverText = "";
+      // The schema loads asynchronously after the file opens.
+      for (let attempt = 0; attempt < 50 && !hoverText.includes("Quotes used in"); attempt++) {
+        await new Promise((resolveDelay) => setTimeout(resolveDelay, 200));
+        const hovers = await vscode.commands.executeCommand<vscode.Hover[]>(
+          "vscode.executeHoverProvider",
+          helpDoc.uri,
+          new vscode.Position(1, 6)
+        );
+        hoverText = hovers.flatMap((h) => h.contents.map((c) => (typeof c === "string" ? c : c.value))).join(" ");
+      }
+      assert.ok(hoverText.includes("Quotes used in"), `Expected the option explained on hover, got: ${hoverText}`);
+      const completions = await vscode.commands.executeCommand<vscode.CompletionList>(
+        "vscode.executeCompletionItemProvider",
+        helpDoc.uri,
+        new vscode.Position(1, 15)
+      );
+      const single = completions.items.find((item) => item.label === '"single"');
+      const singleHelp = typeof single?.documentation === "string" ? single.documentation : single?.documentation?.value;
+      assert.ok(singleHelp?.includes("Single quotes"), `Expected the value explained on completion, got: ${singleHelp}`);
+
       // 5. All 9 languages & module extensions (.mjs, .cjs, .js, .jsx, .ts, .mts, .cts, .d.ts, .tsx, .html, .htm, .css, .scss)
       const langSuiteDir = path.join(rootDir, "langs");
 

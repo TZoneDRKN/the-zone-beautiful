@@ -116,10 +116,9 @@ generateThirdPartyNotices(extBuild.metafile, resolve(here, "THIRD_PARTY_NOTICES.
 // Stage JSON schema inside extension directory so contributes.jsonValidation resolves in .vsix
 const schemaDir = resolve(here, "schemas");
 mkdirSync(schemaDir, { recursive: true });
-copyFileSync(
-  resolve(here, "../../schemas/tzonebeautiful.schema.json"),
-  resolve(schemaDir, "tzonebeautiful.schema.json")
-);
+for (const file of ["tzonebeautiful.schema.json", "tzonebeautiful.schema.pt-br.json"]) {
+  copyFileSync(resolve(here, "../../schemas", file), resolve(schemaDir, file));
+}
 
 // Build Extension Host E2E runner/suite when present
 const e2eRunTest = resolve(here, "test/e2e/runTest.ts");

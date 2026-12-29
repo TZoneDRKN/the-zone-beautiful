@@ -678,7 +678,7 @@ Options:
   - `onCommand:theZoneBeautiful.resetQuotePreferences`
 - **Contributions:**
   - `contributes.configuration`: All V1 formatting options (`theZoneBeautiful.*` and `theZoneBeautiful.lineBreaks.*`) plus operational extension settings (`theZoneBeautiful.enable`, `theZoneBeautiful.debugLogs`, `theZoneBeautiful.configPath`, `theZoneBeautiful.ignorePath`).
-  - `contributes.jsonValidation`: Maps `fileMatch: [".tzonebeautiful.json", ".tzonebeautiful.jsonc"]` to `./schemas/tzonebeautiful.schema.json`.
+  - `contributes.jsonValidation`: Maps `fileMatch: [".tzonebeautiful.json", ".tzonebeautiful.jsonc"]` to `./schemas/tzonebeautiful.schema.json`, or to `tzonebeautiful.schema.pt-br.json` when the display language is `pt-br` (the URL is a `package.nls` placeholder). Settings descriptions are translated the same way.
   - `contributes.commands`: Five user-facing commands listed above.
 
 ### 7.2 Formatting Providers & Range Formatting
@@ -701,9 +701,9 @@ Options:
 - **Bundling (`packages/vscode-extension/esbuild.config.mjs`):**
   - Entry: `src/extension.ts` -> `dist/extension.js`
   - Flags: `--bundle --platform=node --format=cjs --external:vscode --minify --define:__EXT_VERSION__='"..."'` (zero runtime `import.meta.url` usage).
-  - Pre-package staging script copies `schemas/tzonebeautiful.schema.json` into `packages/vscode-extension/schemas/tzonebeautiful.schema.json` (and verifies `README.md`, `CHANGELOG.md`, `LICENSE`, `assets/icon.png` exist inside `packages/vscode-extension/`).
+  - Pre-package staging script copies `schemas/tzonebeautiful.schema.json` and `schemas/tzonebeautiful.schema.pt-br.json` into `packages/vscode-extension/schemas/` (and verifies `README.md`, `CHANGELOG.md`, `LICENSE`, `assets/icon.png` exist inside `packages/vscode-extension/`).
 - **`.vscodeignore`:** Excludes `src/`, `test/`, `node_modules/`, `tsconfig.json`, `esbuild.config.mjs`, `vitest.config.*`, `*.tsbuildinfo`, `*.map`, `fixtures/`, `docs/`, `*.vsix`.
-- **Packaging Check:** Running `vsce package --no-dependencies` inside `packages/vscode-extension/` must produce an archive `<= 3 MB`, verified with `vsce ls` to contain only `dist/extension.js`, `package.json`, `README.md`, `CHANGELOG.md`, `LICENSE`, `assets/icon.png` (`>= 128x128` PNG), and `schemas/tzonebeautiful.schema.json`.
+- **Packaging Check:** Running `vsce package --no-dependencies` inside `packages/vscode-extension/` must produce an archive `<= 3 MB`, verified with `vsce ls` to contain only `dist/extension.js`, `package.json`, `README.md`, `CHANGELOG.md`, `LICENSE`, `assets/icon.png` (`>= 128x128` PNG), `THIRD_PARTY_NOTICES.txt`, `package.nls.json`, `package.nls.pt-br.json`, `schemas/tzonebeautiful.schema.json`, and `schemas/tzonebeautiful.schema.pt-br.json`.
 
 ---
 
@@ -728,7 +728,7 @@ Options:
    - Automated package audit verifying zero `prettier` references in `package.json` / `package-lock.json` and `.vsix` size `<= 3 MB`.
 
 ### 8.2 Performance Benchmark Harness
-- Vitest/Node benchmark formatting representative 1,000-line `.tsx`, `.ts`, `.html`, and `.scss` files over 50 iterations after warmup.
+- Vitest/Node benchmark formatting representative 1,000-line `.tsx`, `.ts`, `.html`, `.scss`, and `.jsonc` files over 50 iterations after warmup.
 - Acceptance target: `p95 <= 50 ms` per 1,000-line file. Shared CI runners pause unpredictably, so a case passes when any of up to 3 rounds of 50 iterations meets the target; a real slowdown misses it in every round.
 
 ---

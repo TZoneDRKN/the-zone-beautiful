@@ -1,0 +1,474 @@
+{
+  "$schema": "http://json-schema.org/draft-07/schema#",
+  "$id": "https://raw.githubusercontent.com/TZoneDRKN/the-zone-beautiful/main/schemas/tzonebeautiful.schema.pt-br.json",
+  "title": "The Zone Beautiful Configuration",
+  "description": "Schema de configuração dos arquivos .tzonebeautiful.json e .tzonebeautiful.jsonc.",
+  "type": "object",
+  "additionalProperties": false,
+  "definitions": {
+    "lineBreaks": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "jsxElement": {
+          "type": "string",
+          "enum": ["preserve", "collapse", "expand"],
+          "default": "preserve",
+          "description": "Quebras de linha no conteúdo de elementos JSX. Padrão: preserve.",
+          "enumDescriptions": [
+            "Respeita as quebras de linha que você fez",
+            "Junta em uma linha quando cabe no printWidth",
+            "Sempre um item por linha"
+          ]
+        },
+        "jsxAttributes": {
+          "type": "string",
+          "enum": ["preserve", "collapse", "expand"],
+          "default": "preserve",
+          "description": "Quebras de linha nos atributos JSX. Padrão: preserve.",
+          "enumDescriptions": [
+            "Respeita as quebras de linha que você fez",
+            "Junta em uma linha quando cabe no printWidth",
+            "Sempre um item por linha"
+          ]
+        },
+        "objectLiteral": {
+          "type": "string",
+          "enum": ["preserve", "collapse", "expand"],
+          "default": "preserve",
+          "description": "Quebras de linha em objetos. Padrão: preserve.",
+          "enumDescriptions": [
+            "Respeita as quebras de linha que você fez",
+            "Junta em uma linha quando cabe no printWidth",
+            "Sempre um item por linha"
+          ]
+        },
+        "arrayLiteral": {
+          "type": "string",
+          "enum": ["preserve", "collapse", "expand"],
+          "default": "preserve",
+          "description": "Quebras de linha em arrays. Padrão: preserve.",
+          "enumDescriptions": [
+            "Respeita as quebras de linha que você fez",
+            "Junta em uma linha quando cabe no printWidth",
+            "Sempre um item por linha"
+          ]
+        },
+        "functionParams": {
+          "type": "string",
+          "enum": ["preserve", "collapse", "expand"],
+          "default": "preserve",
+          "description": "Quebras de linha nos parâmetros de funções. Padrão: preserve.",
+          "enumDescriptions": [
+            "Respeita as quebras de linha que você fez",
+            "Junta em uma linha quando cabe no printWidth",
+            "Sempre um item por linha"
+          ]
+        },
+        "callArgs": {
+          "type": "string",
+          "enum": ["preserve", "collapse", "expand"],
+          "default": "preserve",
+          "description": "Quebras de linha nos argumentos de chamadas de funções. Padrão: preserve.",
+          "enumDescriptions": [
+            "Respeita as quebras de linha que você fez",
+            "Junta em uma linha quando cabe no printWidth",
+            "Sempre um item por linha"
+          ]
+        },
+        "methodChains": {
+          "type": "string",
+          "enum": ["preserve", "collapse", "expand"],
+          "default": "preserve",
+          "description": "Quebras de linha em encadeamentos como a.b().c(). Padrão: preserve.",
+          "enumDescriptions": [
+            "Respeita as quebras de linha que você fez",
+            "Junta em uma linha quando cabe no printWidth",
+            "Sempre um item por linha"
+          ]
+        },
+        "imports": {
+          "type": "string",
+          "enum": ["preserve", "collapse", "expand"],
+          "default": "preserve",
+          "description": "Quebras de linha em listas de import e export. Padrão: preserve.",
+          "enumDescriptions": [
+            "Respeita as quebras de linha que você fez",
+            "Junta em uma linha quando cabe no printWidth",
+            "Sempre um item por linha"
+          ]
+        },
+        "ternary": {
+          "type": "string",
+          "enum": ["preserve", "collapse", "expand"],
+          "default": "preserve",
+          "description": "Quebras de linha em expressões ternárias (a ? b : c). Padrão: preserve.",
+          "enumDescriptions": [
+            "Respeita as quebras de linha que você fez",
+            "Junta em uma linha quando cabe no printWidth",
+            "Sempre um item por linha"
+          ]
+        },
+        "htmlElements": {
+          "type": "string",
+          "enum": ["preserve", "collapse", "expand"],
+          "default": "preserve",
+          "description": "Quebras de linha no conteúdo de elementos HTML. Padrão: preserve.",
+          "enumDescriptions": [
+            "Respeita as quebras de linha que você fez",
+            "Junta em uma linha quando cabe no printWidth",
+            "Sempre um item por linha"
+          ]
+        },
+        "htmlAttributes": {
+          "type": "string",
+          "enum": ["preserve", "collapse", "expand"],
+          "default": "preserve",
+          "description": "Quebras de linha nos atributos HTML. Padrão: preserve.",
+          "enumDescriptions": [
+            "Respeita as quebras de linha que você fez",
+            "Junta em uma linha quando cabe no printWidth",
+            "Sempre um item por linha"
+          ]
+        },
+        "cssRules": {
+          "type": "string",
+          "enum": ["preserve", "collapse", "expand"],
+          "default": "preserve",
+          "description": "Quebras de linha em seletores e valores de CSS e SCSS. Padrão: preserve.",
+          "enumDescriptions": [
+            "Respeita as quebras de linha que você fez",
+            "Junta em uma linha quando cabe no printWidth",
+            "Sempre um item por linha"
+          ]
+        }
+      },
+      "description": "Comportamento das quebras de linha em cada tipo de construção."
+    },
+    "formattingOptions": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "tabWidth": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 16,
+          "default": 4,
+          "description": "Quantidade de espaços em cada nível de indentação. Padrão: 4."
+        },
+        "useTabs": {
+          "type": "boolean",
+          "default": false,
+          "description": "true indenta com tabulação; false indenta com espaços. Padrão: false."
+        },
+        "printWidth": {
+          "type": "integer",
+          "minimum": 40,
+          "maximum": 300,
+          "default": 100,
+          "description": "Largura de linha desejada. Código mais longo é quebrado em várias linhas. Padrão: 100."
+        },
+        "endOfLine": {
+          "type": "string",
+          "enum": ["auto", "lf", "crlf"],
+          "default": "auto",
+          "description": "Tipo de fim de linha gravado no arquivo. Padrão: auto.",
+          "enumDescriptions": [
+            "Mantém o que o arquivo já usa",
+            "LF (Linux e macOS)",
+            "CRLF (Windows)"
+          ]
+        },
+        "quotes": {
+          "type": "string",
+          "enum": ["double", "single", "preserve", "auto"],
+          "default": "double",
+          "description": "Aspas usadas em strings de JavaScript, TypeScript, CSS e SCSS. Padrão: double.",
+          "enumDescriptions": [
+            "Aspas duplas: \"texto\"",
+            "Aspas simples: 'texto'",
+            "Mantém como você escreveu",
+            "Segue o padrão do arquivo ou do projeto (veja autoQuoteMode)"
+          ]
+        },
+        "jsxQuotes": {
+          "type": "string",
+          "enum": ["double", "single", "preserve", "auto"],
+          "default": "double",
+          "description": "Aspas usadas em atributos JSX. Padrão: double.",
+          "enumDescriptions": [
+            "Aspas duplas: \"texto\"",
+            "Aspas simples: 'texto'",
+            "Mantém como você escreveu",
+            "Segue o padrão do arquivo ou do projeto (veja autoQuoteMode)"
+          ]
+        },
+        "htmlQuotes": {
+          "type": "string",
+          "enum": ["double", "single", "preserve", "auto"],
+          "default": "double",
+          "description": "Aspas usadas em atributos HTML. Padrão: double.",
+          "enumDescriptions": [
+            "Aspas duplas: \"texto\"",
+            "Aspas simples: 'texto'",
+            "Mantém como você escreveu",
+            "Segue o padrão do arquivo ou do projeto (veja autoQuoteMode)"
+          ]
+        },
+        "autoQuoteMode": {
+          "type": "string",
+          "enum": ["file", "project-majority", "project-follow"],
+          "default": "file",
+          "description": "De onde tirar o estilo quando uma opção de aspas está em auto. Padrão: file.",
+          "enumDescriptions": [
+            "Segue as primeiras strings do próprio arquivo",
+            "Segue o que a maior parte do projeto usa",
+            "Segue as mudanças que você faz nos arquivos abertos (a CLI usa a maioria do projeto)"
+          ]
+        },
+        "quoteProps": {
+          "type": "string",
+          "enum": ["preserve", "as-needed", "consistent"],
+          "default": "preserve",
+          "description": "Aspas nos nomes de propriedades de objetos em JavaScript e TypeScript. Padrão: preserve.",
+          "enumDescriptions": [
+            "Mantém como você escreveu",
+            "Só onde o nome exige",
+            "Se um nome exigir, coloca em todos do objeto"
+          ]
+        },
+        "operatorPosition": {
+          "type": "string",
+          "enum": ["end", "start"],
+          "default": "end",
+          "description": "Onde fica o operador quando uma expressão é quebrada em linhas. Padrão: end.",
+          "enumDescriptions": [
+            "No fim da linha: a + b +",
+            "No começo da linha seguinte: + c"
+          ]
+        },
+        "semicolons": {
+          "type": "string",
+          "enum": ["insert", "remove", "preserve"],
+          "default": "insert",
+          "description": "Ponto e vírgula no fim das instruções de JavaScript e TypeScript. Padrão: insert.",
+          "enumDescriptions": [
+            "Sempre coloca",
+            "Remove, mantendo os necessários para o código não mudar de sentido",
+            "Mantém como você escreveu"
+          ]
+        },
+        "trailingComma": {
+          "type": "string",
+          "enum": ["all", "es5", "none", "preserve"],
+          "default": "es5",
+          "description": "Vírgula depois do último item de uma lista em várias linhas. Padrão: es5.",
+          "enumDescriptions": [
+            "Em tudo que aceita, inclusive argumentos e parâmetros de funções",
+            "Em objetos, arrays, imports e exports",
+            "Nunca",
+            "Mantém como você escreveu"
+          ]
+        },
+        "bracketSpacing": {
+          "type": "boolean",
+          "default": true,
+          "description": "true escreve { a: 1 }; false escreve {a: 1}. Padrão: true."
+        },
+        "bracketSameLine": {
+          "type": "boolean",
+          "default": false,
+          "description": "true deixa o > de uma tag JSX ou HTML em várias linhas junto do último atributo; false coloca em uma linha própria. Padrão: false."
+        },
+        "singleAttributePerLine": {
+          "type": "boolean",
+          "default": false,
+          "description": "true força um atributo por linha quando uma tag JSX ou HTML ocupa várias linhas. Padrão: false."
+        },
+        "arrowParens": {
+          "type": "string",
+          "enum": ["always", "avoid", "preserve"],
+          "default": "always",
+          "description": "Parênteses no parâmetro único de uma arrow function. Padrão: always.",
+          "enumDescriptions": [
+            "Sempre: (x) => x",
+            "Só quando precisa: x => x",
+            "Mantém como você escreveu"
+          ]
+        },
+        "placeOpenBraceOnNewLine": {
+          "type": "boolean",
+          "default": false,
+          "description": "true coloca a chave { de abertura em uma linha própria (estilo Allman). Padrão: false."
+        },
+        "alignObjectProperties": {
+          "type": "string",
+          "enum": ["none", "colon", "value"],
+          "default": "none",
+          "description": "Alinha propriedades vizinhas de um objeto escritas em uma linha cada. Padrão: none.",
+          "enumDescriptions": [
+            "Sem alinhamento",
+            "Alinha os dois-pontos",
+            "Alinha os valores"
+          ]
+        },
+        "returnParentheses": {
+          "type": "string",
+          "enum": ["auto", "always", "omit-single-root"],
+          "default": "auto",
+          "description": "Parênteses em volta do JSX retornado por uma função. Padrão: auto.",
+          "enumDescriptions": [
+            "Só quando o JSX ocupa várias linhas",
+            "Sempre, mesmo em uma linha só",
+            "Não usa quando há um único elemento raiz"
+          ]
+        },
+        "htmlWhitespaceSensitivity": {
+          "type": "string",
+          "enum": ["css", "strict", "ignore"],
+          "default": "css",
+          "description": "Quanto cuidado ter com espaços que podem aparecer na página HTML. Padrão: css.",
+          "enumDescriptions": [
+            "Protege os espaços em tags inline, como span e a",
+            "Protege os espaços em todas as tags",
+            "Quebra linhas livremente; os espaços na página podem mudar"
+          ]
+        },
+        "maxBlankLines": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 5,
+          "default": 1,
+          "description": "Máximo de linhas em branco seguidas. Padrão: 1."
+        },
+        "preserveEdgeBlankLines": {
+          "type": "boolean",
+          "default": false,
+          "description": "true mantém uma linha em branco logo depois de { ou logo antes de }. Padrão: false."
+        },
+        "trimTrailingWhitespace": {
+          "type": "boolean",
+          "default": true,
+          "description": "Remove espaços no fim das linhas, sem mexer em textos como template strings. Padrão: true."
+        },
+        "insertFinalNewline": {
+          "type": "boolean",
+          "default": true,
+          "description": "Termina o arquivo com uma quebra de linha. Padrão: true."
+        },
+        "lineBreaks": {
+          "$ref": "#/definitions/lineBreaks"
+        }
+      }
+    }
+  },
+  "properties": {
+    "$schema": {
+      "type": "string",
+      "description": "Endereço do schema que descreve este arquivo."
+    },
+    "tabWidth": {
+      "$ref": "#/definitions/formattingOptions/properties/tabWidth"
+    },
+    "useTabs": {
+      "$ref": "#/definitions/formattingOptions/properties/useTabs"
+    },
+    "printWidth": {
+      "$ref": "#/definitions/formattingOptions/properties/printWidth"
+    },
+    "endOfLine": {
+      "$ref": "#/definitions/formattingOptions/properties/endOfLine"
+    },
+    "quotes": {
+      "$ref": "#/definitions/formattingOptions/properties/quotes"
+    },
+    "jsxQuotes": {
+      "$ref": "#/definitions/formattingOptions/properties/jsxQuotes"
+    },
+    "htmlQuotes": {
+      "$ref": "#/definitions/formattingOptions/properties/htmlQuotes"
+    },
+    "autoQuoteMode": {
+      "$ref": "#/definitions/formattingOptions/properties/autoQuoteMode"
+    },
+    "quoteProps": {
+      "$ref": "#/definitions/formattingOptions/properties/quoteProps"
+    },
+    "operatorPosition": {
+      "$ref": "#/definitions/formattingOptions/properties/operatorPosition"
+    },
+    "semicolons": {
+      "$ref": "#/definitions/formattingOptions/properties/semicolons"
+    },
+    "trailingComma": {
+      "$ref": "#/definitions/formattingOptions/properties/trailingComma"
+    },
+    "bracketSpacing": {
+      "$ref": "#/definitions/formattingOptions/properties/bracketSpacing"
+    },
+    "bracketSameLine": {
+      "$ref": "#/definitions/formattingOptions/properties/bracketSameLine"
+    },
+    "singleAttributePerLine": {
+      "$ref": "#/definitions/formattingOptions/properties/singleAttributePerLine"
+    },
+    "arrowParens": {
+      "$ref": "#/definitions/formattingOptions/properties/arrowParens"
+    },
+    "placeOpenBraceOnNewLine": {
+      "$ref": "#/definitions/formattingOptions/properties/placeOpenBraceOnNewLine"
+    },
+    "alignObjectProperties": {
+      "$ref": "#/definitions/formattingOptions/properties/alignObjectProperties"
+    },
+    "returnParentheses": {
+      "$ref": "#/definitions/formattingOptions/properties/returnParentheses"
+    },
+    "htmlWhitespaceSensitivity": {
+      "$ref": "#/definitions/formattingOptions/properties/htmlWhitespaceSensitivity"
+    },
+    "maxBlankLines": {
+      "$ref": "#/definitions/formattingOptions/properties/maxBlankLines"
+    },
+    "preserveEdgeBlankLines": {
+      "$ref": "#/definitions/formattingOptions/properties/preserveEdgeBlankLines"
+    },
+    "trimTrailingWhitespace": {
+      "$ref": "#/definitions/formattingOptions/properties/trimTrailingWhitespace"
+    },
+    "insertFinalNewline": {
+      "$ref": "#/definitions/formattingOptions/properties/insertFinalNewline"
+    },
+    "lineBreaks": {
+      "$ref": "#/definitions/lineBreaks",
+      "description": "Comportamento das quebras de linha em cada tipo de construção."
+    },
+    "overrides": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "files",
+          "options"
+        ],
+        "properties": {
+          "files": {
+            "type": "array",
+            "minItems": 1,
+            "items": {
+              "type": "string",
+              "minLength": 1
+            },
+            "description": "Padrões dos arquivos em que a regra vale, como *.test.ts."
+          },
+          "options": {
+            "$ref": "#/definitions/formattingOptions",
+            "description": "Opções aplicadas a esses arquivos."
+          }
+        }
+      },
+      "description": "Opções diferentes para alguns arquivos."
+    }
+  }
+}

@@ -54,6 +54,8 @@ const config = {
 - **Fail-Closed Safety**: Never rewrites files on syntax errors or mismatched comment counts — aborts cleanly with zero edits and reports diagnostics in Output. Closing tags that HTML5 lets you omit (such as `<p>`, `<li>`, or `<td>`) are accepted and written out; every other unclosed element is left untouched and reported.
 - **Shared Config & Ignore Parity**: Reads `.tzonebeautiful.json` / `.tzonebeautiful.jsonc` (with glob `overrides`) and `.tzonebeautifulignore` identically to the companion `tzone-beautiful` (`tzb`) CLI available in the source repository. When no `.tzonebeautiful.json` is found, `.editorconfig` (`indent_style`, `indent_size`, `tab_width`, `end_of_line`, `max_line_length`, `trim_trailing_whitespace`, `insert_final_newline`) is used as the base, and your VS Code settings still take priority.
 
+- **Configuration Help in English and Portuguese (Brazil)**: Hover or complete any option in `.tzonebeautiful.json` / `.tzonebeautiful.jsonc`, or open Settings, to see what it does and what each value means, in your VS Code display language. A `$schema` line in the file takes precedence over this: remove it, or point it to `tzonebeautiful.schema.pt-br.json` for Portuguese.
+
 ## Quick Start
 
 1. Open the Command Palette (`Ctrl+Shift+P` / `Cmd+Shift+P`) and run **`The Zone Beautiful: Set as Default Formatter`**.
@@ -66,7 +68,6 @@ const config = {
 3. Run **`The Zone Beautiful: Create Configuration File`** (or create `.tzonebeautiful.json` at your project root):
    ```json
    {
-     "$schema": "https://raw.githubusercontent.com/TZoneDRKN/the-zone-beautiful/main/schemas/tzonebeautiful.schema.json",
      "tabWidth": 4,
      "quotes": "auto",
      "autoQuoteMode": "project-follow",

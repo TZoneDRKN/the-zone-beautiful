@@ -10,7 +10,7 @@
 
 [![CI](https://github.com/TZoneDRKN/the-zone-beautiful/actions/workflows/ci.yml/badge.svg)](https://github.com/TZoneDRKN/the-zone-beautiful/actions/workflows/ci.yml)
 [![VS Code Marketplace](https://img.shields.io/visual-studio-marketplace/v/TZoneDRKN.the-zone-beautiful?label=VS%20Code%20Marketplace&color=0F0F12)](https://marketplace.visualstudio.com/items?itemName=TZoneDRKN.the-zone-beautiful)
-[![Version](https://img.shields.io/badge/version-0.2.10-0F0F12)](./packages/vscode-extension/CHANGELOG.md)
+[![Version](https://img.shields.io/badge/version-0.2.11-0F0F12)](./packages/vscode-extension/CHANGELOG.md)
 [![Node](https://img.shields.io/badge/node-%3E%3D20-0F0F12)](./package.json)
 [![License: MIT](https://img.shields.io/badge/license-MIT-C8102E)](./LICENSE)
 
@@ -73,7 +73,7 @@ The repository is structured as a strict TypeScript monorepo with a parser-free 
 - **Iterative Doc IR Engine:** Stack-safe rendering prevents call-stack overflows on deeply nested ASTs.
 - **Strict Idempotency & Fail-Closed Guard:** Every format run verifies `format(format(code)) === format(code)` and aborts with zero edits if re-parsing fails or any comment is lost (`printedCommentCount === parsed.commentCount`).
 - **Minimal-Diff Editor Edits:** Myers line diff (`computeLineEdits`) preserves cursors, code folds, breakpoints, and blame history.
-- **Verified Performance Targets:** Benchmarked at `<= 50 ms` p95 on 1,000-line files across TSX, TS, HTML, and SCSS, and `<= 100 ms` extension cold load.
+- **Verified Performance Targets:** Benchmarked at `<= 50 ms` p95 on 1,000-line files across TSX, TS, HTML, SCSS, and JSONC, and `<= 100 ms` extension cold load.
 
 ## Quick Start & Local Development
 
@@ -112,10 +112,12 @@ code --install-extension TZoneDRKN.the-zone-beautiful
 To install a locally built `.vsix` after `npm run build` and `npm run audit:release`:
 
 ```bash
-code --install-extension packages/vscode-extension/the-zone-beautiful-0.2.10.vsix --force
+code --install-extension packages/vscode-extension/the-zone-beautiful-0.2.11.vsix --force
 ```
 
 ## Configuration Example
+
+The VS Code extension explains each option and value on hover and completion, in English or Portuguese (Brazil) following the display language. A `$schema` line takes precedence over that; for Portuguese, point it to `tzonebeautiful.schema.pt-br.json`.
 
 Create `.tzonebeautiful.json` or `.tzonebeautiful.jsonc` at your repository root (or run `tzone-beautiful --init`). When no such file exists, `.editorconfig` (`indent_style`, `indent_size`, `tab_width`, `end_of_line`, `max_line_length`, `trim_trailing_whitespace`, `insert_final_newline`) is used as the base instead:
 
