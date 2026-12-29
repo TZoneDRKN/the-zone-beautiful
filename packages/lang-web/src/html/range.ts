@@ -8,18 +8,6 @@ import {
 } from "./parser.js";
 import { resolveEmbeddedScriptLanguage, resolveEmbeddedStyleLanguage } from "./printer.js";
 
-function computeIndentLevel(source: string, offset: number, tabWidth: number): number {
-  const lineStart = source.lastIndexOf("\n", Math.max(0, offset - 1)) + 1;
-  let cols = 0;
-  for (let i = lineStart; i < offset; i++) {
-    const ch = source[i];
-    if (ch === " ") cols += 1;
-    else if (ch === "\t") cols += tabWidth;
-    else break;
-  }
-  return Math.floor(cols / Math.max(1, tabWidth));
-}
-
 /** Finds the smallest enclosing HTML element or embedded <script>/<style> block for range formatting. */
 export function findHtmlEnclosingRange(
   parsed: HtmlParsedAst,
@@ -31,9 +19,8 @@ export function findHtmlEnclosingRange(
   const selEnd = Math.max(selStart, Math.max(startOffset, endOffset));
 
   let best: HtmlElement | null = null;
-  let bestDepth = 0;
 
-  const visit = (nodes: readonly unknown[], depth: number): void => {
+  const visit = (nodes: readonly unknown[]): void => {
     for (const item of nodes) {
       if (!item || typeof item !== "object" || !("tagName" in item)) {
         continue;
@@ -44,19 +31,18 @@ export function findHtmlEnclosingRange(
       const children = tplContent ? tplContent.childNodes : el.childNodes;
       if (loc && loc.startOffset <= selStart && loc.endOffset >= selEnd) {
         best = el;
-        bestDepth = depth;
         if (children && children.length > 0) {
-          visit(children, depth + 1);
+          visit(children);
         }
         return;
       }
       if (!loc && children && children.length > 0) {
-        visit(children, depth);
+        visit(children);
       }
     }
   };
 
-  visit((parsed.root as HtmlDocument | HtmlDocumentFragment).childNodes, 0);
+  visit((parsed.root as HtmlDocument | HtmlDocumentFragment).childNodes);
 
   if (!best) {
     return null;
@@ -81,7 +67,6 @@ export function findHtmlEnclosingRange(
         return {
           startOffset: bodyStart,
           endOffset: bodyEnd,
-          baseIndentLevel: computeIndentLevel(ctx.source, loc.startOffset, ctx.config.tabWidth) + 1,
           embedded: {
             languageId: embeddedLang,
             startOffset: bodyStart,
@@ -94,7 +79,6 @@ export function findHtmlEnclosingRange(
 
   return {
     startOffset: loc.startOffset,
-    endOffset: htmlElementEndOffset(matched, ctx.source),
-    baseIndentLevel: computeIndentLevel(ctx.source, loc.startOffset, ctx.config.tabWidth)
+    endOffset: htmlElementEndOffset(matched, ctx.source)
   };
 }

@@ -139,8 +139,13 @@ export async function provideRangeEdits(
   const rawSlice = doc.text.slice(sliceStart, sliceEnd);
   const eol = detectEndOfLine(doc.text);
   const baseIndentUnit = resolved.config.useTabs ? "\t" : " ".repeat(resolved.config.tabWidth);
-  const baseIndentStr = baseIndentUnit.repeat(match.baseIndentLevel);
   const startPos = offsetToPosition(doc.text, sliceStart);
+  // An embedded block starts after its opening tag, which may span lines: align with the line of the tag.
+  const anchor = match.embedded
+    ? ([...doc.text.slice(0, sliceStart).matchAll(/<(?:script|style)\b/gi)].at(-1)?.index ?? sliceStart)
+    : sliceStart;
+  // The first line is outside the edit, so the rest of the block aligns with whatever it has.
+  const lineIndent = /^[ \t]*/.exec(doc.text.slice(anchor - offsetToPosition(doc.text, anchor).char, anchor))![0];
 
   const rangeConfig = {
     ...resolved.config,
@@ -158,7 +163,7 @@ export async function provideRangeEdits(
     languageId: targetLang,
     filePath: doc.filePath,
     config: objectExpression ? { ...rangeConfig, printWidth: rangeConfig.printWidth + 2 } : rangeConfig,
-    baseIndentLevel: match.baseIndentLevel,
+    baseIndent: match.embedded ? lineIndent + baseIndentUnit : lineIndent,
     ...(autoQuoteHints !== undefined ? { autoQuoteHints } : {})
   });
   if (!sliceResult.ok) {
@@ -166,12 +171,10 @@ export async function provideRangeEdits(
   }
   let formattedReplacement = sliceResult.formatted;
   if (match.embedded) {
-    const parentIndent = baseIndentUnit.repeat(Math.max(0, match.baseIndentLevel - 1));
-    formattedReplacement = `${eol}${formattedReplacement}${eol}${parentIndent}`;
+    formattedReplacement = `${eol}${formattedReplacement}${eol}${lineIndent}`;
   } else {
-    if (formattedReplacement.startsWith(baseIndentStr)) {
-      const firstIndent = startPos.char === 0 ? baseIndentStr : "";
-      let body = formattedReplacement.slice(baseIndentStr.length);
+    if (formattedReplacement.startsWith(lineIndent)) {
+      let body = formattedReplacement.slice(lineIndent.length);
       if (match.isExpressionOnly) {
         body = body.replace(/;$/, "");
         if (objectExpression) {
@@ -179,7 +182,7 @@ export async function provideRangeEdits(
           body = body.slice(1, -1);
         }
       }
-      formattedReplacement = firstIndent + body;
+      formattedReplacement = body;
     }
   }
 

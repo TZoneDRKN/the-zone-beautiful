@@ -16,6 +16,8 @@ export interface PrintOptions {
   readonly trimTrailingWhitespace: boolean;
   readonly insertFinalNewline: boolean;
   readonly initialIndentLevel?: number | undefined;
+  /** Literal whitespace before every line, applied under `initialIndentLevel`. */
+  readonly initialIndent?: string | undefined;
 }
 
 type PrintMode = "flat" | "break";
@@ -809,7 +811,7 @@ export function printDocToString(
   const brokenGroups = computeBrokenGroups(doc);
   const pieces: OutputPiece[] = [];
   const initialLevel = Math.max(0, options.initialIndentLevel ?? 0);
-  let initialIndent = ROOT_INDENT;
+  let initialIndent = makeAlign(ROOT_INDENT, options.initialIndent ?? "");
   for (let i = 0; i < initialLevel; i++) {
     initialIndent = makeIndent(initialIndent, options.tabWidth, options.useTabs);
   }

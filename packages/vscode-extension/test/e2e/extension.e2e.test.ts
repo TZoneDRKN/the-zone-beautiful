@@ -49,6 +49,17 @@ export function run(): Promise<void> {
       assert.ok(ext, "Expected TZoneDRKN.the-zone-beautiful extension to be installed");
       await ext.activate();
 
+      // 0. A freshly opened window can ignore or drop the first format commands, so wait until one is applied.
+      const warmUpPath = path.join(rootDir, "warmup.ts");
+      fs.writeFileSync(warmUpPath, "const a=1\n", "utf8");
+      const warmUpDoc = await vscode.workspace.openTextDocument(warmUpPath);
+      await vscode.window.showTextDocument(warmUpDoc);
+      for (let attempt = 0; attempt < 40 && warmUpDoc.getText() === "const a=1\n"; attempt++) {
+        await vscode.commands.executeCommand("editor.action.formatDocument");
+        await new Promise((resolveDelay) => setTimeout(resolveDelay, 250));
+      }
+      assert.strictEqual(warmUpDoc.getText(), "const a = 1;\n", "Expected the editor to apply a format command");
+
       // 1. Motivating JSX preservation via VS Code editor.action.formatDocument
       const jsxPath = path.join(rootDir, "sample.jsx");
       const jsxDoc = await formatAndAssertIdempotent(
@@ -57,7 +68,7 @@ export function run(): Promise<void> {
         ["javascriptreact"]
       );
       assert.ok(
-        jsxDoc.getText().includes("<div className={styles.wrapper}>\n"),
+        jsxDoc.getText().includes("\n        <div className={styles.wrapper}>\n"),
         "Expected manual line breaks in JSX element to be preserved"
       );
 

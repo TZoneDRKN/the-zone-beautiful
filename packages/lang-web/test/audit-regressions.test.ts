@@ -250,6 +250,6 @@ describe("Deep audit HTML/CSS/SCSS regression suite", () => {
     const revSrc = "$a: 1;\n$b: 2;\n";
     const parsedCss = parseCssSource(revSrc, "scss");
     const revMatch = findCssEnclosingRange(parsedCss, revSrc.length - 1, 0, revSrc);
-    expect(revMatch).toEqual({ startOffset: 0, endOffset: revSrc.length, baseIndentLevel: 0 });
+    expect(revMatch).toEqual({ startOffset: 0, endOffset: revSrc.length });
   });
 });

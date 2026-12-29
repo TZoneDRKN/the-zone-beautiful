@@ -157,7 +157,6 @@ describe("jsLanguagePlugin integration & invariant suite", () => {
     const objStart = src.indexOf("{ a:");
     const matchObj = jsLanguagePlugin.findEnclosingRange!(parsed, objStart + 2, objStart + 6, dummyCtx);
     expect(matchObj).not.toBeNull();
-    expect(matchObj!.baseIndentLevel).toBe(1);
     expect(matchObj!.isExpressionOnly).toBe(true);
     expect(src.slice(matchObj!.startOffset, matchObj!.endOffset)).toBe("{ a: 1, b: 2 }");
 

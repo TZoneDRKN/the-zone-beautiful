@@ -82,7 +82,6 @@ export interface ParsedUnit<TAst = unknown> {
 export interface EnclosingRangeMatch {
   readonly startOffset: number;
   readonly endOffset: number;
-  readonly baseIndentLevel: number;
   readonly isExpressionOnly?: boolean;
   readonly embedded?: {
     readonly languageId: LanguageId;

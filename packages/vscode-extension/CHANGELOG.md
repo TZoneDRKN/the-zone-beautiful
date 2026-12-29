@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.2.12
+
+- **Format Selection** now aligns the formatted block with the line it starts on. It no longer leaves closing brackets and inner lines shifted when that line was indented differently from the configured `tabWidth` or nesting depth.
+
 ## 0.2.11
 
 - **Configuration help** in English and Brazilian Portuguese, following the VS Code display language: hovering or completing an option in `.tzonebeautiful.json` / `.tzonebeautiful.jsonc`, or reading it in Settings, explains what it does and what each value means.

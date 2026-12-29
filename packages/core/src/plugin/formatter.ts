@@ -20,6 +20,7 @@ export interface FormatDocumentInput {
   readonly config: ResolvedConfig;
   readonly autoQuoteHints?: AutoQuoteHints | undefined;
   readonly baseIndentLevel?: number | undefined;
+  readonly baseIndent?: string | undefined;
 }
 
 function offsetToLineColumn(source: string, offset: number): { line: number; column: number } {
@@ -173,7 +174,10 @@ export async function formatDocument(
         ...(filePath !== undefined ? { filePath } : {}),
         config: embeddedConfig,
         ...(mergedHints !== undefined ? { autoQuoteHints: mergedHints } : {}),
-        ...(indentOutput ? { baseIndentLevel } : {})
+        // Output indented here must also carry the indentation of the document around it.
+        ...(indentOutput
+          ? { baseIndentLevel: (input.baseIndentLevel ?? 0) + baseIndentLevel, baseIndent: input.baseIndent }
+          : {})
       });
       if (!embeddedResult.ok) {
         const mapped = mapEmbeddedPosition(
@@ -251,9 +255,11 @@ export async function formatDocument(
   try {
     formatted = printDocToString(
       printedDoc.doc,
-      input.baseIndentLevel !== undefined
-        ? { ...input.config, initialIndentLevel: input.baseIndentLevel }
-        : input.config,
+      {
+        ...input.config,
+        initialIndentLevel: input.baseIndentLevel,
+        initialIndent: input.baseIndent
+      },
       detectedEol
     );
   } catch (err) {

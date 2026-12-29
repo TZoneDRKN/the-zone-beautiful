@@ -343,7 +343,6 @@ export interface ParsedUnit<TAst = unknown> {
 export interface EnclosingRangeMatch {
   readonly startOffset: number;
   readonly endOffset: number;
-  readonly baseIndentLevel: number;
   readonly isExpressionOnly?: boolean;
   readonly embedded?: {
     readonly languageId: LanguageId;
@@ -691,7 +690,7 @@ Options:
 2. **`DocumentRangeFormattingEditProvider`:**
    - Checks `.tzonebeautifulignore` first (for `file:` URIs); if ignored, returns `[]`.
    - Parses the full document via `plugin.parse` and calls `plugin.findEnclosingRange(parsed, startOffset, endOffset, ctx)` to automatically snap/expand partial selections outward to the smallest enclosing complete AST statement, declaration, rule, or HTML embedded `<script>`/`<style>` block. In JSON and JSONC the selection snaps to the smallest enclosing object or array.
-   - **Base Indentation & `printWidth` Preservation:** Measures `baseIndentLevel` of the enclosing node's start line, formats the extracted slice with `effectivePrintWidth = Math.max(40, config.printWidth - baseIndentWidth)` (wrapping expression-only slices like `{ a: 1 }` in a synthetic expression marker internally when re-parsing/printing so `{ a: 1 }` is never misinterpreted as a `BlockStatement`), re-applies `baseIndent` to lines 2..N, and emits minimal `TextEdit`s strictly inside `[enclosing.startOffset, enclosing.endOffset]`.
+   - **Base Indentation & `printWidth` Preservation:** Takes the literal whitespace of the line the enclosing node starts on (for an embedded `<script>`/`<style>`, the line of its opening tag, plus one level) and formats the extracted slice with it as base indentation, which counts toward `printWidth`. The first line is left where it is, so the block aligns with it in every language (wrapping expression-only slices like `{ a: 1 }` in a synthetic expression marker internally when re-parsing/printing so `{ a: 1 }` is never misinterpreted as a `BlockStatement`), re-applies `baseIndent` to lines 2..N, and emits minimal `TextEdit`s strictly inside `[enclosing.startOffset, enclosing.endOffset]`.
    - If the surrounding context has fatal syntax errors or cannot cleanly snap to a valid AST node, logs info to OutputChannel and returns `[]` (fail-closed).
 3. **`Set as Default Formatter` Command:**
    - Prompts the user via `vscode.window.showQuickPick` (`"Workspace Settings"` vs. `"Global User Settings"`) and sets `"editor.defaultFormatter": "TZoneDRKN.the-zone-beautiful"` across all 9 supported language blocks (`[javascript]`, `[javascriptreact]`, `[typescript]`, `[typescriptreact]`, `[html]`, `[css]`, `[scss]`, `[json]`, `[jsonc]`).

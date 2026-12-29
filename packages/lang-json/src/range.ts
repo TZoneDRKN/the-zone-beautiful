@@ -15,11 +15,9 @@ export function findJsonEnclosingRange(
   const contains = (node: JsonValueNode): boolean => node.start <= selStart && selEnd <= node.end;
 
   let match: JsonValueNode | undefined;
-  let depth = -1;
   let node: JsonValueNode | undefined = parsed.root;
   while (node && (node.type === "object" || node.type === "array") && contains(node)) {
     match = node;
-    depth++;
     const children: JsonValueNode[] =
       node.type === "object" ? node.properties.map((p) => p.value) : node.elements.map((e) => e.value);
     node = children.find(contains);
@@ -28,10 +26,7 @@ export function findJsonEnclosingRange(
   // A selection that only partly covers the document formats the root value.
   if (!match && selStart < parsed.root.end && selEnd > parsed.root.start) {
     match = parsed.root;
-    depth = 0;
   }
 
-  return match
-    ? { startOffset: match.start + bom, endOffset: match.end + bom, baseIndentLevel: depth }
-    : null;
+  return match ? { startOffset: match.start + bom, endOffset: match.end + bom } : null;
 }

@@ -91,22 +91,6 @@ function getDirectChildren(node: t.Node): t.Node[] {
   return out;
 }
 
-function computeBaseIndentLevel(source: string, offset: number, tabWidth: number): number {
-  const lineStart = source.lastIndexOf("\n", Math.max(0, offset - 1)) + 1;
-  let visualCols = 0;
-  for (let i = lineStart; i < offset; i++) {
-    const ch = source[i];
-    if (ch === " ") {
-      visualCols += 1;
-    } else if (ch === "\t") {
-      visualCols += tabWidth;
-    } else {
-      break;
-    }
-  }
-  return Math.floor(visualCols / Math.max(1, tabWidth));
-}
-
 /** Finds the smallest enclosing complete statement, declaration, or formattable container node. */
 export function findJsEnclosingRange(
   file: t.File,
@@ -145,13 +129,11 @@ export function findJsEnclosingRange(
   const matched = best as t.Node;
   const matchedStart = matched.start ?? 0;
   const matchedEnd = matched.end ?? matchedStart;
-  const baseIndentLevel = computeBaseIndentLevel(ctx.source, matchedStart, ctx.config.tabWidth);
   const isExpressionOnly = t.isExpression(matched) && !t.isStatement(matched);
 
   return {
     startOffset: matchedStart,
     endOffset: matchedEnd,
-    baseIndentLevel,
     ...(isExpressionOnly ? { isExpressionOnly: true } : {})
   };
 }

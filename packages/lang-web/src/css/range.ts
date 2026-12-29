@@ -14,9 +14,8 @@ function nodeOffsetSpan(node: ChildNode): { start: number; end: number } | null 
 function findTightestEnclosingBlock(
   container: Container,
   startOffset: number,
-  endOffset: number,
-  depth: number
-): { start: number; end: number; depth: number } | null {
+  endOffset: number
+): { start: number; end: number } | null {
   for (const child of container.nodes ?? []) {
     if (child.type !== "rule" && child.type !== "atrule") {
       continue;
@@ -29,12 +28,12 @@ function findTightestEnclosingBlock(
 
     if (span.start <= startOffset && endOffset <= span.end) {
       if ("nodes" in child && child.nodes) {
-        const inner = findTightestEnclosingBlock(child, startOffset, endOffset, depth + 1);
+        const inner = findTightestEnclosingBlock(child, startOffset, endOffset);
         if (inner) {
           return inner;
         }
       }
-      return { start: span.start, end: span.end, depth };
+      return span;
     }
   }
 
@@ -49,20 +48,18 @@ export function findCssEnclosingRange(
 ): EnclosingRangeMatch | null {
   const selStart = Math.max(0, Math.min(startOffset, endOffset));
   const selEnd = Math.min(source.length, Math.max(startOffset, endOffset));
-  const match = findTightestEnclosingBlock(parsed.root, selStart, selEnd, 0);
+  const match = findTightestEnclosingBlock(parsed.root, selStart, selEnd);
   if (match) {
     return {
       startOffset: match.start,
-      endOffset: match.end,
-      baseIndentLevel: match.depth
+      endOffset: match.end
     };
   }
 
   if (selStart >= 0 && selEnd <= source.length && selStart <= selEnd) {
     return {
       startOffset: 0,
-      endOffset: source.length,
-      baseIndentLevel: 0
+      endOffset: source.length
     };
   }
 
