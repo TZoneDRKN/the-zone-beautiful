@@ -149,6 +149,8 @@ export async function provideRangeEdits(
 
   const rangeConfig = {
     ...resolved.config,
+    // A selection is about layout: it never reorders code.
+    sortImports: false,
     insertFinalNewline: false,
     endOfLine: eol === "\r\n" ? ("crlf" as const) : ("lf" as const)
   };

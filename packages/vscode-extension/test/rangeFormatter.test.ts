@@ -382,3 +382,27 @@ describe("VS Code DocumentRangeFormattingEditProvider core adapter", () => {
     expect(applyLineEdits(source, retEdits)).toContain("return a.k + x;");
   });
 });
+
+describe("Format Selection with sortImports enabled", () => {
+  it("never reorders code, not even the names inside an import", async () => {
+    const source = 'import {b,a} from "m";\n';
+    const dir = makeTempDir();
+    const edits = await provideRangeEdits(
+      {
+        uriScheme: "file",
+        filePath: join(dir, "demo.ts"),
+        workspaceFolderFsPath: dir,
+        languageId: "typescript",
+        text: source
+      },
+      { startOffset: 0, endOffset: source.length - 1 },
+      {
+        registry: createRegistry(),
+        configLoader: new ConfigLoader(),
+        ignoreResolver: new IgnoreResolver(),
+        workspaceConfig: makeConfig({ enable: true, sortImports: true })
+      }
+    );
+    expect(applyLineEdits(source, edits)).toBe('import { b, a } from "m";\n');
+  });
+});

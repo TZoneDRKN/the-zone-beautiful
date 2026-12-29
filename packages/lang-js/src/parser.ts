@@ -1,5 +1,5 @@
 import { parse, type ParserOptions, type ParserPlugin } from "@babel/parser";
-import type * as t from "@babel/types";
+import * as t from "@babel/types";
 import type { LanguageId } from "@the-zone-beautiful/core";
 
 export type AttachedComment = t.Comment & {
@@ -93,8 +93,70 @@ function toJsSyntaxError(err: unknown): JsSyntaxError {
   return new JsSyntaxError(rec.message ?? String(err), line, column);
 }
 
-/** Parses JS/JSX/TS/TSX source with strict Babel plugin isolation and legacy decorator fallback. */
-export function parseJsSource(
+interface SourceToken {
+  readonly start: number;
+  readonly end: number;
+  readonly loc: t.SourceLocation;
+  readonly type: string | { readonly label?: string };
+}
+
+/** What a statement cannot start with safely when the one above has no semicolon. */
+const ASI_GUARDED = /^[([`+\-/<]/;
+
+/**
+ * In `;[1].map(f)` the semicolon guards the line it opens. Babel ends the statement above there,
+ * which would make a second format read the source differently, so that statement is cut back.
+ */
+function detachGuardSemicolons(file: t.File, source: string): void {
+  const tokens = ((file as unknown as { tokens?: SourceToken[] }).tokens ?? []).filter(
+    (token) => token.type !== "CommentLine" && token.type !== "CommentBlock"
+  );
+  /** Keyed by where the semicolon ends. */
+  const guards = new Map<number, { readonly semicolon: SourceToken; readonly before: SourceToken }>();
+  for (let i = 1; i < tokens.length - 1; i++) {
+    const [before, semicolon, next] = [tokens[i - 1]!, tokens[i]!, tokens[i + 1]!];
+    if (source.charCodeAt(semicolon.start) !== 59 /* ; */) {
+      continue;
+    }
+    const above = source.slice(before.end, semicolon.start);
+    if (!above.includes("\n")) {
+      continue;
+    }
+    const following = source.slice(next.start, next.end);
+    const guardsNext =
+      !source.slice(semicolon.end, next.start).includes("\n") && ASI_GUARDED.test(following);
+    // With a comment in between, keeping the `;` above would pull the comment into that statement.
+    if (guardsNext || (/\/[/*]/.test(above) && following !== "else" && following !== "while")) {
+      guards.set(semicolon.end, { semicolon, before });
+    }
+  }
+  if (guards.size === 0) {
+    return;
+  }
+
+  const owners: t.Node[] = [];
+  t.traverseFast(file, (node) => {
+    const guard = guards.get(node.end ?? -1);
+    if (!guard) {
+      return;
+    }
+    if (node.start === guard.semicolon.start) {
+      // The semicolon is a statement of its own, such as the body of `while (x)`.
+      guards.delete(guard.semicolon.end);
+    } else if (t.isStatement(node) || node.type === "Directive") {
+      owners.push(node);
+    }
+  });
+  for (const node of owners) {
+    const guard = guards.get(node.end!);
+    if (guard) {
+      node.end = guard.before.end;
+      node.loc!.end = guard.before.loc.end;
+    }
+  }
+}
+
+function parseStrict(
   source: string,
   languageId: LanguageId,
   filePath?: string,
@@ -135,4 +197,17 @@ export function parseJsSource(
     }
     throw toJsSyntaxError(primaryErr);
   }
+}
+
+/** Parses JS/JSX/TS/TSX source with strict Babel plugin isolation and legacy decorator fallback. */
+export function parseJsSource(
+  source: string,
+  languageId: LanguageId,
+  filePath?: string,
+  forceLegacyDecorators?: boolean,
+  options?: { readonly collectTokens?: boolean | undefined }
+): JsParsedAst {
+  const parsed = parseStrict(source, languageId, filePath, forceLegacyDecorators, options);
+  detachGuardSemicolons(parsed.file, source);
+  return parsed;
 }

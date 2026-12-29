@@ -5,6 +5,7 @@ import {
   hardline,
   hasLineBreakBetween,
   indent,
+  ifBreak,
   join,
   line,
   softline,
@@ -85,7 +86,8 @@ function printTsTypeMembers(
     return withComments(m, base, ctx);
   });
 
-  return group(["{", pad, join(" ", memberDocs), pad, "}"]);
+  const edge = ctx.config.bracketSpacing ? line : softline;
+  return group(["{", indent([edge, join(line, memberDocs)]), edge, "}"]);
 }
 
 function printTypeElementCore(
@@ -93,10 +95,11 @@ function printTypeElementCore(
   ctx: JsPrintContext,
   forceTrailingSemi = false
 ): Doc {
-  const semi =
-    forceTrailingSemi ||
-    statementNeedsSemicolon(el as unknown as t.TSPropertySignature, ctx)
-      ? ";"
+  // A forced separator is only needed while the members share a line.
+  const semi: Doc = statementNeedsSemicolon(el as unknown as t.TSPropertySignature, ctx)
+    ? ";"
+    : forceTrailingSemi
+      ? ifBreak("", ";")
       : "";
 
   switch (el.type) {

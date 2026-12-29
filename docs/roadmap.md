@@ -1,10 +1,11 @@
 # Roadmap: `the-zone-beautiful`
 
-This document tracks planned features and multi-language expansion waves beyond the current `0.2.0` release. All releases follow synchronized SemVer (`MAJOR.MINOR.PATCH` / `x.x.x`) across the monorepo packages, CLI, and VS Code extension.
+This document tracks planned features and multi-language expansion waves beyond the current `0.3.0` release. All releases follow synchronized SemVer (`MAJOR.MINOR.PATCH` / `x.x.x`) across the monorepo packages, CLI, and VS Code extension.
 
 ## Near-Term Formatting Enhancements (`0.3.0`)
 
-- **Opt-In Import Sorting (`sortImports`):** Group and sort JS/TS `import` declarations cleanly (external packages followed by relative imports, with configurable side-effect preservation for `import "./styles.css"`, attached comments, and `tzone-ignore` directives).
+- **Delivered:** opt-in import sorting (`sortImports`), see [the design](./designs/0.3.0-sort-imports.md).
+- **Configurable side-effect imports:** an option to let chosen `import \"./x\"` statements be sorted with the others.
 - **Enhanced Style Controls:** Evaluate additional community-requested layout refinements that uphold strict idempotency and intentional line-break preservation.
 
 ## Multi-Language Expansion (V2+ Waves)

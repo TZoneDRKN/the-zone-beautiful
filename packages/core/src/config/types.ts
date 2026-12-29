@@ -62,6 +62,8 @@ export interface ZoneBeautifulConfig {
   htmlWhitespaceSensitivity: "css" | "strict" | "ignore";
   maxBlankLines: number;
   preserveEdgeBlankLines: boolean;
+  /** Sorts JS/TS imports. Off by default because it changes the order modules are evaluated in. */
+  sortImports: boolean;
   trimTrailingWhitespace: boolean;
   insertFinalNewline: boolean;
   lineBreaks: LineBreaksConfig;

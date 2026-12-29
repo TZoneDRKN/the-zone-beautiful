@@ -446,6 +446,8 @@ export interface ZoneBeautifulConfig {
   htmlWhitespaceSensitivity: "css" | "strict" | "ignore";
   maxBlankLines: number;
   preserveEdgeBlankLines: boolean;
+  /** Sorts JS/TS imports. Off by default because it changes the order modules are evaluated in. */
+  sortImports: boolean;
   trimTrailingWhitespace: boolean;
   insertFinalNewline: boolean;
   lineBreaks: LineBreaksConfig;
@@ -526,6 +528,8 @@ Babel's built-in `attachComment: true` attaches the same comment to both the pre
 - **Range Ignore (`// tzone-ignore-start` ... `// tzone-ignore-end`):** Pairs matching start/end comments within the same statement/member list, prints both directive comments, emits `verbatim` source lines between them, and marks all enclosed comment IDs as printed. Unmatched `start` without `end` treats the directive as a normal comment (never drops code).
 
 ### 4.4 AST-to-Doc Printing Rules & Key Edge Cases
+
+Import sorting (`sortImports`) and its barriers are specified in [designs/0.3.0-sort-imports.md](./designs/0.3.0-sort-imports.md). Blank lines between a comment and the code below it are kept, within `maxBlankLines`.
 
 #### A. JSX Elements, Attributes & `returnParentheses`
 Walking the motivating PRD fixture:
@@ -769,4 +773,4 @@ All V1 design edge cases have been resolved and locked into this specification:
 - **`quoteProps` & `operatorPosition`:**
   - `quoteProps` (`"preserve" | "as-needed" | "consistent"`, default `"preserve"`) normalizes non-computed, non-shorthand `ObjectExpression` `Identifier` / `StringLiteral` keys prior to `alignObjectProperties` width calculation.
   - `operatorPosition` (`"end" | "start"`, default `"end"`) controls operator placement for wrapped JS/TS `BinaryExpression` / `LogicalExpression` chains while preserving explicit per-operator manual line breaks.
-- **Future Releases:** See [docs/roadmap.md](./roadmap.md) for `0.3.0` (`sortImports`) and V2+ modular language targets.
+- **Future Releases:** See [docs/roadmap.md](./roadmap.md) for the next enhancements and V2+ modular language targets.

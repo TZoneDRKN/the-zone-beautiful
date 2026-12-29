@@ -149,6 +149,11 @@
       "type": "object",
       "additionalProperties": false,
       "properties": {
+        "sortImports": {
+          "type": "boolean",
+          "default": false,
+          "description": "true sorts JavaScript and TypeScript imports: packages first, then project files. Imports without names, such as import './x.css', never move. Default: false."
+        },
         "tabWidth": {
           "type": "integer",
           "minimum": 1,
@@ -366,6 +371,9 @@
     "$schema": {
       "type": "string",
       "description": "Address of the schema that describes this file."
+    },
+    "sortImports": {
+      "$ref": "#/definitions/formattingOptions/properties/sortImports"
     },
     "tabWidth": {
       "$ref": "#/definitions/formattingOptions/properties/tabWidth"

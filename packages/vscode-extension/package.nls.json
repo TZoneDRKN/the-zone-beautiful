@@ -64,6 +64,7 @@
   "config.htmlWhitespaceSensitivity.strict": "Protect spaces around every tag",
   "config.htmlWhitespaceSensitivity.ignore": "Break lines freely; spaces on the page may change",
   "config.maxBlankLines": "Maximum number of blank lines in a row. Default: 1.",
+  "config.sortImports": "true sorts JavaScript and TypeScript imports: packages first, then project files. Imports without names, such as import './x.css', never move. Default: false.",
   "config.preserveEdgeBlankLines": "true keeps one blank line right after { or right before }. Default: false.",
   "config.trimTrailingWhitespace": "Removes spaces at the end of lines, without touching text such as template strings. Default: true.",
   "config.insertFinalNewline": "Ends the file with a line break. Default: true.",

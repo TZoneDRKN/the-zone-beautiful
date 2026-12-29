@@ -48,13 +48,30 @@ export function printCommentNode(comment: AttachedComment, ctx: JsPrintContext):
   return formatCommentText(comment);
 }
 
+/** The blank lines written between a comment and what follows it, within `maxBlankLines`. */
+export function blankLinesAfter(
+  comment: AttachedComment,
+  nextLine: number | undefined,
+  ctx: JsPrintContext
+): Doc[] {
+  const gap = comment.loc && nextLine !== undefined ? nextLine - comment.loc.end.line : 0;
+  return Array<Doc>(Math.max(0, Math.min(gap - 1, ctx.config.maxBlankLines))).fill(hardline);
+}
+
 export function withComments(
   node: t.Node,
   innerDoc: Doc,
   ctx: JsPrintContext,
-  options?: { readonly skipLeading?: boolean; readonly skipTrailing?: boolean }
+  options?: {
+    readonly skipLeading?: boolean;
+    readonly skipTrailing?: boolean;
+    /** Leading comments the caller has already printed. */
+    readonly printedLeading?: number;
+  }
 ): Doc {
-  const leading = options?.skipLeading ? undefined : ctx.attachments.leading.get(node);
+  const leading = options?.skipLeading
+    ? undefined
+    : ctx.attachments.leading.get(node)?.slice(options?.printedLeading ?? 0);
   const trailing = options?.skipTrailing ? undefined : ctx.attachments.trailing.get(node);
 
   if ((!leading || leading.length === 0) && (!trailing || trailing.length === 0)) {
@@ -66,14 +83,15 @@ export function withComments(
     for (let i = 0; i < leading.length; i++) {
       const c = leading[i]!;
       parts.push(printCommentNode(c, ctx));
+      const blankLines = blankLinesAfter(c, leading[i + 1]?.loc?.start.line ?? node.loc?.start.line, ctx);
       if (c.type === "CommentLine") {
-        parts.push(hardline);
+        parts.push(hardline, ...blankLines);
       } else {
         const nextStart = i + 1 < leading.length ? (leading[i + 1]!.start ?? 0) : (node.start ?? 0);
         const cEnd = c.end ?? 0;
         const hasNewlineAfter =
           cEnd < nextStart && ctx.source.slice(cEnd, nextStart).includes("\n");
-        parts.push(hasNewlineAfter ? hardline : " ");
+        parts.push(hasNewlineAfter ? [hardline, ...blankLines] : " ");
       }
     }
   }

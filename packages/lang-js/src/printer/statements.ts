@@ -1,5 +1,7 @@
 import * as t from "@babel/types";
 import {
+  breakParent,
+  lineSuffix,
   concat,
   hardline,
   hasLineBreakBetween,
@@ -14,6 +16,14 @@ import { collectIgnoreRanges, isNodeIgnored } from "../ignore.js";
 import { printDelimitedList, printFunctionParamsDoc } from "./collections.js";
 import { printJsxReturn } from "./jsx.js";
 import {
+  importGroup,
+  isSortableImport,
+  pinnedCommentCount,
+  sortImportDeclarations,
+  sortImportSpecifiers
+} from "./imports.js";
+import {
+  blankLinesAfter,
   extractFirstDocChar,
   formatStringLiteral,
   printCommentNode,
@@ -24,6 +34,10 @@ import {
 } from "./context.js";
 
 const ASI_HAZARD_CHARS = new Set(["(", "[", "`", "+", "-", "/"]);
+
+function needsGuard(firstChar: string | undefined, prevHasSemi: boolean): boolean {
+  return !prevHasSemi && firstChar !== undefined && (ASI_HAZARD_CHARS.has(firstChar) || firstChar === "<");
+}
 
 export function printBlockOpen(ctx: JsPrintContext, inlineSpace = true): Doc {
   if (ctx.config.placeOpenBraceOnNewLine) {
@@ -80,8 +94,9 @@ function printTrailingCommentsWithNewlines(
   }
 }
 
-export function statementEndsWithSemicolon(node: t.Statement, ctx: JsPrintContext): boolean {
-  if (
+/** Statements closed by their own brace: a `;` after them would be a statement of its own. */
+function isClosedByBrace(node: t.Statement): boolean {
+  return (
     node.type === "BlockStatement" ||
     node.type === "FunctionDeclaration" ||
     node.type === "ClassDeclaration" ||
@@ -91,7 +106,11 @@ export function statementEndsWithSemicolon(node: t.Statement, ctx: JsPrintContex
     node.type === "TSEnumDeclaration" ||
     node.type === "TSModuleDeclaration" ||
     node.type === "EmptyStatement"
-  ) {
+  );
+}
+
+export function statementEndsWithSemicolon(node: t.Statement, ctx: JsPrintContext): boolean {
+  if (isClosedByBrace(node)) {
     return true;
   }
   if (node.type === "IfStatement") {
@@ -119,6 +138,61 @@ export function statementEndsWithSemicolon(node: t.Statement, ctx: JsPrintContex
     return true;
   }
   return statementNeedsSemicolon(node, ctx);
+}
+
+/** Prints a run of imports in sorted order, keeping pinned and footer comments where they are. */
+function printSortedImports(
+  run: readonly t.ImportDeclaration[],
+  pinned: number,
+  parts: Doc[],
+  ctx: JsPrintContext
+): boolean {
+  const first = run[0]!;
+  const leading = ctx.attachments.leading.get(first) ?? [];
+  for (let i = 0; i < pinned; i++) {
+    const comment = leading[i]!;
+    const nextLine = leading[i + 1]?.loc?.start.line ?? first.loc?.start.line;
+    parts.push(printCommentNode(comment, ctx), hardline, ...blankLinesAfter(comment, nextLine, ctx));
+  }
+
+  const sorted = sortImportDeclarations(run);
+  // What follows the run may rely on the semicolon that ended it, whichever import is last now.
+  const lastHasSemi = statementEndsWithSemicolon(sorted.at(-1)!, ctx);
+  const addSemi = !lastHasSemi && statementEndsWithSemicolon(run.at(-1)!, ctx);
+  const footer: Doc[] = [];
+  sorted.forEach((node, i) => {
+    if (i > 0) {
+      parts.push(hardline);
+      if (importGroup(node) !== importGroup(sorted[i - 1]!)) {
+        parts.push(hardline);
+      }
+    }
+    const trailing = ctx.attachments.trailing.get(node) ?? [];
+    parts.push(
+      withComments(node, printSingleStatement(node, ctx)!, ctx, {
+        skipTrailing: true,
+        printedLeading: node === first ? pinned : 0
+      })
+    );
+    if (addSemi && i === sorted.length - 1) {
+      parts.push(";");
+    }
+    let previousLine = node.loc?.end.line;
+    for (const comment of trailing) {
+      const line = comment.loc?.start.line;
+      if (line === node.loc?.end.line) {
+        const text = [" ", printCommentNode(comment, ctx)];
+        parts.push(comment.type === "CommentLine" ? [lineSuffix(text), breakParent] : text);
+      } else {
+        // Only the last statement owns a comment on a later line: it closes the file, not that import.
+        const blank = previousLine !== undefined && line !== undefined && line - previousLine > 1;
+        footer.push(hardline, blank && ctx.config.maxBlankLines > 0 ? hardline : "", printCommentNode(comment, ctx));
+      }
+      previousLine = comment.loc?.end.line;
+    }
+  });
+  parts.push(...footer);
+  return lastHasSemi || addSemi;
 }
 
 export function printStatementSequence(
@@ -174,7 +248,7 @@ export function printStatementSequence(
       }
 
       ctx.tracker.markRangePrinted(ctx.comments, rawStart, rawEnd);
-      parts.push(verbatim(sliceText));
+      parts.push(needsGuard(sliceText[0], prevHasSemi) ? ";" : "", verbatim(sliceText));
 
       // Account for any trailing comments attached to nodes in the ignored span
       for (let k = span.startIndex; k <= span.endIndex; k++) {
@@ -191,7 +265,7 @@ export function printStatementSequence(
       }
 
       prevNode = lastNode;
-      prevHasSemi = sliceText.trimEnd().endsWith(";");
+      prevHasSemi = sliceText.trimEnd().endsWith(";") || isClosedByBrace(lastNode);
       idx = span.endIndex + 1;
       continue;
     }
@@ -223,6 +297,30 @@ export function printStatementSequence(
     const rawNodeStart = stmt.start ?? 0;
     const rawNodeEnd = stmt.end ?? rawNodeStart;
 
+    if (options?.isProgram && ctx.config.sortImports && isSortableImport(stmt, ctx)) {
+      const pinned = pinnedCommentCount(stmt, ctx, idx === 1);
+      const run = [stmt];
+      while (idx < stmts.length && !ignoreSpans.some((s) => s.startIndex === idx)) {
+        const next = stmts[idx]!;
+        if (!isSortableImport(next, ctx) || pinnedCommentCount(next, ctx, false) > 0) {
+          break;
+        }
+        run.push(next);
+        idx++;
+      }
+      if (prevNode) {
+        parts.push(hardline);
+        const gap = getLeadingLineOffset(stmt, ctx) - getTrailingLineOffset(prevNode, ctx);
+        parts.push(...Array<Doc>(Math.max(0, Math.min(gap - 1, ctx.config.maxBlankLines))).fill(hardline));
+      } else if (pendingBreakAfterSuppressed) {
+        parts.push(hardline);
+      }
+      pendingBreakAfterSuppressed = false;
+      prevHasSemi = printSortedImports(run, pinned, parts, ctx);
+      prevNode = run.at(-1)!;
+      continue;
+    }
+
     if (isNodeIgnored(stmt, ctx.attachments)) {
       if (prevNode) {
         parts.push(hardline);
@@ -241,10 +339,11 @@ export function printStatementSequence(
         }
       }
       ctx.tracker.markRangePrinted(ctx.comments, rawNodeStart, rawNodeEnd);
+      parts.push(needsGuard(ctx.source[rawNodeStart], prevHasSemi) ? ";" : "");
       parts.push(verbatim(ctx.source.slice(rawNodeStart, rawNodeEnd)));
       printTrailingCommentsWithNewlines(stmt, parts, ctx);
       prevNode = stmt;
-      prevHasSemi = ctx.source.slice(rawNodeStart, rawNodeEnd).trimEnd().endsWith(";");
+      prevHasSemi = ctx.source.slice(rawNodeStart, rawNodeEnd).trimEnd().endsWith(";") || isClosedByBrace(stmt);
       continue;
     }
 
@@ -253,10 +352,7 @@ export function printStatementSequence(
       ctx.printTsNode(stmt) ??
       printVerbatimStatementFallback(stmt, ctx);
     const firstChar = extractFirstDocChar(stmtCoreDoc);
-    const needsDefensiveSemi =
-      !prevHasSemi &&
-      firstChar !== undefined &&
-      (ASI_HAZARD_CHARS.has(firstChar) || firstChar === "<");
+    const needsDefensiveSemi = needsGuard(firstChar, prevHasSemi);
 
     const wrappedDoc = withComments(
       stmt,
@@ -948,6 +1044,8 @@ function printSingleStatement(
         const defaults = stmt.specifiers.filter((s) => s.type === "ImportDefaultSpecifier");
         const namespaces = stmt.specifiers.filter((s) => s.type === "ImportNamespaceSpecifier");
         const named = stmt.specifiers.filter((s) => s.type === "ImportSpecifier");
+        // Positions drive the layout, so the list keeps its slots and only what is printed in them moves.
+        const order = ctx.config.sortImports ? sortImportSpecifiers(named) : named;
         const segs: Doc[] = [];
         for (const d of defaults) {
           segs.push(withComments(d, ctx.printNode(d.local, d), ctx));
@@ -970,7 +1068,8 @@ function printSingleStatement(
                 bracketSpacing: ctx.config.bracketSpacing,
                 trailingCommaCategory: "es5",
                 containerNode: stmt,
-                printItem: (s) => {
+                printItem: (_, i) => {
+                  const s = order[i]!;
                   const typePrefix = s.importKind === "type" ? "type " : "";
                   return withComments(s, [typePrefix, printSpecifierNames(s.imported, s.local, ctx)], ctx);
                 }

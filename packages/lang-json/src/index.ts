@@ -3,7 +3,7 @@ import { parseJsonSource, type JsonMode, type JsonParsedAst } from "./parser.js"
 import { printJsonToDoc } from "./printer.js";
 import { findJsonEnclosingRange } from "./range.js";
 
-export const LANG_JSON_VERSION = "0.2.12";
+export const LANG_JSON_VERSION = "0.3.0";
 
 export * from "./parser.js";
 export * from "./printer.js";

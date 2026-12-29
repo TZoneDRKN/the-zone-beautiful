@@ -54,6 +54,7 @@ const TOP_LEVEL_FORMATTING_KEYS = [
   "htmlWhitespaceSensitivity",
   "maxBlankLines",
   "preserveEdgeBlankLines",
+  "sortImports",
   "trimTrailingWhitespace",
   "insertFinalNewline"
 ] as const satisfies readonly (keyof Omit<ZoneBeautifulConfig, "lineBreaks" | "overrides">)[];

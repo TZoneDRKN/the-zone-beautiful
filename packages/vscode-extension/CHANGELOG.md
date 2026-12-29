@@ -1,5 +1,12 @@
 # Changelog
 
+## 0.3.0
+
+- **Import sorting** (opt-in): `"sortImports": true` orders JavaScript and TypeScript imports, packages first and then project files, including the names inside `{ }`. Side-effect imports such as `import "./styles.css"` never move, comments travel with their import, and Format Selection never reorders code.
+- **Blank lines after comments** are no longer removed in JavaScript and TypeScript, so a file header stays separated from the code below it.
+- **Lines that start with `;`** (as in `;[1].map(f)`) no longer make a second format change the result, or make a file with comments around them be rejected.
+- **Object types written on one line** that do not fit now break between their members in a single pass, instead of breaking inside one of them.
+
 ## 0.2.12
 
 - **Format Selection** now aligns the formatted block with the line it starts on. It no longer leaves closing brackets and inner lines shifted when that line was indented differently from the configured `tabWidth` or nesting depth.
