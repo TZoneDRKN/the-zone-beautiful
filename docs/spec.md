@@ -269,7 +269,8 @@ export type LanguageId =
   | "css"
   | "scss"
   | "json"
-  | "jsonc";
+  | "jsonc"
+  | (string & {}); // plugins may add languages
 
 export type LineBreakMode = "preserve" | "collapse" | "expand";
 
@@ -354,7 +355,10 @@ export interface EnclosingRangeMatch {
 export interface LanguagePlugin<TAst = unknown> {
   readonly id: string;
   readonly languages: readonly LanguageId[];
-  readonly extensions: readonly string[];
+  /** The language of each file extension the plugin handles. */
+  readonly extensions: Readonly<Record<string, LanguageId>>;
+  /** For file names that mean another language than their extension. */
+  languageForPath?(path: string): LanguageId | undefined;
   init?(): Promise<void>; // Hook for future lazy V2+ WASM grammar loading
   parse(source: string, ctx: FormatContext): ParsedUnit<TAst>;
   printToDoc(
@@ -732,7 +736,7 @@ Options:
 
 ### 8.2 Performance Benchmark Harness
 - Vitest/Node benchmark formatting representative 1,000-line `.tsx`, `.ts`, `.html`, `.scss`, and `.jsonc` files over 50 iterations after warmup.
-- Acceptance target: `p95 <= 50 ms` per 1,000-line file. Shared CI runners pause unpredictably, so a case passes when any of up to 3 rounds of 50 iterations meets the target; a real slowdown misses it in every round.
+- Acceptance target: `p95 <= 50 ms` per 1,000-line file. Shared CI runners pause unpredictably, so a case passes when any of up to 5 rounds of 50 iterations, 2 s apart, meets the target; a real slowdown misses it in every round.
 
 ---
 

@@ -206,3 +206,8 @@ describe("semicolons a member cannot lose", () => {
     }
   });
 });
+
+it("keeps the semicolon after `global`, which would otherwise turn the block below into a declaration", async () => {
+  const source = lines("global;", "{", "    y()", "}");
+  expect(await format(source, { semicolons: "remove" })).toBe(source);
+});

@@ -11,7 +11,19 @@ async function main(): Promise<void> {
   const extensionsDir = join(tempRoot, "extensions");
   const workspaceDir = join(tempRoot, "workspace");
 
-  mkdirSync(userDataDir, { recursive: true });
+  mkdirSync(join(userDataDir, "User"), { recursive: true });
+  writeFileSync(
+    join(userDataDir, "User", "settings.json"),
+    JSON.stringify({
+      // Git is not under test, and a git process still running at exit keeps the profile locked.
+      "git.enabled": false,
+      // The chat view and welcome page take the focus, and a format command then does nothing.
+      "chat.disableAIFeatures": true,
+      "workbench.secondarySideBar.defaultVisibility": "hidden",
+      "workbench.startupEditor": "none"
+    }),
+    "utf8"
+  );
   mkdirSync(extensionsDir, { recursive: true });
   mkdirSync(join(workspaceDir, ".vscode"), { recursive: true });
   writeFileSync(join(workspaceDir, ".tzonebeautifulignore"), "ignored.ts\n", "utf8");
@@ -45,7 +57,11 @@ async function main(): Promise<void> {
         userDataDir,
         "--extensions-dir",
         extensionsDir,
-        "--disable-extensions"
+        "--disable-extensions",
+        // Startup screens take the focus, and a format command then has no editor to act on.
+        "--disable-workspace-trust",
+        "--skip-welcome",
+        "--skip-release-notes"
       ]
     });
   } finally {
@@ -54,7 +70,8 @@ async function main(): Promise<void> {
     try {
       rmSync(tempRoot, { recursive: true, force: true, maxRetries: 10, retryDelay: 300 });
     } catch {
-      // Ignore residual OS lock errors on temp profile cleanup
+      // A residual OS lock must not fail the run, but the leftover has to be visible.
+      console.warn(`Temporary profile left behind: ${tempRoot}`);
     }
   }
 }

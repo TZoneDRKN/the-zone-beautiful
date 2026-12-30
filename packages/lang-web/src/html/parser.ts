@@ -207,8 +207,10 @@ export function detectFullHtmlDocument(source: string): boolean {
   return false;
 }
 
-function validateStrayEndTags(
+/** Rejects any tag in the source that the tree does not account for: printing would delete it. */
+function validateStrayTags(
   source: string,
+  matchedStartOffsets: ReadonlySet<number>,
   matchedEndOffsets: ReadonlySet<number>,
   rawSpans: readonly { readonly start: number; readonly end: number }[]
 ): void {
@@ -248,16 +250,21 @@ function validateStrayEndTags(
     }
 
     const nextCh = source[lt + 1];
-    if (nextCh === "/" && source[lt + 2] && /[A-Za-z]/.test(source[lt + 2]!)) {
-      if (!matchedEndOffsets.has(lt)) {
-        const before = source.slice(0, lt);
-        const lines = before.split("\n");
-        const line = lines.length;
-        const col = (lines[lines.length - 1]?.length ?? 0) + 1;
-        const gt = source.indexOf(">", lt + 2);
-        const tagSlice = source.slice(lt, gt === -1 ? Math.min(len, lt + 20) : gt + 1);
-        throw new HtmlSyntaxError(`Unexpected closing HTML tag ${tagSlice}.`, line, col);
-      }
+    const isEndTag = nextCh === "/" && /[A-Za-z]/.test(source[lt + 2] ?? "");
+    const isStartTag = /[A-Za-z]/.test(nextCh ?? "");
+    if (isEndTag ? !matchedEndOffsets.has(lt) : isStartTag && !matchedStartOffsets.has(lt)) {
+      const lines = source.slice(0, lt).split("\n");
+      const gt = source.indexOf(">", lt + 2);
+      const tagSlice = source.slice(lt, gt === -1 ? Math.min(len, lt + 20) : gt + 1);
+      throw new HtmlSyntaxError(
+        isEndTag
+          ? `Unexpected closing HTML tag ${tagSlice}.`
+          : `Unexpected HTML tag ${tagSlice}: it is not allowed here and would be lost.`,
+        lines.length,
+        (lines[lines.length - 1]?.length ?? 0) + 1
+      );
+    }
+    if (isEndTag) {
       const gt = source.indexOf(">", lt + 2);
       i = gt === -1 ? len : gt + 1;
       continue;
@@ -308,9 +315,25 @@ function cutTextAtDocumentEnd(node: HtmlTextNode, source: string): void {
   loc.endOffset = loc.startOffset + close.index;
 }
 
+/**
+ * Text that parse5 moves out of a stray table tag still falls inside that tag's source range.
+ * The element ends where its next sibling starts.
+ */
+function cutElementAtSibling(el: HtmlElement): void {
+  const loc = el.sourceCodeLocation;
+  const siblings = (el.parentNode as HtmlElement | null)?.childNodes;
+  if (!loc?.startTag || loc.endTag || !siblings) return;
+
+  const next = siblings[siblings.indexOf(el) + 1]?.sourceCodeLocation;
+  if (next && next.startOffset >= loc.startTag.endOffset && next.startOffset < loc.endOffset) {
+    loc.endOffset = next.startOffset;
+  }
+}
+
 function validateAndCountTree(root: HtmlDocument | HtmlDocumentFragment, source: string): number {
   let commentCount = 0;
   const stack: HtmlNode[] = [...root.childNodes];
+  const matchedStartOffsets = new Set<number>();
   const matchedEndOffsets = new Set<number>();
   const rawSpans: Array<{ start: number; end: number }> = [];
 
@@ -353,6 +376,9 @@ function validateAndCountTree(root: HtmlDocument | HtmlDocumentFragment, source:
         }
       }
 
+      cutElementAtSibling(el);
+      if (loc) matchedStartOffsets.add(loc.startOffset);
+
       if (loc?.endTag) {
         matchedEndOffsets.add(loc.endTag.startOffset);
         if (loc.startTag && !isForeign && HTML_RAW_TEXT_ELEMENTS.has(tagLower)) {
@@ -376,7 +402,7 @@ function validateAndCountTree(root: HtmlDocument | HtmlDocumentFragment, source:
   }
 
   rawSpans.sort((a, b) => a.start - b.start);
-  validateStrayEndTags(source, matchedEndOffsets, rawSpans);
+  validateStrayTags(source, matchedStartOffsets, matchedEndOffsets, rawSpans);
 
   return commentCount;
 }

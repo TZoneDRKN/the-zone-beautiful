@@ -19,7 +19,7 @@ import {
   preserveGroup,
   scanSourceQuotes,
   softline,
-  verbatim
+  verbatim as coreVerbatim
 } from "@the-zone-beautiful/core";
 import { formatHtmlAttribute, escapeHtmlText } from "./entities.js";
 import {
@@ -117,6 +117,12 @@ function getAttrValue(el: HtmlElement, name: string): string | undefined {
   const found = el.attrs.find((a) => a.name.toLowerCase() === name.toLowerCase());
   return found?.value;
 }
+
+// A line that overflows after raw content must break the same groups it would break on the next format.
+const verbatim = (text: string): Doc => ({ ...coreVerbatim(text), measureRest: true });
+
+/** A multi-line comment keeps its trailing spaces and blank lines. */
+const printComment = (data: string): Doc => (data.includes("\n") ? verbatim(`<!--${data}-->`) : `<!--${data}-->`);
 
 export function resolveEmbeddedScriptLanguage(el: HtmlElement): LanguageId | undefined {
   if (getAttrValue(el, "src") !== undefined) {
@@ -425,6 +431,8 @@ export async function printHtmlToDoc(
       readonly inlineContentSensitive?: boolean | undefined;
       readonly trimInlineEdges?: boolean | undefined;
       readonly trimTrailingEdge?: boolean | undefined;
+      /** The list sits in a group that may stay flat: blocks separate with a break only when it does not. */
+      readonly softBreaks?: boolean | undefined;
       readonly isRoot?: boolean | undefined;
     }
   ): Doc[] => {
@@ -468,7 +476,7 @@ export async function printHtmlToDoc(
           } else if (opts.isBlockGroup && prevSignificant) {
             out.push(softline);
           }
-          out.push(`<!--${startComment.data}-->`);
+          out.push(printComment(startComment.data));
           printedCommentCount++;
 
           const sliceStart = startComment.sourceCodeLocation?.endOffset ?? 0;
@@ -477,7 +485,7 @@ export async function printHtmlToDoc(
             printedCommentCount += countHtmlCommentsInNode(nodes[k]!);
           }
           out.push(verbatim(ctx.source.slice(sliceStart, sliceEnd)));
-          out.push(`<!--${endComment.data}-->`);
+          out.push(printComment(endComment.data));
           printedCommentCount++;
           prevSignificant = endComment;
           sawNewlineSincePrev = false;
@@ -581,6 +589,8 @@ export async function printHtmlToDoc(
             } else if (sawWhitespaceSincePrev) {
               out.push(" ");
             }
+          } else if (opts.softBreaks) {
+            out.push(sawWhitespaceSincePrev && ctx.config.htmlWhitespaceSensitivity === "strict" ? line : softline);
           } else {
             out.push(hardline);
           }
@@ -626,7 +636,7 @@ export async function printHtmlToDoc(
         if (isHtmlIgnoreComment(comment.data)) {
           skipNextElement = true;
         }
-        out.push(`<!--${comment.data}-->`);
+        out.push(printComment(comment.data));
         prevSignificant = node;
         sawNewlineSincePrev = false;
         sawWhitespaceSincePrev = false;
@@ -786,51 +796,46 @@ export async function printHtmlToDoc(
     }
 
     // A break between a child's attributes is not one in the content, and formatting can create it.
+    // In "expand" a descendant that will break counts already, or only the next format would see it.
     const hasSourceBreak =
       loc?.startTag !== undefined &&
-      /[\r\n]/.test(
+      ((ctx.config.lineBreaks.htmlElements === "expand" && hasExpandableDescendant(el)) ||
+        /[\r\n]/.test(
         ctx.source
           .slice(loc.startTag.endOffset, loc.endTag?.startOffset ?? htmlElementEndOffset(el, ctx.source))
           .replace(TAG_PATTERN, "")
-      );
+        ));
 
-    let shouldBreak: boolean;
-    let inlineContentSensitive = false;
-    if (sensitivity === "strict") {
-      shouldBreak = hasSourceBreak && !hasInlineElementChild && !hasInlineTextChild;
-      inlineContentSensitive = hasInlineElementChild || hasInlineTextChild;
-    } else if (sensitivity === "css") {
-      if (INLINE_TAGS.has(tagLower)) {
-        const expands = ctx.config.lineBreaks.htmlElements === "expand" && hasExpandableDescendant(el);
-        shouldBreak = (hasSourceBreak || expands) && !hasInlineElementChild && !hasInlineTextChild;
-        inlineContentSensitive = true;
-      } else if (hasInlineElementChild || hasInlineTextChild) {
-        const mode = ctx.config.lineBreaks.htmlElements;
-        shouldBreak = mode !== "collapse" &&
-          ((mode === "expand" && !hasInlineElementChild) || hasSourceBreak);
-        inlineContentSensitive = true;
-      } else {
-        shouldBreak =
-          ctx.config.lineBreaks.htmlElements === "expand" ||
-          (ctx.config.lineBreaks.htmlElements === "preserve" && hasSourceBreak);
+    // Whether the element breaks, given whether its content holds a line break.
+    const breaksWhen = (broken: boolean): boolean => {
+      const mode = ctx.config.lineBreaks.htmlElements;
+      const hasInlineContent = hasInlineElementChild || hasInlineTextChild;
+      if (sensitivity === "strict" || (sensitivity === "css" && INLINE_TAGS.has(tagLower))) {
+        return broken && !hasInlineContent;
       }
-    } else {
-      // ignore
-      shouldBreak =
-        ctx.config.lineBreaks.htmlElements === "expand" ||
-        (ctx.config.lineBreaks.htmlElements === "preserve" && hasSourceBreak);
-    }
+      if (sensitivity === "css" && hasInlineContent) {
+        return mode !== "collapse" && ((mode === "expand" && !hasInlineElementChild) || broken);
+      }
+      return mode === "expand" || (mode === "preserve" && broken);
+    };
+    const shouldBreak = breaksWhen(hasSourceBreak);
+    // A block inside inline flow can still break on width or attributes. The next format would then
+    // see a line break, so take the layout for it now, as a group that stays flat while all fits.
+    const flowsInline =
+      sensitivity !== "ignore" && (INLINE_TAGS.has(tagLower) || hasInlineElementChild || hasInlineTextChild);
+    const mayBreak = !shouldBreak && flowsInline && breaksWhen(true) && hasExpandableDescendant(el);
+    const inlineContentSensitive =
+      (sensitivity === "strict" && (hasInlineElementChild || hasInlineTextChild)) ||
+      (sensitivity === "css" && (INLINE_TAGS.has(tagLower) || hasInlineElementChild || hasInlineTextChild));
 
-    const useInlineFlow =
-      !shouldBreak &&
-      sensitivity !== "ignore" &&
-      (INLINE_TAGS.has(tagLower) || hasInlineElementChild || hasInlineTextChild);
+    const useInlineFlow = !shouldBreak && !mayBreak && flowsInline;
 
     const omittedEndTag = loc?.startTag !== undefined && loc?.endTag === undefined;
     const childDocs = printNodeList(children, {
       depth: depth + 1,
-      parentWillBreak: shouldBreak,
-      isBlockGroup: !shouldBreak && !useInlineFlow,
+      parentWillBreak: shouldBreak || mayBreak,
+      softBreaks: mayBreak,
+      isBlockGroup: !shouldBreak && !mayBreak && !useInlineFlow,
       trimInlineEdges: sensitivity === "css" && !INLINE_TAGS.has(tagLower) &&
         ctx.config.lineBreaks.htmlElements === "collapse",
       trimTrailingEdge: omittedEndTag && sensitivity !== "strict",

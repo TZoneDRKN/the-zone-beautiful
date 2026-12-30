@@ -642,7 +642,12 @@ function fits(
       case "verbatim": {
         const firstNl = node.text.indexOf("\n");
         if (firstNl !== -1) {
-          return width - firstNl >= 0;
+          if (!node.measureRest || width - firstNl < 0) {
+            return width - firstNl >= 0;
+          }
+          width = options.printWidth - (node.text.length - node.text.lastIndexOf("\n") - 1);
+          hasContent = true;
+          break;
         }
         width -= node.text.length;
         if (node.text.length > 0) {

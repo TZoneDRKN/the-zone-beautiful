@@ -6,7 +6,7 @@ import { parseCssSource, type CssParsedAst } from "./css/parser.js";
 import { printCssToDoc } from "./css/printer.js";
 import { findCssEnclosingRange } from "./css/range.js";
 
-export const LANG_WEB_VERSION = "0.3.1";
+export const LANG_WEB_VERSION = "0.3.2";
 
 export * from "./html/parser.js";
 export * from "./html/entities.js";
@@ -22,7 +22,7 @@ export * from "./css/range.js";
 export const htmlLanguagePlugin: LanguagePlugin<HtmlParsedAst> = {
   id: "lang-web-html",
   languages: ["html"],
-  extensions: [".html", ".htm"],
+  extensions: { ".html": "html", ".htm": "html" },
 
   parse(source) {
     const ast = parseHtmlSource(source);
@@ -50,7 +50,7 @@ function resolveCssLanguage(languageId: string): "css" | "scss" {
 export const cssLanguagePlugin: LanguagePlugin<CssParsedAst> = {
   id: "lang-web-css",
   languages: ["css", "scss"],
-  extensions: [".css", ".scss"],
+  extensions: { ".css": "css", ".scss": "scss" },
 
   parse(source, ctx) {
     const ast = parseCssSource(source, resolveCssLanguage(ctx.languageId));

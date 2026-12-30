@@ -55,6 +55,8 @@ export function run(): Promise<void> {
       const warmUpDoc = await vscode.workspace.openTextDocument(warmUpPath);
       await vscode.window.showTextDocument(warmUpDoc);
       for (let attempt = 0; attempt < 40 && warmUpDoc.getText() === "const a=1\n"; attempt++) {
+        await vscode.window.showTextDocument(warmUpDoc);
+        await vscode.commands.executeCommand("workbench.action.focusActiveEditorGroup");
         await vscode.commands.executeCommand("editor.action.formatDocument");
         await new Promise((resolveDelay) => setTimeout(resolveDelay, 250));
       }

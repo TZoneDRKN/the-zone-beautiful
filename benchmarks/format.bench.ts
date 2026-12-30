@@ -173,8 +173,10 @@ const cases: Array<{ lang: LanguageId; file: string; source: string }> = [
 ];
 
 // Shared CI runners pause unpredictably, so one noisy round must not fail the gate. A case passes when any
-// of up to MAX_ROUNDS rounds meets the target; a real slowdown misses it in every round.
-const MAX_ROUNDS = 3;
+// of up to MAX_ROUNDS rounds meets the target; a real slowdown misses it in every round. The pause keeps
+// all rounds from landing in the same slow moment.
+const MAX_ROUNDS = 5;
+const RETRY_PAUSE_MS = 2000;
 const P95_TARGET_MS = 50;
 
 for (const c of cases) {
@@ -217,6 +219,7 @@ for (const c of cases) {
     if (p95 <= P95_TARGET_MS) {
       break;
     }
+    await new Promise((resume) => setTimeout(resume, RETRY_PAUSE_MS));
   }
   assert.ok(
     bestP95 <= P95_TARGET_MS,

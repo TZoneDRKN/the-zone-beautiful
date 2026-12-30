@@ -1,5 +1,13 @@
 # Changelog
 
+## 0.3.2
+
+- **HTML tags are never silently deleted**: a tag the parser ignores where it stands (a repeated `<body>`, a `<caption>` inside a `<div>`) now makes the file be left as it is, with a message naming the tag.
+- **Icons in buttons and labels** (and other blocks inside inline elements) get their final layout on the first save instead of changing again on the second, including with `htmlElements: "expand"` and around stray table tags.
+- **HTML with `<pre>`, `<textarea>` or multi-line comments** gets its final layout on the first save when a later line is too long.
+- **Multi-line HTML comments** keep their blank lines and trailing spaces.
+- **`semicolons: "remove"`** keeps the `;` after a bare `global` that is followed by a block.
+
 ## 0.3.1
 
 - **`semicolons: "remove"` no longer changes what a class means** when a field is named `get`, `set` or `static` (optional or not): its `;` is kept. The same applies to interfaces and object types, including a property followed by a call signature such as `(): void`, which used to become a method. Fields named `in` or `instanceof` are no longer refused.

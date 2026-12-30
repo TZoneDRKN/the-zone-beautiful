@@ -12,12 +12,10 @@ export class FormatterRegistry {
     for (const lang of plugin.languages) {
       this.byLanguage.set(lang, typed);
     }
-    for (const ext of plugin.extensions) {
+    for (const [ext, lang] of Object.entries(plugin.extensions)) {
       const normalized = ext.toLowerCase();
       this.byExtension.set(normalized, typed);
-      if (plugin.languages.length === 1) {
-        this.extensionToLanguage.set(normalized, plugin.languages[0]!);
-      }
+      this.extensionToLanguage.set(normalized, lang);
     }
   }
 
@@ -35,43 +33,8 @@ export class FormatterRegistry {
     if (ext === undefined) {
       return undefined;
     }
-    if (ext === ".json" && this.isKnownJsoncPath(filePath)) {
-      return "jsonc";
-    }
-    const direct = this.extensionToLanguage.get(ext);
-    if (direct !== undefined) {
-      return direct;
-    }
-    switch (ext) {
-      case ".js":
-      case ".mjs":
-      case ".cjs":
-        return "javascript";
-      case ".jsx":
-        return "javascriptreact";
-      case ".ts":
-      case ".mts":
-      case ".cts":
-      case ".d.ts":
-      case ".d.mts":
-      case ".d.cts":
-        return "typescript";
-      case ".tsx":
-        return "typescriptreact";
-      case ".html":
-      case ".htm":
-        return "html";
-      case ".css":
-        return "css";
-      case ".scss":
-        return "scss";
-      case ".json":
-        return "json";
-      case ".jsonc":
-        return "jsonc";
-      default:
-        return undefined;
-    }
+    const byName = this.byExtension.get(ext)?.languageForPath?.(filePath.replaceAll("\\", "/").toLowerCase());
+    return byName ?? this.extensionToLanguage.get(ext);
   }
 
   getSupportedExtensions(): string[] {
@@ -91,25 +54,6 @@ export class FormatterRegistry {
       this.initPromises.set(plugin, promise);
     }
     await promise;
-  }
-
-  private isKnownJsoncPath(filePath: string): boolean {
-    const normalized = filePath.replaceAll("\\", "/").toLowerCase();
-    const name = basename(normalized);
-    if (
-      name === "tsconfig.json" ||
-      name === "jsconfig.json" ||
-      /^tsconfig\.[^/]+\.json$/.test(name) ||
-      /^jsconfig\.[^/]+\.json$/.test(name) ||
-      name === ".tzonebeautiful.json" ||
-      name === ".prettierrc.json" ||
-      name === ".eslintrc.json" ||
-      name === "devcontainer.json" ||
-      name === ".devcontainer.json"
-    ) {
-      return true;
-    }
-    return normalized.includes("/.vscode/") && name.endsWith(".json");
   }
 
   private extractExtension(filePath: string): string | undefined {

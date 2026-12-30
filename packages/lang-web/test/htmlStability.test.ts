@@ -7,16 +7,16 @@ for (const plugin of webLanguagePlugins) {
   registry.register(plugin);
 }
 
-const run = (source: string) =>
-  formatDocument(registry, { source, filePath: "page.html", config: BUILT_IN_DEFAULTS });
+const run = (source: string, config: Partial<typeof BUILT_IN_DEFAULTS> = {}) =>
+  formatDocument(registry, { source, filePath: "page.html", config: { ...BUILT_IN_DEFAULTS, ...config } });
 
 /** Formats twice and checks the second pass changes nothing. */
-async function format(source: string): Promise<string> {
-  const first = await run(source);
+async function format(source: string, config: Partial<typeof BUILT_IN_DEFAULTS> = {}): Promise<string> {
+  const first = await run(source, config);
   if (!first.ok) {
     throw new Error(`${first.error.code}: ${first.error.message}`);
   }
-  const second = await run(first.formatted);
+  const second = await run(first.formatted, config);
   expect(second.ok && second.formatted).toBe(first.formatted);
   return first.formatted;
 }
@@ -111,4 +111,97 @@ it("keeps the edge spaces of a one-line element in ignore mode", async () => {
   const config = { ...BUILT_IN_DEFAULTS, htmlWhitespaceSensitivity: "ignore" as const };
   const result = await formatDocument(registry, { source: "<p> a </p>\n", filePath: "page.html", config });
   expect(result.ok && result.formatted).toBe("<p> a </p>\n");
+});
+
+describe("expand mode with a block inside an inline element", () => {
+  const config = (sensitivity: "css" | "strict") => ({
+    ...BUILT_IN_DEFAULTS,
+    htmlWhitespaceSensitivity: sensitivity,
+    lineBreaks: { ...BUILT_IN_DEFAULTS.lineBreaks, htmlElements: "expand" as const }
+  });
+
+  it.each(["css", "strict"] as const)("settles at once for icons in buttons (%s)", async (sensitivity) => {
+    for (const source of ['<button><svg><path d="M0 0"/></svg></button>\n', "<dl><button><svg><path/></svg></button></dl>\na\n"]) {
+      const once = await formatDocument(registry, { source, filePath: "page.html", config: config(sensitivity) });
+      const formatted = once.ok ? once.formatted : "";
+      const twice = await formatDocument(registry, { source: formatted, filePath: "page.html", config: config(sensitivity) });
+      expect(twice.ok && twice.formatted).toBe(formatted);
+    }
+  });
+});
+
+it.each(["<thead>;\n", "<tr>\na ", "<tbody >a\n"])("does not let a stray table tag own the text moved out of it (%j)", async (source) => {
+  await format(source);
+});
+
+describe("a tag the parser ignores", () => {
+  it.each([
+    "<div>\n<td>\n<p>a</p>\n</div>\n",
+    "<div><caption>a</div>\n",
+    '<body>\n<p>a</p>\n<body class="x">\n</body>\n',
+    '<!DOCTYPE html>\n<html>\n<body>\n<p>a</p>\n<html lang="pt">\n</body>\n</html>\n',
+    "<ul>\n<tr>\n<li>a</li>\n</ul>\n",
+    "<form><form></form>\n",
+    "<template><div><caption>a</div></template>\n"
+  ])("is never deleted: the file is refused instead (%j)", async (source) => {
+    const result = await run(source);
+    expect(result.ok).toBe(false);
+  });
+
+  it("does not refuse tags the parser only moves or rebuilds", async () => {
+    for (const source of [
+      "<table><form></form><tr><td>a</td></tr></table>\n",
+      "<p><b>a<p>b</b></p>\n",
+      "<svg><style>.a{}</style></svg>\n",
+      "<textarea><caption></textarea>\n",
+      '<a title="<caption>">x</a>\n'
+    ]) {
+      const result = await run(source);
+      expect(result.ok ? "" : result.error.message).not.toMatch(/would be lost/);
+    }
+  });
+});
+
+describe("a block that breaks on width inside an inline element", () => {
+  const icon = '<path d="M12 2C6.48 2 2 6.48 2 12s4.48 10 10 10 10-4.48 10-10S17.52 2 12 2z"/>';
+
+  it.each([
+    `<button class="btn btn-primary" type="button"><svg viewBox="0 0 24 24">${icon}</svg></button>\n`,
+    `<div><span class="icon"><svg>${icon}</svg></span></div>\n`,
+    `<div>Press <span class="icon"><svg viewBox="0 0 24 24">${icon}</svg></span> to continue</div>\n`,
+    '<label class="a-very-long-class-name another-very-long-class-name"><ul><li>a list inside a label</li></ul></label>\n'
+  ])("is laid out at once (%j)", async (source) => {
+    for (const htmlWhitespaceSensitivity of ["css", "strict"] as const) {
+      const config = { ...BUILT_IN_DEFAULTS, htmlWhitespaceSensitivity };
+      const once = await formatDocument(registry, { source, filePath: "page.html", config });
+      const formatted = once.ok ? once.formatted : "";
+      const twice = await formatDocument(registry, { source: formatted, filePath: "page.html", config });
+      expect(twice.ok && twice.formatted).toBe(formatted);
+    }
+  });
+
+  it("stays on one line when it fits", async () => {
+    for (const source of ['<button><svg><path d="M0 0" /></svg></button>\n', "<div> a <span><svg><g></g></svg></span> b </div>\n"]) {
+      expect(await format(source)).toBe(source);
+    }
+  });
+});
+
+describe("lines that overflow after multi-line content", () => {
+  const long = `<span d></span><em>${"a".repeat(47)}</em><span d></span>`;
+
+  it.each([
+    ["<textarea>", "<textarea>a\nb</textarea>"],
+    ["<pre>", "<pre>a\nb</pre>"],
+    ["a comment", "<!--a\nb-->"]
+  ])("gets the final layout on the first pass after %s", async (_name, block) => {
+    const lineBreaks = { ...BUILT_IN_DEFAULTS.lineBreaks, htmlElements: "collapse" as const };
+    // format() itself checks that a second pass changes nothing.
+    await format(`<div><div>${block}${long}</div></div>\n`, { lineBreaks });
+  });
+
+  it("leaves the inside of a multi-line comment as written", async () => {
+    const source = "<div>\n    <!--a   \n\n\n\n\nb-->\n</div>\n";
+    expect(await format(source)).toBe(source);
+  });
 });

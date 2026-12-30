@@ -4,7 +4,7 @@ import { parseJsSource } from "./parser.js";
 import { printAstToDoc, type PrintAstInput } from "./printer/index.js";
 import { findJsEnclosingRange } from "./range.js";
 
-export const LANG_JS_VERSION = "0.3.1";
+export const LANG_JS_VERSION = "0.3.2";
 
 export * from "./parser.js";
 export * from "./comments.js";
@@ -18,19 +18,19 @@ export type JsPluginParsedAst = PrintAstInput;
 export const jsLanguagePlugin: LanguagePlugin<JsPluginParsedAst> = {
   id: "lang-js",
   languages: ["javascript", "javascriptreact", "typescript", "typescriptreact"],
-  extensions: [
-    ".js",
-    ".mjs",
-    ".cjs",
-    ".jsx",
-    ".ts",
-    ".mts",
-    ".cts",
-    ".d.ts",
-    ".d.mts",
-    ".d.cts",
-    ".tsx"
-  ],
+  extensions: {
+    ".js": "javascript",
+    ".mjs": "javascript",
+    ".cjs": "javascript",
+    ".jsx": "javascriptreact",
+    ".ts": "typescript",
+    ".mts": "typescript",
+    ".cts": "typescript",
+    ".d.ts": "typescript",
+    ".d.mts": "typescript",
+    ".d.cts": "typescript",
+    ".tsx": "typescriptreact"
+  },
 
   parse(source, ctx) {
     const { file, usedLegacyDecorators } = parseJsSource(source, ctx.languageId, ctx.filePath);

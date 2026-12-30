@@ -10,7 +10,7 @@ function createMockJsPlugin(overrides?: Partial<LanguagePlugin<string>>): Langua
   return {
     id: "mock-js",
     languages: ["javascript"],
-    extensions: [".js", ".mjs"],
+    extensions: { ".js": "javascript", ".mjs": "javascript" },
     parse(source) {
       if (source.includes("SYNTAX_ERROR")) {
         throw Object.assign(new Error("Unexpected token"), { line: 2, column: 5 });
@@ -177,7 +177,7 @@ describe("FormatterRegistry & 6-stage fail-closed orchestrator", () => {
     const htmlPlugin: LanguagePlugin<string> = {
       id: "mock-html",
       languages: ["html"],
-      extensions: [".html"],
+      extensions: { ".html": "html" },
       parse(source) {
         return { ast: source, commentCount: 0 };
       },
@@ -259,7 +259,7 @@ describe("FormatterRegistry & 6-stage fail-closed orchestrator", () => {
     const htmlPlugin: LanguagePlugin<string> = {
       id: "mock-html",
       languages: ["html"],
-      extensions: [".html"],
+      extensions: { ".html": "html" },
       parse(source) {
         return { ast: source, commentCount: 0 };
       },
@@ -339,4 +339,18 @@ describe("FormatterRegistry & 6-stage fail-closed orchestrator", () => {
       expect(docRes.error.code).toBe("INTERNAL_ERROR");
     }
   });
+});
+
+it("takes a new language entirely from its plugin", () => {
+  const registry = new FormatterRegistry();
+  registry.register(
+    createMockJsPlugin({
+      languages: ["toml", "toml-lock"],
+      extensions: { ".toml": "toml" },
+      languageForPath: (path) => (path.endsWith("/lock.toml") ? "toml-lock" : undefined)
+    })
+  );
+  expect(registry.inferLanguageId("C:\\repo\\A.TOML")).toBe("toml");
+  expect(registry.inferLanguageId("C:\\repo\\LOCK.toml")).toBe("toml-lock");
+  expect(registry.inferLanguageId("/repo/a.ini")).toBeUndefined();
 });

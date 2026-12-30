@@ -10,7 +10,9 @@ export type LanguageId =
   | "css"
   | "scss"
   | "json"
-  | "jsonc";
+  | "jsonc"
+  // Plugins may add languages; the names above keep their autocomplete.
+  | (string & {});
 
 export type FormatErrorCode =
   | "UNSUPPORTED_LANGUAGE"
@@ -93,7 +95,10 @@ export interface EnclosingRangeMatch {
 export interface LanguagePlugin<TAst = unknown> {
   readonly id: string;
   readonly languages: readonly LanguageId[];
-  readonly extensions: readonly string[];
+  /** The language of each file extension the plugin handles, such as `{ ".ts": "typescript" }`. */
+  readonly extensions: Readonly<Record<string, LanguageId>>;
+  /** For file names that mean another language than their extension. Receives a lowercase `/` path. */
+  languageForPath?(path: string): LanguageId | undefined;
   init?(): Promise<void>;
   parse(source: string, ctx: FormatContext): ParsedUnit<TAst>;
   printToDoc(

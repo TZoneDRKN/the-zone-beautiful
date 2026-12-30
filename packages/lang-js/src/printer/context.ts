@@ -170,6 +170,10 @@ export function statementNeedsSemicolon(
   ) {
     return true;
   }
+  // TypeScript reads `global` above a block as a global augmentation.
+  if (node.type === "ExpressionStatement" && node.expression.type === "Identifier" && node.expression.name === "global") {
+    return true;
+  }
   // Likewise `a` above `(): void` would read as the method `a(): void`.
   if (node.type === "TSPropertySignature" && !node.typeAnnotation) {
     CALL_SIGNATURE_AHEAD.lastIndex = node.end ?? 0;

@@ -79,4 +79,6 @@ export interface TrimDoc {
 export interface VerbatimDoc {
   readonly type: "verbatim";
   readonly text: string;
+  /** Keep measuring what follows the last line, instead of taking a fit of the first one as a fit of all. */
+  readonly measureRest?: boolean;
 }
