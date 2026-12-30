@@ -40,7 +40,8 @@ export class DiagnosticsController implements DiagnosticsSink {
     private readonly channel: OutputChannelLike,
     private readonly statusBar: StatusBarItemLike,
     private readonly isDebugEnabled: () => boolean,
-    private readonly notifyError?: (summary: string, fullMessage: string) => void
+    private readonly notifyError?: (summary: string, fullMessage: string) => void,
+    private readonly clickHint: string = "(Click to open OutputChannel)"
   ) {}
 
   logDebug(msg: string): void {
@@ -61,7 +62,7 @@ export class DiagnosticsController implements DiagnosticsSink {
     const summary = summarizeError(msg);
     this.channel.appendLine(`[ERROR] ${msg}`);
     this.statusBar.text = `$(warning) TZB: ${summary}`;
-    this.statusBar.tooltip = `${msg}\n(Click to open OutputChannel)`;
+    this.statusBar.tooltip = `${msg}\n${this.clickHint}`;
     this.statusBar.show();
     if (this.notifyError && this.lastNotifiedError !== msg) {
       this.lastNotifiedError = msg;

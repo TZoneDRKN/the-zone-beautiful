@@ -64,3 +64,13 @@ describe("configuration schemas", () => {
     );
   });
 });
+
+it("translates every runtime message of the extension", () => {
+  const source = readFileSync(resolve(extensionDir, "src/extension.ts"), "utf8");
+  const messages = [...source.matchAll(/l10n\.t\(\s*"([^"]+)"/g)].map((m) => m[1]!);
+  const bundle: Record<string, string> = readJson("l10n/bundle.l10n.pt-br.json");
+  expect(messages.length).toBeGreaterThan(0);
+  expect([...new Set(messages)].sort()).toEqual(Object.keys(bundle).sort());
+  // No notification or picker may bypass the translation.
+  expect(source).not.toMatch(/show\w*Message\(\s*["`]|(?:label|placeHolder):\s*["`]/);
+});

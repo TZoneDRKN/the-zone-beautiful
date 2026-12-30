@@ -88,9 +88,9 @@ export function htmlElementEndOffset(el: HtmlElement, source: string): number {
       end = Math.max(end, last.sourceCodeLocation?.endOffset ?? 0);
       last = "childNodes" in last ? last.childNodes[last.childNodes.length - 1] : undefined;
     }
-    // Text following </html> is appended to that <body> too, which would put the tag inside its range.
-    const htmlClose = /<\/html\s*>\s*$/i.exec(source.slice(loc.startOffset, end));
-    if (htmlClose) end = loc.startOffset + htmlClose.index;
+    // A </body> or </html> can fall inside the range; neither belongs to the unclosed element.
+    const documentClose = /(?:<\/(?:body|html)\s*>\s*)+$/i.exec(source.slice(loc.startOffset, end));
+    if (documentClose) end = loc.startOffset + documentClose.index;
     while (end > loc.startOffset && " \t\r\n\f".includes(source[end - 1]!)) end--;
   }
   return end;
@@ -286,6 +286,28 @@ function validateStrayEndTags(
   }
 }
 
+/**
+ * parse5 appends the whitespace after `</body>` and `</html>` to the text before them, so that text's
+ * source range swallows the closing tags and printing it would write them twice. Cut it back.
+ * Anything else after the tags stays, and the file is rejected rather than rearranged.
+ */
+function cutTextAtDocumentEnd(node: HtmlTextNode, source: string): void {
+  const loc = node.sourceCodeLocation;
+  const parent = node.parentNode as HtmlElement | null;
+  // In <title> and friends a `</body>` is literal text.
+  if (!loc || !parent || HTML_RAW_TEXT_ELEMENTS.has(parent.nodeName)) return;
+
+  const raw = source.slice(loc.startOffset, loc.endOffset);
+  const close = /<\/(?:body|html)\s*>/i.exec(raw);
+  if (!close) return;
+  const tail = raw.slice(close.index);
+  if (!/^(?:\s|<\/(?:body|html)\s*>|<!--[\s\S]*?-->)*$/i.test(tail)) return;
+
+  const appended = tail.replace(/<!--[\s\S]*?-->|<[^>]*>/g, "").replace(/\r\n?/g, "\n");
+  node.value = node.value.slice(0, node.value.length - appended.length);
+  loc.endOffset = loc.startOffset + close.index;
+}
+
 function validateAndCountTree(root: HtmlDocument | HtmlDocumentFragment, source: string): number {
   let commentCount = 0;
   const stack: HtmlNode[] = [...root.childNodes];
@@ -296,6 +318,10 @@ function validateAndCountTree(root: HtmlDocument | HtmlDocumentFragment, source:
     const node = stack.pop()!;
     if (node.nodeName === "#comment") {
       commentCount++;
+      continue;
+    }
+    if (node.nodeName === "#text") {
+      cutTextAtDocumentEnd(node as HtmlTextNode, source);
       continue;
     }
     if ("tagName" in node) {

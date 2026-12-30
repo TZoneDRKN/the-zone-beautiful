@@ -99,3 +99,110 @@ describe("a long object type written on one line", () => {
     expect(await format(short)).toBe(short);
   });
 });
+
+describe("a stray semicolon", () => {
+  it("leaves no blank line in a switch case that only holds it", async () => {
+    expect(await format(lines("switch (s) {", "case 1:", ";", "case 2:", "a();", "}"))).toBe(
+      lines("switch (s) {", "    case 1:", "    case 2:", "        a();", "}")
+    );
+    expect(await format(lines("switch (s) {", "case 1:", "// why", ";", "}"))).toBe(
+      lines("switch (s) {", "    case 1:", "    // why", "}")
+    );
+    expect(await format(lines("switch (s) {", "case 1:", "a();", "// why", ";", "}"))).toBe(
+      lines("switch (s) {", "    case 1:", "        a();", "    // why", "}")
+    );
+  });
+
+  it("is not part of a tzone-ignore range that it opens", async () => {
+    const source = lines("// tzone-ignore-start", ";if (x) y()", "// tzone-ignore-end");
+    expect(await format(source)).toBe(lines("// tzone-ignore-start", "if (x) y()", "// tzone-ignore-end"));
+  });
+
+  it("keeps a comment between a tag and its template on its own line", async () => {
+    const source = lines("-g", "// why", "`t`.trim();");
+    expect(await format(source)).toBe(source);
+  });
+
+  it("does not own the comment written before it", async () => {
+    expect(await format(lines("class A {}", "// about", ";a()"))).toBe(
+      lines("class A {}", "// about", "a();")
+    );
+    expect(await format(lines("class A {}", "// tzone-ignore", ";a  ()"))).toBe(
+      lines("class A {}", "// tzone-ignore", "a  ()")
+    );
+    expect(await format(lines("{", "/* c */ ;", "}"))).toBe(lines("{", "    /* c */", "}"));
+  });
+});
+
+describe("comments between a keyword and its semicolon", () => {
+  it.each([
+    [lines("debugger /* c */;"), lines("debugger /* c */;")],
+    [lines("for (;;) {", "break /* c */;", "}"), lines("for (; ; ) {", "    break /* c */;", "}")],
+    [lines("for (;;) {", "continue /* c */;", "}"), lines("for (; ; ) {", "    continue /* c */;", "}")],
+    [lines("do a(); while (b) /* c */;"), lines("do", "    a();", "while (b) /* c */;")]
+  ])("are printed (%j)", async (input, expected) => {
+    expect(await format(input)).toBe(expected);
+  });
+
+  it("are not lost before an else, or before a loop", async () => {
+    await format(lines("if (x) debugger // c", ";else y()"));
+    await format(lines("do a() /* c */", ";while (b)"));
+    expect(await format(lines("debugger", "/* c */ ;while (n())", "x()"))).toBe(
+      lines("debugger;", "/* c */ while (n())", "    x();")
+    );
+  });
+});
+
+describe("a number read with [ ]", () => {
+  it("is not wrapped in parentheses, so a comment before the bracket stays put", async () => {
+    expect(await format(lines("x = 1[0];"))).toBe(lines("x = 1[0];"));
+    expect(await format(lines("x = (1).toString();"))).toBe(lines("x = (1).toString();"));
+    await format(lines("const v = 1 // c", "[1].map(f);"));
+  });
+});
+
+describe("semicolons between class members", () => {
+  const members = ["[sym]() {}", "*gen() {}", "*[Symbol.iterator]() {}", "in", "instanceof() {}"];
+  const fields = ["a = 1", "#a = 1", "accessor a = 1"];
+
+  it.each(fields.flatMap((field) => members.map((member) => [field, member])))(
+    "keeps %s before %s the same when formatted again",
+    async (field, member) => {
+      const source = lines("class Foo {", `    ${field};`, "", "    // note", `    ${member}`, "}");
+      const removed = await format(source, { semicolons: "remove" });
+      expect(removed).toBe(lines("class Foo {", `    ${field}`, "", "    // note", `    ;${member}`, "}"));
+      expect(await format(removed, { semicolons: "preserve" })).toBe(removed);
+    }
+  );
+
+  it.each(["get", "set", "static"])("keeps the semicolon a field named %s needs", async (name) => {
+    const source = lines("class A {", `    ${name};`, "    b(value) {}", "}");
+    for (const semicolons of ["remove", "preserve"] as const) {
+      expect(await format(source, { semicolons })).toBe(source);
+    }
+  });
+});
+
+it.each(["case 1:", "default:"])("keeps a comment on the line of an empty `%s` followed by a stray semicolon", async (label) => {
+  const out = await format(lines("switch (s) {", `${label} // inline`, ";", "case 2:", "a();", "}"));
+  expect(out).toBe(lines("switch (s) {", `    ${label} // inline`, "    case 2:", "        a();", "}"));
+});
+
+it.each(["get", "set"])("keeps the semicolon an interface member named %s needs", async (name) => {
+  const source = lines("interface A {", `    ${name};`, "    b(value): void", "}");
+  expect(await format(source, { semicolons: "remove" })).toBe(source);
+});
+
+describe("semicolons a member cannot lose", () => {
+  it.each(["get", "set", "static"])("keeps it after an optional field named %s", async (name) => {
+    const source = lines("class A {", `    ${name}?;`, "    b(value) {}", "}");
+    expect(await format(source, { semicolons: "remove" })).toBe(source);
+  });
+
+  it.each(["a", "a?", "new", "readonly a"])("keeps it after `%s` when a call signature follows", async (member) => {
+    for (const signature of ["(): void", "<T>(x: T): void"]) {
+      const source = lines("interface A {", `    ${member};`, `    ${signature}`, "}");
+      expect(await format(source, { semicolons: "remove" })).toBe(source);
+    }
+  });
+});

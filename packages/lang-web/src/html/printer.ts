@@ -40,6 +40,9 @@ import {
   type HtmlTextNode
 } from "./parser.js";
 
+/** Any start or end tag, quoted attribute values included. */
+const TAG_PATTERN = /<\/?[A-Za-z](?:"[^"]*"|'[^']*'|[^<>"'])*>/g;
+
 const RAW_PRESERVE_TAGS = new Set([
   "pre", "textarea", "code", "kbd", "samp", "iframe", "noembed", "noframes", "noscript", "xmp"
 ]);
@@ -219,6 +222,17 @@ function printOpeningTag(
   ]);
 }
 
+function hasExpandableDescendant(el: HtmlElement): boolean {
+  return el.childNodes.some((child) => {
+    if (!("tagName" in child)) return false;
+    const tag = child.tagName.toLowerCase();
+    return (
+      (!INLINE_TAGS.has(tag) && !HTML_VOID_ELEMENTS.has(tag) && child.childNodes.length > 0) ||
+      hasExpandableDescendant(child)
+    );
+  });
+}
+
 function printTextNode(
   node: HtmlTextNode,
   trimLeading: boolean,
@@ -238,7 +252,8 @@ function printTextNode(
   }
   const hasLeadingSpace = !trimLeading && /^[ \t\r\n]/.test(text);
   const hasTrailingSpace = !trimTrailing && /[ \t\r\n]$/.test(text);
-  const collapsed = text.replace(/[\t \r\n]+/g, " ").trim();
+  // Spaces within a line stay as written, or a line added by formatting would change them next time.
+  const collapsed = text.replace(/[\t ]*[\r\n][\t \r\n]*/g, " ").trim();
   if (collapsed.length === 0) {
     return "";
   }
@@ -425,7 +440,9 @@ export async function printHtmlToDoc(
     if (ctx.config.htmlWhitespaceSensitivity !== "strict") {
       nodes = nodes.flatMap((node) => {
         if (!("tagName" in node) || !node.sourceCodeLocation || node.sourceCodeLocation.endTag) return [node];
-        const gap = ctx.source.slice(htmlElementEndOffset(node, ctx.source), node.sourceCodeLocation.endOffset);
+        // Only the whitespace: a </body> or </html> can follow, and it must not come back as text.
+        const tail = ctx.source.slice(htmlElementEndOffset(node, ctx.source), node.sourceCodeLocation.endOffset);
+        const gap = /^[ \t\r\n\f]*/.exec(tail)![0];
         return gap ? [node, { nodeName: "#text", value: gap } as HtmlTextNode] : [node];
       });
     }
@@ -568,7 +585,13 @@ export async function printHtmlToDoc(
             out.push(hardline);
           }
         } else if (opts.isBlockGroup) {
-          out.push(softline);
+          // Text edges are trimmed in a block group, so the separator carries the space when flat.
+          const spaced =
+            (node.nodeName === "#text" &&
+              (sawWhitespaceSincePrev || /^\s/.test((node as HtmlTextNode).value))) ||
+            (prevSignificant.nodeName === "#text" &&
+              (sawWhitespaceSincePrev || /\s$/.test((prevSignificant as HtmlTextNode).value)));
+          out.push(spaced ? line : softline);
         }
       }
 
@@ -639,9 +662,10 @@ export async function printHtmlToDoc(
             break;
           }
         }
-        const trimLeading = (opts.trimInlineEdges && !prevSignificant) ||
+        // A block group supplies its own separators (only "ignore" mode puts text in one).
+        const trimLeading = opts.isBlockGroup || (opts.trimInlineEdges && !prevSignificant) ||
           (opts.parentWillBreak && (!prevSignificant || sawNewlineSincePrev || !opts.inlineContentSensitive));
-        const trimTrailing =
+        const trimTrailing = opts.isBlockGroup ||
           ((opts.trimInlineEdges || opts.trimTrailingEdge) && !hasNextSignificant) ||
           (opts.parentWillBreak && (!hasNextSignificant || !opts.inlineContentSensitive));
         out.push(printTextNode(node as HtmlTextNode, trimLeading, trimTrailing, ctx.source));
@@ -761,12 +785,13 @@ export async function printHtmlToDoc(
       }
     }
 
+    // A break between a child's attributes is not one in the content, and formatting can create it.
     const hasSourceBreak =
       loc?.startTag !== undefined &&
-      hasLineBreakBetween(
-        ctx.source,
-        loc.startTag.endOffset,
-        loc.endTag?.startOffset ?? htmlElementEndOffset(el, ctx.source)
+      /[\r\n]/.test(
+        ctx.source
+          .slice(loc.startTag.endOffset, loc.endTag?.startOffset ?? htmlElementEndOffset(el, ctx.source))
+          .replace(TAG_PATTERN, "")
       );
 
     let shouldBreak: boolean;
@@ -776,7 +801,8 @@ export async function printHtmlToDoc(
       inlineContentSensitive = hasInlineElementChild || hasInlineTextChild;
     } else if (sensitivity === "css") {
       if (INLINE_TAGS.has(tagLower)) {
-        shouldBreak = hasSourceBreak && !hasInlineElementChild && !hasInlineTextChild;
+        const expands = ctx.config.lineBreaks.htmlElements === "expand" && hasExpandableDescendant(el);
+        shouldBreak = (hasSourceBreak || expands) && !hasInlineElementChild && !hasInlineTextChild;
         inlineContentSensitive = true;
       } else if (hasInlineElementChild || hasInlineTextChild) {
         const mode = ctx.config.lineBreaks.htmlElements;
@@ -819,10 +845,15 @@ export async function printHtmlToDoc(
       if (useInlineFlow) {
         return concat([openingDoc, ...childDocs, `</${el.tagName}>`]);
       }
+      // Text edges are trimmed in here, so an edge space has to come from the break itself.
+      const edge = (child: HtmlChildNode, space: RegExp): Doc =>
+        child.nodeName === "#text" && !isWhitespaceOnlyText(child) && space.test((child as HtmlTextNode).value)
+          ? line
+          : softline;
       return preserveGroup(ctx.config.lineBreaks.htmlElements, hasSourceBreak, [
         openingDoc,
-        indent([softline, ...childDocs]),
-        softline,
+        indent([edge(children[0]!, /^\s/), ...childDocs]),
+        omittedEndTag ? softline : edge(children[children.length - 1]!, /\s$/),
         `</${el.tagName}>`
       ]);
     }

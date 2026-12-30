@@ -100,8 +100,8 @@ interface SourceToken {
   readonly type: string | { readonly label?: string };
 }
 
-/** What a statement cannot start with safely when the one above has no semicolon. */
-const ASI_GUARDED = /^[([`+\-/<]/;
+/** What a statement or class member cannot start with safely when the one above has no semicolon. */
+const ASI_GUARDED = /^([([`*+\-/<]|in(stanceof)?\b)/;
 
 /**
  * In `;[1].map(f)` the semicolon guards the line it opens. Babel ends the statement above there,
@@ -112,7 +112,10 @@ function detachGuardSemicolons(file: t.File, source: string): void {
     (token) => token.type !== "CommentLine" && token.type !== "CommentBlock"
   );
   /** Keyed by where the semicolon ends. */
-  const guards = new Map<number, { readonly semicolon: SourceToken; readonly before: SourceToken }>();
+  const guards = new Map<
+    number,
+    { readonly semicolon: SourceToken; readonly before: SourceToken; readonly guardsNext: boolean }
+  >();
   for (let i = 1; i < tokens.length - 1; i++) {
     const [before, semicolon, next] = [tokens[i - 1]!, tokens[i]!, tokens[i + 1]!];
     if (source.charCodeAt(semicolon.start) !== 59 /* ; */) {
@@ -122,20 +125,31 @@ function detachGuardSemicolons(file: t.File, source: string): void {
     if (!above.includes("\n")) {
       continue;
     }
-    const following = source.slice(next.start, next.end);
     const guardsNext =
-      !source.slice(semicolon.end, next.start).includes("\n") && ASI_GUARDED.test(following);
+      !source.slice(semicolon.end, next.start).includes("\n") &&
+      ASI_GUARDED.test(source.slice(next.start, next.end));
     // With a comment in between, keeping the `;` above would pull the comment into that statement.
-    if (guardsNext || (/\/[/*]/.test(above) && following !== "else" && following !== "while")) {
-      guards.set(semicolon.end, { semicolon, before });
+    if (guardsNext || /\/[/*]/.test(above)) {
+      guards.set(semicolon.end, { semicolon, before, guardsNext });
     }
   }
-  if (guards.size === 0) {
+  if (guards.size === 0 && !source.includes("switch")) {
     return;
   }
 
   const owners: t.Node[] = [];
+  const cases: t.SwitchCase[] = [];
+  /** Bodies with more of their statement after them: cutting those back would move comments into it. */
+  const inner = new Set<t.Node>();
   t.traverseFast(file, (node) => {
+    if (node.type === "SwitchCase" && node.consequent.length > 0) {
+      cases.push(node);
+    }
+    if (node.type === "DoWhileStatement") {
+      inner.add(node.body);
+    } else if (node.type === "IfStatement" && node.alternate) {
+      inner.add(node.consequent);
+    }
     const guard = guards.get(node.end ?? -1);
     if (!guard) {
       return;
@@ -143,7 +157,16 @@ function detachGuardSemicolons(file: t.File, source: string): void {
     if (node.start === guard.semicolon.start) {
       // The semicolon is a statement of its own, such as the body of `while (x)`.
       guards.delete(guard.semicolon.end);
-    } else if (t.isStatement(node) || node.type === "Directive") {
+    } else if ((t.isStatement(node) || node.type === "Directive") && !inner.has(node)) {
+      owners.push(node);
+    } else if (
+      // A class member only gives up a `;` that guards the next one: elsewhere it may be what ends it.
+      guard.guardsNext &&
+      (node.type === "ClassProperty" ||
+        node.type === "ClassPrivateProperty" ||
+        node.type === "ClassAccessorProperty" ||
+        node.type === "TSDeclareMethod")
+    ) {
       owners.push(node);
     }
   });
@@ -153,6 +176,17 @@ function detachGuardSemicolons(file: t.File, source: string): void {
       node.end = guard.before.end;
       node.loc!.end = guard.before.loc.end;
     }
+  }
+  // A case has no closing token: it ends with its last statement, or its `:`, not with a stray `;` after it.
+  for (const node of cases) {
+    const last = [...node.consequent].reverse().find((statement) => statement.type !== "EmptyStatement");
+    const end =
+      last ??
+      tokens.find(
+        (token) => token.start >= (node.test?.end ?? node.start!) && source.charCodeAt(token.start) === 58 /* : */
+      )!;
+    node.end = end.end!;
+    node.loc!.end = end.loc!.end;
   }
 }
 

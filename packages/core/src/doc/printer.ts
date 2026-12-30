@@ -811,7 +811,11 @@ export function printDocToString(
   const brokenGroups = computeBrokenGroups(doc);
   const pieces: OutputPiece[] = [];
   const initialLevel = Math.max(0, options.initialIndentLevel ?? 0);
-  let initialIndent = makeAlign(ROOT_INDENT, options.initialIndent ?? "");
+  const literal = options.initialIndent ?? "";
+  let initialIndent = makeAlign(ROOT_INDENT, literal);
+  // A tab is one character but `tabWidth` columns.
+  const tabs = literal.length - literal.replaceAll("\t", "").length;
+  initialIndent = { ...initialIndent, value: initialIndent.value + tabs * (options.tabWidth - 1) };
   for (let i = 0; i < initialLevel; i++) {
     initialIndent = makeIndent(initialIndent, options.tabWidth, options.useTabs);
   }

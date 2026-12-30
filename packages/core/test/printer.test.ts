@@ -259,3 +259,11 @@ describe("Iterative Wadler-Lindig Doc IR printer", () => {
     ).toBe("    const s = `line1\nline2`;");
   });
 });
+
+describe("tabs in the initial indent", () => {
+  it("count as tabWidth columns when fitting a line", () => {
+    const doc = group(["aaaa", line, "bbbb"]);
+    const options = { ...DEFAULT_OPTS, printWidth: 14, tabWidth: 4, useTabs: true, initialIndent: "\t\t" };
+    expect(printDocToString(doc, options)).toBe("\t\taaaa\n\t\tbbbb\n");
+  });
+});

@@ -10,8 +10,8 @@
 
 [![CI](https://github.com/TZoneDRKN/the-zone-beautiful/actions/workflows/ci.yml/badge.svg)](https://github.com/TZoneDRKN/the-zone-beautiful/actions/workflows/ci.yml)
 [![VS Code Marketplace](https://img.shields.io/visual-studio-marketplace/v/TZoneDRKN.the-zone-beautiful?label=VS%20Code%20Marketplace&color=0F0F12)](https://marketplace.visualstudio.com/items?itemName=TZoneDRKN.the-zone-beautiful)
-[![Version](https://img.shields.io/badge/version-0.3.0-0F0F12)](./packages/vscode-extension/CHANGELOG.md)
-[![Node](https://img.shields.io/badge/node-%3E%3D20-0F0F12)](./package.json)
+[![Version](https://img.shields.io/badge/version-0.3.1-0F0F12)](./packages/vscode-extension/CHANGELOG.md)
+[![Node](https://img.shields.io/badge/node-%3E%3D20.19-0F0F12)](./package.json)
 [![License: MIT](https://img.shields.io/badge/license-MIT-C8102E)](./LICENSE)
 
 An independent, Prettier-free multi-language code formatter, CLI (`tzone-beautiful` / `tzb`), and VS Code extension (`TZoneDRKN.the-zone-beautiful`) powered by an iterative Wadler-Lindig Doc IR engine that preserves intentional manual line breaks by default.
@@ -78,7 +78,7 @@ The repository is structured as a strict TypeScript monorepo with a parser-free 
 
 ## Quick Start & Local Development
 
-Requires **Node.js `>= 20.0.0`**. Build bundles before running the full test suite so CLI process-spawn integration tests run against the compiled binary:
+Requires **Node.js `>= 20.19.0`**. Build bundles before running the full test suite so CLI process-spawn integration tests run against the compiled binary:
 
 ```bash
 npm ci
@@ -113,7 +113,7 @@ code --install-extension TZoneDRKN.the-zone-beautiful
 To install a locally built `.vsix` after `npm run build` and `npm run audit:release`:
 
 ```bash
-code --install-extension packages/vscode-extension/the-zone-beautiful-0.3.0.vsix --force
+code --install-extension packages/vscode-extension/the-zone-beautiful-0.3.1.vsix --force
 ```
 
 ## Configuration Example

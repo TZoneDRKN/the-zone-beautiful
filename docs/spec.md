@@ -12,8 +12,8 @@
 | **V1 Delivery Surfaces** | VS Code Extension (`.vsix`) & Cross-Platform Node.js CLI (`tzone-beautiful` / `tzb`) |
 
 ### 1.1 Runtime & Build Toolchain
-- **Node.js:** `>= 20.0.0` LTS (baseline verified against Node `v24.15.0` and `npm` `11.12.1`).
-- **Workspace Manager:** Native `npm` workspaces (`package.json` `"workspaces": ["packages/*"]`). Internal packages (`core`, `lang-js`, `lang-web`, `cli`) use `"type": "module"` (pure ESM) so ESM-only dependencies such as `parse5` v7 execute natively in Node and the CLI without `ERR_REQUIRE_ESM`.
+- **Node.js:** `>= 20.19.0` LTS (baseline verified against Node `v24.15.0` and `npm` `11.12.1`).
+- **Workspace Manager:** Native `npm` workspaces (`package.json` `"workspaces": ["packages/*"]`). Internal packages (`core`, `lang-js`, `lang-web`, `cli`) use `"type": "module"` (pure ESM) so ESM-only dependencies such as `parse5` v8 execute natively in Node and the CLI without `ERR_REQUIRE_ESM`.
 - **Language & Compiler:** TypeScript `5.x` with `"strict": true`, `"noUncheckedIndexedAccess": true`, `"exactOptionalPropertyTypes": true`, targeting `ES2022` / `NodeNext` internally, bundled to CJS for the VS Code Extension Host and ESM for the CLI.
 - **Test Runner:** Vitest (workspace-aware unit, golden fixture, property-based idempotency, and benchmark suites).
 - **Bundler & Packager:** `esbuild` (`--external:vscode --platform=node --format=cjs --minify` for the extension, injecting package version at build time via `--define:__EXT_VERSION__=...` so no runtime code ever relies on `import.meta.url` inside CJS bundles) and `@vscode/vsce` (`vsce package --no-dependencies`).
@@ -579,7 +579,7 @@ return <div className={styles.wrapper}>
 
 ## 5. Web Languages Engine (`packages/lang-web`)
 
-### 5.1 HTML (`parse5` v7)
+### 5.1 HTML (`parse5` v8)
 1. **Document vs Fragment Heuristic (Token-Aware):**
    - Inspect top-level HTML tokenization (ignoring comments, attribute strings, and `<script>`/`<style>` raw bodies): run `parse()` (full HTML5 document) ONLY if the document starts with `<!doctype` (case-insensitive) or contains a real `<html`, `<head`, or `<body` start tag.
    - Otherwise run `parseFragment(..., { sourceCodeLocationInfo: true })` so component templates / partials (Angular, Vue-like HTML, HTMX fragments) are NEVER wrapped in synthetic `<html><head><body>` tags.
@@ -681,7 +681,7 @@ Options:
   - `onCommand:theZoneBeautiful.resetQuotePreferences`
 - **Contributions:**
   - `contributes.configuration`: All V1 formatting options (`theZoneBeautiful.*` and `theZoneBeautiful.lineBreaks.*`) plus operational extension settings (`theZoneBeautiful.enable`, `theZoneBeautiful.debugLogs`, `theZoneBeautiful.configPath`, `theZoneBeautiful.ignorePath`).
-  - `contributes.jsonValidation`: Maps `fileMatch: [".tzonebeautiful.json", ".tzonebeautiful.jsonc"]` to `./schemas/tzonebeautiful.schema.json`, or to `tzonebeautiful.schema.pt-br.json` when the display language is `pt-br` (the URL is a `package.nls` placeholder). Settings descriptions are translated the same way.
+  - `contributes.jsonValidation`: Maps `fileMatch: [".tzonebeautiful.json", ".tzonebeautiful.jsonc"]` to `./schemas/tzonebeautiful.schema.json`, or to `tzonebeautiful.schema.pt-br.json` when the display language is `pt-br` (the URL is a `package.nls` placeholder). Settings descriptions are translated the same way; notifications and quick picks use `vscode.l10n` with `l10n/bundle.l10n.pt-br.json`. Formatter error details stay in English.
   - `contributes.commands`: Five user-facing commands listed above.
 
 ### 7.2 Formatting Providers & Range Formatting
@@ -706,7 +706,7 @@ Options:
   - Flags: `--bundle --platform=node --format=cjs --external:vscode --minify --define:__EXT_VERSION__='"..."'` (zero runtime `import.meta.url` usage).
   - Pre-package staging script copies `schemas/tzonebeautiful.schema.json` and `schemas/tzonebeautiful.schema.pt-br.json` into `packages/vscode-extension/schemas/` (and verifies `README.md`, `CHANGELOG.md`, `LICENSE`, `assets/icon.png` exist inside `packages/vscode-extension/`).
 - **`.vscodeignore`:** Excludes `src/`, `test/`, `node_modules/`, `tsconfig.json`, `esbuild.config.mjs`, `vitest.config.*`, `*.tsbuildinfo`, `*.map`, `fixtures/`, `docs/`, `*.vsix`.
-- **Packaging Check:** Running `vsce package --no-dependencies` inside `packages/vscode-extension/` must produce an archive `<= 3 MB`, verified with `vsce ls` to contain only `dist/extension.js`, `package.json`, `README.md`, `CHANGELOG.md`, `LICENSE`, `assets/icon.png` (`>= 128x128` PNG), `THIRD_PARTY_NOTICES.txt`, `package.nls.json`, `package.nls.pt-br.json`, `schemas/tzonebeautiful.schema.json`, and `schemas/tzonebeautiful.schema.pt-br.json`.
+- **Packaging Check:** Running `vsce package --no-dependencies` inside `packages/vscode-extension/` must produce an archive `<= 3 MB`, verified with `vsce ls` to contain only `dist/extension.js`, `package.json`, `README.md`, `CHANGELOG.md`, `LICENSE`, `assets/icon.png` (`>= 128x128` PNG), `THIRD_PARTY_NOTICES.txt`, `package.nls.json`, `package.nls.pt-br.json`, `l10n/bundle.l10n.pt-br.json`, `schemas/tzonebeautiful.schema.json`, and `schemas/tzonebeautiful.schema.pt-br.json`.
 
 ---
 

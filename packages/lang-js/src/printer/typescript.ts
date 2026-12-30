@@ -44,7 +44,6 @@ function printTsTypeMembers(
   }
 
   const dangling = printDanglingComments(containerNode, ctx);
-  const pad = ctx.config.bracketSpacing ? " " : "";
   const isMultiLine = hasSourceBreak || members.length > 3 || dangling.length > 0;
 
   if (isMultiLine) {

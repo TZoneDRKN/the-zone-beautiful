@@ -2,9 +2,8 @@
 
 This document tracks planned features and multi-language expansion waves beyond the current `0.3.0` release. All releases follow synchronized SemVer (`MAJOR.MINOR.PATCH` / `x.x.x`) across the monorepo packages, CLI, and VS Code extension.
 
-## Near-Term Formatting Enhancements (`0.3.0`)
+## Near-Term Formatting Enhancements
 
-- **Delivered:** opt-in import sorting (`sortImports`), see [the design](./designs/0.3.0-sort-imports.md).
 - **Configurable side-effect imports:** an option to let chosen `import \"./x\"` statements be sorted with the others.
 - **Enhanced Style Controls:** Evaluate additional community-requested layout refinements that uphold strict idempotency and intentional line-break preservation.
 
@@ -12,8 +11,7 @@ This document tracks planned features and multi-language expansion waves beyond 
 
 Each additional language plugin will integrate directly against `@the-zone-beautiful/core`'s `LanguagePlugin` contract without requiring external compiler or runtime binaries on end-user machines:
 
-### Wave 1 — Configuration & Preprocessor Formats
-- **JSON & JSONC (`@the-zone-beautiful/lang-json`):** Comment-preserving formatting via `jsonc-parser` (supporting `tsconfig.json`, `.vscode/settings.json`, multi-line arrays/objects under `"preserve" | "collapse" | "expand"`).
+### Wave 1 — Preprocessor Formats
 - **Indented Sass (`.sass`):** Indentation-sensitive Sass syntax alongside existing `.css` and `.scss`.
 
 ### Wave 2 — Zero-Runtime Polyglot Plugins (`web-tree-sitter` WASM / Pure JS)

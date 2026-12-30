@@ -251,7 +251,11 @@ export function printNodeCore(node: t.Node, ctx: JsPrintContext, file: t.File, p
     }
 
     case "TaggedTemplateExpression":
-      return concat([ctx.printNode(node.tag, node, "tag"), ctx.printNode(node.quasi, node, "quasi")]);
+      return concat([
+        ctx.printNode(node.tag, node, "tag"),
+        ctx.attachments.leading.has(node.quasi) ? hardline : "",
+        ctx.printNode(node.quasi, node, "quasi")
+      ]);
 
     case "MetaProperty":
       return `${node.meta.name}.${node.property.name}`;

@@ -28,7 +28,8 @@ function getChildNodes(node: t.Node): t.Node[] {
       for (const item of val) {
         if (item && typeof item === "object" && typeof (item as t.Node).type === "string") {
           const child = item as t.Node;
-          if (typeof child.start === "number" && typeof child.end === "number") {
+          // A stray `;` between statements is never printed, so it cannot own a comment.
+          if (typeof child.start === "number" && typeof child.end === "number" && child.type !== "EmptyStatement") {
             children.push(child);
           }
         }

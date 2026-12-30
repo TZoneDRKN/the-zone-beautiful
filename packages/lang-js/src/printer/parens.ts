@@ -254,7 +254,8 @@ export function needsParens(
       return true;
     }
     if (
-      node.type === "NumericLiteral" ||
+      // Only the dot of `1.toString()` would be read as part of the number.
+      (node.type === "NumericLiteral" && !parent.computed) ||
       node.type === "FunctionExpression" ||
       node.type === "ArrowFunctionExpression" ||
       node.type === "ClassExpression" ||

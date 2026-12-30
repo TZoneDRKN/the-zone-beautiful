@@ -97,6 +97,7 @@ const expectedFiles = [
   "THIRD_PARTY_NOTICES.txt",
   "assets/icon.png",
   "dist/extension.js",
+  "l10n/bundle.l10n.pt-br.json",
   "package.json",
   "package.nls.json",
   "package.nls.pt-br.json",

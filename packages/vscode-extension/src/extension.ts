@@ -122,14 +122,16 @@ export async function activate(context: vscode.ExtensionContext): Promise<void> 
         .get<boolean>("debugLogs", false);
     },
     (summary) => {
+      const showOutput = vscode.l10n.t("Show Output");
       void vscode.window
-        .showWarningMessage(`The Zone Beautiful skipped formatting (${summary}).`, "Show Output")
+        .showWarningMessage(vscode.l10n.t("The Zone Beautiful skipped formatting ({0}).", summary), showOutput)
         .then((choice) => {
-          if (choice === "Show Output") {
+          if (choice === showOutput) {
             outputChannel.show(true);
           }
         });
-    }
+    },
+    vscode.l10n.t("(Click to open OutputChannel)")
   );
   activeDiagnostics = diagnostics;
   diagnostics.logInfo(`The Zone Beautiful activated (v${getExtensionVersion()}).`);
@@ -197,10 +199,10 @@ export async function activate(context: vscode.ExtensionContext): Promise<void> 
     async () => {
       const choice = await vscode.window.showQuickPick(
         [
-          { label: "Workspace Settings", target: "workspace" as const },
-          { label: "Global User Settings", target: "global" as const }
+          { label: vscode.l10n.t("Workspace Settings"), target: "workspace" as const },
+          { label: vscode.l10n.t("Global User Settings"), target: "global" as const }
         ],
-        { placeHolder: "Where should The Zone Beautiful be set as the default formatter?" }
+        { placeHolder: vscode.l10n.t("Where should The Zone Beautiful be set as the default formatter?") }
       );
       if (!choice) {
         return;
@@ -216,7 +218,7 @@ export async function activate(context: vscode.ExtensionContext): Promise<void> 
         );
       });
       vscode.window.showInformationMessage(
-        `The Zone Beautiful set as default formatter (${choice.label}).`
+        vscode.l10n.t("The Zone Beautiful set as default formatter ({0}).", choice.label)
       );
     }
   );
@@ -230,18 +232,19 @@ export async function activate(context: vscode.ExtensionContext): Promise<void> 
         vscode.workspace.workspaceFolders?.[0];
       if (!folder) {
         vscode.window.showWarningMessage(
-          "Open a workspace folder before creating .tzonebeautiful.json."
+          vscode.l10n.t("Open a workspace folder before creating .tzonebeautiful.json.")
         );
         return;
       }
 
       const res = await createWorkspaceConfigFile(folder.uri.fsPath, async (existingPath) => {
+        const overwrite = vscode.l10n.t("Overwrite");
         const pick = await vscode.window.showWarningMessage(
-          `${existingPath} already exists. Overwrite it?`,
+          vscode.l10n.t("{0} already exists. Overwrite it?", existingPath),
           { modal: true },
-          "Overwrite"
+          overwrite
         );
-        return pick === "Overwrite";
+        return pick === overwrite;
       });
 
       if (res.written) {
@@ -265,7 +268,7 @@ export async function activate(context: vscode.ExtensionContext): Promise<void> 
         vscode.workspace.workspaceFolders?.[0];
       await quoteTracker.resetWorkspace(folder?.uri.fsPath);
       vscode.window.showInformationMessage(
-        "The Zone Beautiful: Learned quote preferences cleared for this workspace."
+        vscode.l10n.t("The Zone Beautiful: Learned quote preferences cleared for this workspace.")
       );
     }
   );

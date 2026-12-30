@@ -1,5 +1,18 @@
 # Changelog
 
+## 0.3.1
+
+- **`semicolons: "remove"` no longer changes what a class means** when a field is named `get`, `set` or `static` (optional or not): its `;` is kept. The same applies to interfaces and object types, including a property followed by a call signature such as `(): void`, which used to become a method. Fields named `in` or `instanceof` are no longer refused.
+- **Class members and empty `case`s:** a `;` opening a line no longer moves or drops the blank line before a comment on the next format, and a comment after `case 1:` stays on its line.
+- **Format Selection in tab-indented files** now counts each tab as `tabWidth` columns when wrapping.
+- **Portuguese**: the extension's notifications, pickers and status bar hint now follow the VS Code display language (`pt-br`). Formatter error details stay in English.
+- **HTML pages with text at the end of `<body>`** (such as `<body>Hello</body>`) are formatted instead of being refused, including ones with an omitted `</p>` or `</li>` before `</body>` or `</html>`.
+- **HTML is stable on a second save** in cases where it changed again: a tag that wraps its attributes inside a paragraph, double spaces in text, inline elements around blocks with `htmlElements: "expand"`, and broken elements in `ignore` whitespace mode. Multiple spaces within a line of text are now kept.
+- **HTML parser** (`parse5`) updated to version 8, which fixes a published denial-of-service flaw. Formatting output is unchanged.
+- **Stray `;`** no longer takes the comment written before it, so a `tzone-ignore` there is honored, and it leaves no blank line in an otherwise empty `case`.
+- **Comments before a `;`**, as in `debugger /* c */;`, no longer make the file be rejected.
+- **Second format** no longer changes the result when a comment sits between a tag and its template, or between a number and a `[` on the next line. A number read with `[ ]` is no longer wrapped in parentheses.
+
 ## 0.3.0
 
 - **Import sorting** (opt-in): `"sortImports": true` orders JavaScript and TypeScript imports, packages first and then project files, including the names inside `{ }`. Side-effect imports such as `import "./styles.css"` never move, comments travel with their import, and Format Selection never reorders code.

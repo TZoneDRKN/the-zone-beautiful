@@ -140,6 +140,19 @@ export function statementEndsWithSemicolon(node: t.Statement, ctx: JsPrintContex
   return statementNeedsSemicolon(node, ctx);
 }
 
+/** A keyword statement and its `;`, with the comments written between the two. */
+function endStatement(node: t.Statement, head: Doc, semi: Doc, ctx: JsPrintContext): Doc {
+  const comments = ctx.attachments.dangling.get(node) ?? [];
+  const block = comments.filter((c) => c.type === "CommentBlock");
+  const rest = comments.filter((c) => c.type === "CommentLine");
+  return concat([
+    head,
+    ...block.map((c) => [" ", printCommentNode(c, ctx)]),
+    semi,
+    ...rest.map((c) => [lineSuffix([" ", printCommentNode(c, ctx)]), breakParent])
+  ]);
+}
+
 /** Prints a run of imports in sorted order, keeping pinned and footer comments where they are. */
 function printSortedImports(
   run: readonly t.ImportDeclaration[],
@@ -151,8 +164,8 @@ function printSortedImports(
   const leading = ctx.attachments.leading.get(first) ?? [];
   for (let i = 0; i < pinned; i++) {
     const comment = leading[i]!;
-    const nextLine = leading[i + 1]?.loc?.start.line ?? first.loc?.start.line;
-    parts.push(printCommentNode(comment, ctx), hardline, ...blankLinesAfter(comment, nextLine, ctx));
+    const nextStart = leading[i + 1]?.start ?? first.start;
+    parts.push(printCommentNode(comment, ctx), hardline, ...blankLinesAfter(comment, nextStart, ctx));
   }
 
   const sorted = sortImportDeclarations(run);
@@ -195,8 +208,13 @@ function printSortedImports(
   return lastHasSemi || addSemi;
 }
 
+/** Stray `;` statements are never printed. */
+function isPrinted(stmt: t.Statement): boolean {
+  return stmt.type !== "EmptyStatement";
+}
+
 export function printStatementSequence(
-  stmts: readonly t.Statement[],
+  all: readonly t.Statement[],
   ctx: JsPrintContext,
   options?: {
     readonly containerStartLine?: number | undefined;
@@ -207,6 +225,7 @@ export function printStatementSequence(
     readonly isProgram?: boolean | undefined;
   }
 ): Doc[] {
+  const stmts = all.filter(isPrinted);
   const ignoreSpans = collectIgnoreRanges(ctx.comments, stmts, {
     start: options?.containerStartOffset,
     end: options?.containerEndOffset
@@ -214,7 +233,6 @@ export function printStatementSequence(
   const parts: Doc[] = [];
   let prevNode: t.Statement | undefined;
   let prevHasSemi = options?.initialPrevHasSemi ?? true;
-  let pendingBreakAfterSuppressed = false;
   let idx = 0;
 
   while (idx < stmts.length) {
@@ -231,10 +249,7 @@ export function printStatementSequence(
         if (gap > 1) {
           parts.push(hardline);
         }
-      } else if (pendingBreakAfterSuppressed) {
-        parts.push(hardline);
       }
-      pendingBreakAfterSuppressed = false;
 
       // Emit leading comments of firstNode if outside rawStart
       const sliceText = ctx.source.slice(rawStart, rawEnd);
@@ -273,27 +288,6 @@ export function printStatementSequence(
     const stmt = stmts[idx]!;
     idx++;
 
-    // Suppress redundant standalone EmptyStatement while preserving its attached comments
-    if (stmt.type === "EmptyStatement") {
-      const leading = ctx.attachments.leading.get(stmt);
-      const trailing = ctx.attachments.trailing.get(stmt);
-      const dangling = ctx.attachments.dangling.get(stmt);
-      for (const list of [leading, trailing, dangling]) {
-        if (list) {
-          for (const c of list) {
-            if (!ctx.tracker.hasPrinted(c.id)) {
-              if (parts.length > 0) {
-                parts.push(hardline);
-              }
-              parts.push(printCommentNode(c, ctx));
-              pendingBreakAfterSuppressed = true;
-            }
-          }
-        }
-      }
-      continue;
-    }
-
     const rawNodeStart = stmt.start ?? 0;
     const rawNodeEnd = stmt.end ?? rawNodeStart;
 
@@ -312,10 +306,7 @@ export function printStatementSequence(
         parts.push(hardline);
         const gap = getLeadingLineOffset(stmt, ctx) - getTrailingLineOffset(prevNode, ctx);
         parts.push(...Array<Doc>(Math.max(0, Math.min(gap - 1, ctx.config.maxBlankLines))).fill(hardline));
-      } else if (pendingBreakAfterSuppressed) {
-        parts.push(hardline);
       }
-      pendingBreakAfterSuppressed = false;
       prevHasSemi = printSortedImports(run, pinned, parts, ctx);
       prevNode = run.at(-1)!;
       continue;
@@ -328,10 +319,7 @@ export function printStatementSequence(
         if (gap > 1) {
           parts.push(hardline);
         }
-      } else if (pendingBreakAfterSuppressed) {
-        parts.push(hardline);
       }
-      pendingBreakAfterSuppressed = false;
       const leading = ctx.attachments.leading.get(stmt) ?? [];
       for (const c of leading) {
         if (!ctx.tracker.hasPrinted(c.id)) {
@@ -361,10 +349,7 @@ export function printStatementSequence(
     );
 
     if (!prevNode) {
-      if (pendingBreakAfterSuppressed) {
-        parts.push(hardline);
-        pendingBreakAfterSuppressed = false;
-      } else if (
+      if (
         !options?.isProgram &&
         ctx.config.preserveEdgeBlankLines &&
         options?.containerStartLine !== undefined
@@ -375,7 +360,6 @@ export function printStatementSequence(
         }
       }
     } else {
-      pendingBreakAfterSuppressed = false;
       parts.push(hardline);
       const gap = getLeadingLineOffset(stmt, ctx) - getTrailingLineOffset(prevNode, ctx);
       if (gap > 1) {
@@ -446,7 +430,7 @@ export function printProgram(program: t.Program, ctx: JsPrintContext): Doc {
 
   if (lastDirective && bodyDocs.length > 0) {
     parts.push(hardline);
-    const firstStmt = program.body[0];
+    const firstStmt = program.body.find(isPrinted);
     if (firstStmt) {
       const gap = getLeadingLineOffset(firstStmt, ctx) - getTrailingLineOffset(lastDirective, ctx);
       if (gap > 1 && ctx.config.maxBlankLines > 0) {
@@ -489,7 +473,7 @@ export function printBlockStatement(block: t.BlockStatement, ctx: JsPrintContext
 
   if (lastDirective && bodyDocs.length > 0) {
     innerParts.push(hardline);
-    const firstStmt = block.body[0];
+    const firstStmt = block.body.find(isPrinted);
     if (firstStmt) {
       const gap = getLeadingLineOffset(firstStmt, ctx) - getTrailingLineOffset(lastDirective, ctx);
       if (gap > 1 && ctx.config.maxBlankLines > 0) {
@@ -768,16 +752,13 @@ function printSingleStatement(
     }
 
     case "BreakStatement":
-      return concat([stmt.label ? ["break ", ctx.printNode(stmt.label, stmt)] : "break", semi]);
+      return endStatement(stmt, stmt.label ? ["break ", ctx.printNode(stmt.label, stmt)] : "break", semi, ctx);
 
     case "ContinueStatement":
-      return concat([
-        stmt.label ? ["continue ", ctx.printNode(stmt.label, stmt)] : "continue",
-        semi
-      ]);
+      return endStatement(stmt, stmt.label ? ["continue ", ctx.printNode(stmt.label, stmt)] : "continue", semi, ctx);
 
     case "DebuggerStatement":
-      return concat(["debugger", semi]);
+      return endStatement(stmt, "debugger", semi, ctx);
 
     case "EmptyStatement":
       return ";";
@@ -826,7 +807,7 @@ function printSingleStatement(
       ]);
 
     case "DoWhileStatement":
-      return concat([
+      return endStatement(stmt, concat([
         "do",
         printBodyWithBraces(stmt.body, ctx),
         stmt.body.type !== "BlockStatement" ||
@@ -837,9 +818,8 @@ function printSingleStatement(
         "while (",
         ctx.printNode(stmt.test, stmt, "test"),
         lineSuffixBoundary,
-        ")",
-        semi
-      ]);
+        ")"
+      ]), semi, ctx);
 
     case "ForStatement": {
       const dangling = ctx.attachments.dangling.get(stmt) ?? [];
@@ -944,16 +924,15 @@ function printSingleStatement(
     case "SwitchStatement": {
       const cases = stmt.cases.map((c) => {
         const header: Doc = c.test ? ["case ", ctx.printNode(c.test, c), ":"] : "default:";
-        const body =
-          c.consequent.length > 0
-            ? indent([
-                hardline,
-                ...printStatementSequence(c.consequent, ctx, {
-                  containerStartOffset: c.start,
-                  containerEndOffset: c.end
-                })
-              ])
-            : "";
+        const body = c.consequent.some(isPrinted)
+          ? indent([
+              hardline,
+              ...printStatementSequence(c.consequent, ctx, {
+                containerStartOffset: c.start,
+                containerEndOffset: c.end
+              })
+            ])
+          : "";
         return withComments(c, concat([header, body]), ctx);
       });
       const danglingComments = ctx.attachments.dangling.get(stmt);
@@ -1353,7 +1332,10 @@ export function printClassLike(
 
     const memberCoreDoc = ctx.printClassMemberCore(member, body);
     const firstChar = extractFirstDocChar(memberCoreDoc);
-    const needsSemi = !prevHasSemi && (firstChar === "[" || firstChar === "*");
+    // `[`, `*`, `in` and `instanceof` would continue the line above.
+    const isOperatorName =
+      firstChar === "i" && "key" in member && member.key.type === "Identifier" && /^in(stanceof)?$/.test(member.key.name);
+    const needsSemi = !prevHasSemi && (firstChar === "[" || firstChar === "*" || isOperatorName);
     memberParts.push(withComments(member, needsSemi ? [";", memberCoreDoc] : memberCoreDoc, ctx));
 
     prevMember = member;

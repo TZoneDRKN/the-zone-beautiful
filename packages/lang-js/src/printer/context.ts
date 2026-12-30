@@ -51,11 +51,12 @@ export function printCommentNode(comment: AttachedComment, ctx: JsPrintContext):
 /** The blank lines written between a comment and what follows it, within `maxBlankLines`. */
 export function blankLinesAfter(
   comment: AttachedComment,
-  nextLine: number | undefined,
+  nextStart: number | null | undefined,
   ctx: JsPrintContext
 ): Doc[] {
-  const gap = comment.loc && nextLine !== undefined ? nextLine - comment.loc.end.line : 0;
-  return Array<Doc>(Math.max(0, Math.min(gap - 1, ctx.config.maxBlankLines))).fill(hardline);
+  const between = ctx.source.slice(comment.end ?? 0, nextStart ?? 0).split("\n").slice(1, -1);
+  const blank = between.filter((text) => text.trim() === "").length;
+  return Array<Doc>(Math.min(blank, ctx.config.maxBlankLines)).fill(hardline);
 }
 
 export function withComments(
@@ -83,7 +84,7 @@ export function withComments(
     for (let i = 0; i < leading.length; i++) {
       const c = leading[i]!;
       parts.push(printCommentNode(c, ctx));
-      const blankLines = blankLinesAfter(c, leading[i + 1]?.loc?.start.line ?? node.loc?.start.line, ctx);
+      const blankLines = blankLinesAfter(c, leading[i + 1]?.start ?? node.start, ctx);
       if (c.type === "CommentLine") {
         parts.push(hardline, ...blankLines);
       } else {
@@ -150,11 +151,32 @@ export function formatStringLiteral(
   return formatJsStringLiteral(raw, value, quoteMode);
 }
 
+/** Separators and comments, then the `(` or `<` that opens a call signature. */
+const CALL_SIGNATURE_AHEAD = /(?:[\s;,]|\/\/[^\n]*\n|\/\*[\s\S]*?\*\/)*[(<]/y;
+
 export function statementNeedsSemicolon(
   node: t.Statement | t.ClassProperty | t.ClassPrivateProperty | t.ClassAccessorProperty | t.TSDeclareMethod | t.TSPropertySignature | t.TSMethodSignature | t.TSIndexSignature | t.TSCallSignatureDeclaration | t.TSConstructSignatureDeclaration,
   ctx: JsPrintContext
 ): boolean {
   const mode = ctx.config.semicolons;
+  // Without its `;`, a bare `get`, `set` or `static` member would claim the one below it.
+  if (
+    (node.type === "ClassProperty" || node.type === "TSPropertySignature") &&
+    !node.computed &&
+    node.key.type === "Identifier" &&
+    /^(get|set|static)$/.test(node.key.name) &&
+    !("value" in node && node.value) &&
+    !node.typeAnnotation
+  ) {
+    return true;
+  }
+  // Likewise `a` above `(): void` would read as the method `a(): void`.
+  if (node.type === "TSPropertySignature" && !node.typeAnnotation) {
+    CALL_SIGNATURE_AHEAD.lastIndex = node.end ?? 0;
+    if (CALL_SIGNATURE_AHEAD.test(ctx.source)) {
+      return true;
+    }
+  }
   if (mode === "insert") {
     return true;
   }

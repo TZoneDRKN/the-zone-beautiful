@@ -1,0 +1,13 @@
+{
+  "Show Output": "Mostrar saída",
+  "The Zone Beautiful skipped formatting ({0}).": "O The Zone Beautiful não formatou o arquivo ({0}).",
+  "(Click to open OutputChannel)": "(Clique para ver os detalhes)",
+  "Workspace Settings": "Configurações do workspace",
+  "Global User Settings": "Configurações globais do usuário",
+  "Where should The Zone Beautiful be set as the default formatter?": "Onde definir o The Zone Beautiful como formatador padrão?",
+  "The Zone Beautiful set as default formatter ({0}).": "The Zone Beautiful definido como formatador padrão ({0}).",
+  "Open a workspace folder before creating .tzonebeautiful.json.": "Abra uma pasta antes de criar o .tzonebeautiful.json.",
+  "Overwrite": "Substituir",
+  "{0} already exists. Overwrite it?": "{0} já existe. Substituir?",
+  "The Zone Beautiful: Learned quote preferences cleared for this workspace.": "The Zone Beautiful: preferências de aspas aprendidas neste workspace foram apagadas."
+}
