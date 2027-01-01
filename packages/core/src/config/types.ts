@@ -64,6 +64,8 @@ export interface ZoneBeautifulConfig {
   preserveEdgeBlankLines: boolean;
   /** Sorts JS/TS imports. Off by default because it changes the order modules are evaluated in. */
   sortImports: boolean;
+  /** With `sortImports`, lets packages be sorted past style imports. */
+  sortImportsPastStyles: boolean;
   trimTrailingWhitespace: boolean;
   insertFinalNewline: boolean;
   lineBreaks: LineBreaksConfig;

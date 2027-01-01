@@ -54,6 +54,7 @@ const FORMATTING_OPTION_KEYS = new Set([
   "maxBlankLines",
   "preserveEdgeBlankLines",
   "sortImports",
+  "sortImportsPastStyles",
   "trimTrailingWhitespace",
   "insertFinalNewline",
   "lineBreaks"
@@ -186,6 +187,9 @@ export function validatePartialFormattingOptions(
         break;
       case "sortImports":
         out.sortImports = assertBoolean(val, key);
+        break;
+      case "sortImportsPastStyles":
+        out.sortImportsPastStyles = assertBoolean(val, key);
         break;
       case "trimTrailingWhitespace":
         out.trimTrailingWhitespace = assertBoolean(val, key);

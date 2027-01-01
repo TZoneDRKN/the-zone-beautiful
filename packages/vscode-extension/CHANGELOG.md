@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.4.0
+
+- **`sortImportsPastStyles`** (off by default): with `sortImports`, packages are sorted past style imports such as `import "./x.css"`. Your own files never cross them, and styles keep their order.
+
 ## 0.3.2
 
 - **HTML tags are never silently deleted**: a tag the parser ignores where it stands (a repeated `<body>`, a `<caption>` inside a `<div>`) now makes the file be left as it is, with a message naming the tag.

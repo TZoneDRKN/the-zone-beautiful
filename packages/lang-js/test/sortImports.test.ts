@@ -237,3 +237,73 @@ describe("blank lines after a comment", () => {
     );
   });
 });
+
+describe("sortImportsPastStyles", () => {
+  const past = { sortImportsPastStyles: true };
+
+  it("does nothing by default", async () => {
+    const source = lines('import b from "./b";', 'import "./styles.css";', 'import React from "react";');
+    expect(await format(source)).toBe(source);
+  });
+
+  it("does nothing without sortImports", async () => {
+    const source = lines('import b from "./b";', 'import "./styles.css";', 'import React from "react";');
+    expect(await format(source, { ...past, sortImports: false })).toBe(source);
+  });
+
+  it("sorts packages past styles and keeps project files on their side", async () => {
+    const source = lines(
+      'import z from "./z";',
+      'import y from "./y";',
+      'import "./global.css";',
+      'import Zed from "./Zed";',
+      'import Abc from "./Abc";',
+      'import React from "react";'
+    );
+    expect(await format(source, past)).toBe(
+      lines(
+        'import React from "react";',
+        "",
+        'import y from "./y";',
+        'import z from "./z";',
+        'import "./global.css";',
+        'import Abc from "./Abc";',
+        'import Zed from "./Zed";'
+      )
+    );
+  });
+
+  it("keeps the order of styles, including those from packages and other style languages", async () => {
+    const source = lines(
+      '// theme',
+      'import "./theme.scss";',
+      'import "bootstrap/dist/css/bootstrap.css";',
+      'import "./a.less";',
+      'import "./b.sass";',
+      'import a from "a";'
+    );
+    expect(await format(source, past)).toBe(
+      lines(
+        'import a from "a";',
+        "",
+        "// theme",
+        'import "./theme.scss";',
+        'import "bootstrap/dist/css/bootstrap.css";',
+        'import "./a.less";',
+        'import "./b.sass";'
+      )
+    );
+  });
+
+  it("leaves other side-effect imports and ignored styles as barriers", async () => {
+    const source = lines(
+      'import b from "b";',
+      'import "reflect-metadata";',
+      'import a from "a";',
+      "// tzone-ignore",
+      'import "./kept.css";',
+      'import c from "c";'
+    );
+    expect(await format(source, past)).toBe(source);
+  });
+});

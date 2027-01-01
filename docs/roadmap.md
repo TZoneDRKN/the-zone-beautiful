@@ -1,10 +1,9 @@
 # Roadmap: `the-zone-beautiful`
 
-This document tracks planned features and multi-language expansion waves beyond the current `0.3.0` release. All releases follow synchronized SemVer (`MAJOR.MINOR.PATCH` / `x.x.x`) across the monorepo packages, CLI, and VS Code extension.
+This document tracks planned features and multi-language expansion waves beyond the current `0.4.0` release. All releases follow synchronized SemVer (`MAJOR.MINOR.PATCH` / `x.x.x`) across the monorepo packages, CLI, and VS Code extension.
 
 ## Near-Term Formatting Enhancements
 
-- **Configurable side-effect imports:** an option to let chosen `import \"./x\"` statements be sorted with the others.
 - **Enhanced Style Controls:** Evaluate additional community-requested layout refinements that uphold strict idempotency and intentional line-break preservation.
 
 ## Multi-Language Expansion (V2+ Waves)

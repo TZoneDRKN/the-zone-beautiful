@@ -154,6 +154,11 @@
           "default": false,
           "description": "true ordena os imports de JavaScript e TypeScript: primeiro pacotes, depois arquivos do projeto. Imports sem nomes, como import './x.css', não saem do lugar. Padrão: false."
         },
+        "sortImportsPastStyles": {
+          "type": "boolean",
+          "default": false,
+          "description": "Com sortImports, true permite ordenar pacotes passando por imports de estilo, como import './x.css'. Arquivos do projeto não passam por eles, e os estilos mantêm a ordem. Padrão: false."
+        },
         "tabWidth": {
           "type": "integer",
           "minimum": 1,
@@ -374,6 +379,9 @@
     },
     "sortImports": {
       "$ref": "#/definitions/formattingOptions/properties/sortImports"
+    },
+    "sortImportsPastStyles": {
+      "$ref": "#/definitions/formattingOptions/properties/sortImportsPastStyles"
     },
     "tabWidth": {
       "$ref": "#/definitions/formattingOptions/properties/tabWidth"

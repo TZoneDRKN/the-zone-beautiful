@@ -6,6 +6,13 @@ import type { JsPrintContext } from "./context.js";
 /** Imports of the project itself: relative and absolute paths, `#` subpaths and the `@/` and `~/` aliases. */
 const PROJECT_IMPORT = /^(?:\.|\/|#|@\/|~\/)/;
 
+const STYLE_PATH = /\.(?:css|scss|sass|less)$/i;
+
+/** A style sheet imported for its effect, such as `import "./x.css"`. */
+function isStyleImport(node: t.ImportDeclaration): boolean {
+  return node.specifiers.length === 0 && STYLE_PATH.test(node.source.value);
+}
+
 /** Comments that apply to the whole file or to a range of lines, so they cannot follow one import. */
 const PINNED_COMMENT =
   /^\/\s*<(?:reference|amd)|@(?:ts-check|ts-nocheck|license|preserve|copyright|flow|jsx\w*|jest-environment|vitest-environment|fileoverview)\b|^\s*eslint-(?:disable|enable)(?!-next-line|-line)\b|copyright|SPDX-License-Identifier/i;
@@ -13,7 +20,11 @@ const NEXT_LINE_DIRECTIVE = /@ts-ignore|@ts-expect-error|-next-line/;
 
 /** An import with no bindings (`import "x"`) runs code for its effect, so its position is part of the program. */
 export function isSortableImport(stmt: t.Statement, ctx: JsPrintContext): stmt is t.ImportDeclaration {
-  return stmt.type === "ImportDeclaration" && stmt.specifiers.length > 0 && !isNodeIgnored(stmt, ctx.attachments);
+  return (
+    stmt.type === "ImportDeclaration" &&
+    (stmt.specifiers.length > 0 || (ctx.config.sortImportsPastStyles && isStyleImport(stmt))) &&
+    !isNodeIgnored(stmt, ctx.attachments)
+  );
 }
 
 /** How many of the leading comments stay where they are instead of moving with the import. */
@@ -41,7 +52,8 @@ export function pinnedCommentCount(node: t.ImportDeclaration, ctx: JsPrintContex
 }
 
 export function importGroup(node: t.ImportDeclaration): number {
-  return PROJECT_IMPORT.test(node.source.value) ? 1 : 0;
+  // A style sheet from a package stays with the project's, so that styles keep their order.
+  return isStyleImport(node) || PROJECT_IMPORT.test(node.source.value) ? 1 : 0;
 }
 
 // Plain code-unit order, ignoring case first: the result must not depend on the machine's locale.
@@ -54,10 +66,23 @@ function compareText(a: string, b: string): number {
   return a === b ? 0 : a < b ? -1 : 1;
 }
 
+const byPath = (a: t.ImportDeclaration, b: t.ImportDeclaration): number =>
+  compareText(a.source.value, b.source.value);
+
 export function sortImportDeclarations(imports: readonly t.ImportDeclaration[]): t.ImportDeclaration[] {
-  return [...imports].sort(
-    (a, b) => importGroup(a) - importGroup(b) || compareText(a.source.value, b.source.value)
-  );
+  const sorted = imports.filter((node) => importGroup(node) === 0).sort(byPath);
+  // Style imports hold their order, and no project import crosses one: that could change which CSS wins.
+  let between: t.ImportDeclaration[] = [];
+  for (const node of imports) {
+    if (isStyleImport(node)) {
+      sorted.push(...between.sort(byPath), node);
+      between = [];
+    } else if (importGroup(node) === 1) {
+      between.push(node);
+    }
+  }
+  sorted.push(...between.sort(byPath));
+  return sorted;
 }
 
 export function sortImportSpecifiers(specifiers: readonly t.ImportSpecifier[]): t.ImportSpecifier[] {

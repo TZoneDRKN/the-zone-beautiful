@@ -452,6 +452,8 @@ export interface ZoneBeautifulConfig {
   preserveEdgeBlankLines: boolean;
   /** Sorts JS/TS imports. Off by default because it changes the order modules are evaluated in. */
   sortImports: boolean;
+  /** With `sortImports`, lets packages be sorted past style imports. */
+  sortImportsPastStyles: boolean;
   trimTrailingWhitespace: boolean;
   insertFinalNewline: boolean;
   lineBreaks: LineBreaksConfig;
@@ -533,7 +535,7 @@ Babel's built-in `attachComment: true` attaches the same comment to both the pre
 
 ### 4.4 AST-to-Doc Printing Rules & Key Edge Cases
 
-Import sorting (`sortImports`) and its barriers are specified in [designs/0.3.0-sort-imports.md](./designs/0.3.0-sort-imports.md). Blank lines between a comment and the code below it are kept, within `maxBlankLines`.
+Import sorting (`sortImports`) and its barriers are specified in [designs/0.3.0-sort-imports.md](./designs/0.3.0-sort-imports.md), and `sortImportsPastStyles` in [designs/0.4.0-sort-imports-past-styles.md](./designs/0.4.0-sort-imports-past-styles.md). Blank lines between a comment and the code below it are kept, within `maxBlankLines`.
 
 #### A. JSX Elements, Attributes & `returnParentheses`
 Walking the motivating PRD fixture:

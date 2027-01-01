@@ -65,6 +65,7 @@
   "config.htmlWhitespaceSensitivity.ignore": "Quebra linhas livremente; os espaços na página podem mudar",
   "config.maxBlankLines": "Máximo de linhas em branco seguidas. Padrão: 1.",
   "config.sortImports": "true ordena os imports de JavaScript e TypeScript: primeiro pacotes, depois arquivos do projeto. Imports sem nomes, como import './x.css', não saem do lugar. Padrão: false.",
+  "config.sortImportsPastStyles": "Com sortImports, true permite ordenar pacotes passando por imports de estilo, como import './x.css'. Arquivos do projeto não passam por eles, e os estilos mantêm a ordem. Padrão: false.",
   "config.preserveEdgeBlankLines": "true mantém uma linha em branco logo depois de { ou logo antes de }. Padrão: false.",
   "config.trimTrailingWhitespace": "Remove espaços no fim das linhas, sem mexer em textos como template strings. Padrão: true.",
   "config.insertFinalNewline": "Termina o arquivo com uma quebra de linha. Padrão: true.",

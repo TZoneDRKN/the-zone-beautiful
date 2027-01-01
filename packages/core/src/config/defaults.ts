@@ -39,6 +39,7 @@ export const BUILT_IN_DEFAULTS: Readonly<ResolvedConfig> = {
   maxBlankLines: 1,
   preserveEdgeBlankLines: false,
   sortImports: false,
+  sortImportsPastStyles: false,
   trimTrailingWhitespace: true,
   insertFinalNewline: true,
   lineBreaks: { ...DEFAULT_LINE_BREAKS }

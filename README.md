@@ -10,7 +10,7 @@
 
 [![CI](https://github.com/TZoneDRKN/the-zone-beautiful/actions/workflows/ci.yml/badge.svg)](https://github.com/TZoneDRKN/the-zone-beautiful/actions/workflows/ci.yml)
 [![VS Code Marketplace](https://img.shields.io/visual-studio-marketplace/v/TZoneDRKN.the-zone-beautiful?label=VS%20Code%20Marketplace&color=0F0F12)](https://marketplace.visualstudio.com/items?itemName=TZoneDRKN.the-zone-beautiful)
-[![Version](https://img.shields.io/badge/version-0.3.2-0F0F12)](./packages/vscode-extension/CHANGELOG.md)
+[![Version](https://img.shields.io/badge/version-0.4.0-0F0F12)](./packages/vscode-extension/CHANGELOG.md)
 [![Node](https://img.shields.io/badge/node-%3E%3D20.19-0F0F12)](./package.json)
 [![License: MIT](https://img.shields.io/badge/license-MIT-C8102E)](./LICENSE)
 
@@ -53,7 +53,7 @@ const service = {
 - **12 Per-Construct Line Break Modes (`lineBreaks.*`):** Independently set `"preserve"`, `"collapse"`, or `"expand"` for objects, arrays, imports, exports, parameters, arguments, chains, ternaries, JSX attributes/children, HTML attributes, and CSS rules.
 - **Smart & Context-Aware Quoting:** Separate `quotes` (JS/TS/CSS/SCSS), `jsxQuotes` (JSX attributes), and `htmlQuotes` (HTML attributes) with fewest-escapes preservation and `"auto"` detection (`autoQuoteMode`: `"file"` | `"project-majority"` | `"project-follow"`).
 - **Rich Syntactic Options:** `tabWidth` (`1..16`), `useTabs`, `printWidth`, `maxBlankLines`, `quoteProps`, `operatorPosition`, `semicolons`, `trailingComma`, `arrowParens`, `alignObjectProperties`, `placeOpenBraceOnNewLine`, and `returnParentheses`, all customizable per glob via `overrides`.
-- **Opt-in Import Sorting:** `sortImports` orders JS/TS imports, packages before project files, without ever moving side-effect imports such as `import "./styles.css"`.
+- **Opt-in Import Sorting:** `sortImports` orders JS/TS imports, packages before project files, without moving side-effect imports such as `import "./styles.css"`. With `sortImportsPastStyles`, packages are sorted past style imports while your own files stay on their side of them.
 
 ## Architecture & Engineering Highlights
 
@@ -113,7 +113,7 @@ code --install-extension TZoneDRKN.the-zone-beautiful
 To install a locally built `.vsix` after `npm run build` and `npm run audit:release`:
 
 ```bash
-code --install-extension packages/vscode-extension/the-zone-beautiful-0.3.2.vsix --force
+code --install-extension packages/vscode-extension/the-zone-beautiful-0.4.0.vsix --force
 ```
 
 ## Configuration Example

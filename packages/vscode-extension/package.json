@@ -2,7 +2,7 @@
   "name": "the-zone-beautiful",
   "displayName": "The Zone Beautiful",
   "description": "Independent, Prettier-free multi-language code formatter preserving intentional manual line breaks.",
-  "version": "0.3.2",
+  "version": "0.4.0",
   "publisher": "TZoneDRKN",
   "license": "MIT",
   "repository": {
@@ -306,6 +306,11 @@
           "type": "boolean",
           "default": false,
           "description": "%config.sortImports%"
+        },
+        "theZoneBeautiful.sortImportsPastStyles": {
+          "type": "boolean",
+          "default": false,
+          "description": "%config.sortImportsPastStyles%"
         },
         "theZoneBeautiful.preserveEdgeBlankLines": {
           "type": "boolean",
