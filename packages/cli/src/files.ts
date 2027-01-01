@@ -10,7 +10,8 @@ export interface DiscoverTargetFilesResult {
   readonly missing: string[];
 }
 
-// Dot files are formatted too; version-control data, dependencies, build output and Yarn's generated files are not.
+// Dot files are formatted too; version-control data, dependencies (including Python environments), build output
+// and Yarn's generated files are not.
 const GLOB_OPTIONS = {
   onlyFiles: true,
   absolute: true,
@@ -22,7 +23,9 @@ const GLOB_OPTIONS = {
     "**/.svn/**",
     "**/dist/**",
     "**/.yarn/**",
-    "**/.pnp.*"
+    "**/.pnp.*",
+    "**/.venv/**",
+    "**/site-packages/**"
   ]
 };
 

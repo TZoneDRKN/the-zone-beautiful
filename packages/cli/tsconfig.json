@@ -9,6 +9,7 @@
     { "path": "../core" },
     { "path": "../lang-js" },
     { "path": "../lang-web" },
-    { "path": "../lang-json" }
+    { "path": "../lang-json" },
+    { "path": "../lang-python" }
   ]
 }

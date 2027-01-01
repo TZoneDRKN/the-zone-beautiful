@@ -1,4 +1,6 @@
+import { existsSync } from "node:fs";
 import { access, readFile, writeFile } from "node:fs/promises";
+import { createRequire } from "node:module";
 import { dirname, isAbsolute, relative, resolve } from "node:path";
 import {
   ConfigLoader,
@@ -12,6 +14,7 @@ import {
 } from "@the-zone-beautiful/core";
 import { jsLanguagePlugin } from "@the-zone-beautiful/lang-js";
 import { jsonLanguagePlugins } from "@the-zone-beautiful/lang-json";
+import { createPythonPlugin, type PythonWasm } from "@the-zone-beautiful/lang-python";
 import { webLanguagePlugins } from "@the-zone-beautiful/lang-web";
 import { formatHelpText, parseCliArgs } from "./args.js";
 import {
@@ -37,9 +40,24 @@ function getCliVersion(): string {
   return typeof __CLI_VERSION__ !== "undefined" ? __CLI_VERSION__ : "0.0.0-dev";
 }
 
+// The bundle ships the parser files beside itself; from source they come from node_modules.
+async function loadPythonWasm(): Promise<PythonWasm> {
+  const require = createRequire(import.meta.url);
+  const read = (packageName: string, file: string): Promise<Buffer> => {
+    const beside = new URL(file, import.meta.url);
+    return readFile(existsSync(beside) ? beside : require.resolve(`${packageName}/${file}`));
+  };
+  const [runtime, grammar] = await Promise.all([
+    read("web-tree-sitter", "web-tree-sitter.wasm"),
+    read("tree-sitter-python", "tree-sitter-python.wasm")
+  ]);
+  return { runtime, grammar };
+}
+
 export function createCliRegistry(): FormatterRegistry {
   const registry = new FormatterRegistry();
   registry.register(jsLanguagePlugin);
+  registry.register(createPythonPlugin(loadPythonWasm));
   for (const plugin of webLanguagePlugins) {
     registry.register(plugin);
   }

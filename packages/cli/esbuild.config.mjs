@@ -1,4 +1,6 @@
 import { execFileSync } from "node:child_process";
+import { copyFileSync } from "node:fs";
+import { createRequire } from "node:module";
 import { readFileSync } from "node:fs";
 import { dirname, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
@@ -33,3 +35,11 @@ await build({
     ].join("\n")
   }
 });
+
+const require = createRequire(import.meta.url);
+for (const [packageName, file] of [
+  ["web-tree-sitter", "web-tree-sitter.wasm"],
+  ["tree-sitter-python", "tree-sitter-python.wasm"]
+]) {
+  copyFileSync(require.resolve(`${packageName}/${file}`), resolve(here, "dist", file));
+}

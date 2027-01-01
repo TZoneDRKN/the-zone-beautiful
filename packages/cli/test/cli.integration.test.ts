@@ -121,6 +121,17 @@ describe("Bundled CLI process-spawn integration tests", () => {
     expect(stdinFollow.stdout).toBe("const k = 'v';\n");
   }, 30_000);
 
+  it("formats a Python file with the bundled parser", () => {
+    const dir = makeTempDir();
+    const filePath = join(dir, "a.py");
+    writeFileSync(filePath, "x=1\n", "utf8");
+
+    const write = runBin(["--write", "."], dir);
+    expect(write.stderr).toBe("");
+    expect(write.status).toBe(0);
+    expect(readFileSync(filePath, "utf8")).toBe("x = 1\n");
+  }, 30_000);
+
   it("fails on a missing path and still lists unformatted files next to a parse error", () => {
     const dir = makeTempDir();
     writeFileSync(join(dir, "dirty.js"), "const a=1\n", "utf8");

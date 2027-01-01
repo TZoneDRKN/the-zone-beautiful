@@ -6,6 +6,7 @@ import { FormatterRegistry, IgnoreResolver } from "@the-zone-beautiful/core";
 import { jsLanguagePlugin } from "@the-zone-beautiful/lang-js";
 import { webLanguagePlugins } from "@the-zone-beautiful/lang-web";
 import { jsonLanguagePlugins } from "@the-zone-beautiful/lang-json";
+import { createPythonPlugin } from "@the-zone-beautiful/lang-python";
 import { discoverTargetFiles } from "../src/files.js";
 
 const tempDirs: string[] = [];
@@ -64,6 +65,21 @@ describe("CLI file discovery & nested ignore resolution", () => {
     // Windows backslash input normalization
     const byWinGlob = await discoverTargetFiles(["src\\**\\*.tsx"], dir, registry, ignoreResolver);
     expect(byWinGlob.files).toEqual([resolve(dir, "src", "app.tsx")]);
+  });
+
+  it("skips Python virtual environments and installed packages", async () => {
+    const dir = makeTempDir();
+    for (const folder of [".venv", "env/Lib/site-packages"]) {
+      mkdirSync(join(dir, folder), { recursive: true });
+    }
+    for (const file of ["a.py", ".venv/b.py", "env/Lib/site-packages/c.py"]) {
+      writeFileSync(join(dir, file), "x = 1\n", "utf8");
+    }
+    const registry = createRegistry();
+    registry.register(createPythonPlugin(() => Promise.reject(new Error("discovery never loads the parser"))));
+
+    const result = await discoverTargetFiles(["."], dir, registry, new IgnoreResolver());
+    expect(result.files).toEqual([resolve(dir, "a.py")]);
   });
 
   it("reports explicit unsupported files in unsupportedExplicit", async () => {
