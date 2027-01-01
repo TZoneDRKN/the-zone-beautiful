@@ -1,4 +1,5 @@
 import { concat, verbatim, type Doc, type FormatContext } from "@the-zone-beautiful/core";
+import { blankLinesBefore } from "./blankLines.js";
 import type { PythonAst } from "./parser.js";
 import { layoutStatement } from "./continuation.js";
 import { gapBetween } from "./spacing.js";
@@ -11,9 +12,14 @@ export function printPythonToDoc(ast: PythonAst, ctx: FormatContext): { doc: Doc
   const blank = (count: number): string[] => Array<string>(Math.min(count, maxBlankLines)).fill("");
   const out: string[] = [];
   let printedCommentCount = 0;
+  const options = { maxBlankLines, preserveEdgeBlankLines, isStubFile: /\.pyi$/i.test(ctx.filePath ?? "") };
 
   ast.items.forEach((item, index) => {
-    out.push(...(index > 0 || preserveEdgeBlankLines ? blank(item.blankBefore) : []));
+    if (index > 0) {
+      out.push(...Array<string>(blankLinesBefore(ast.items, index, options)).fill(""));
+    } else if (preserveEdgeBlankLines) {
+      out.push(...blank(item.blankBefore));
+    }
     const base = unit.repeat(item.depth);
     const texts = layoutStatement(item, base, unit, (prev, next) =>
       gapBetween(prev, next, source.slice(prev.end, next.start))

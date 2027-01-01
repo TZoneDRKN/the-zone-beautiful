@@ -26,6 +26,10 @@ export interface PhysicalLine {
 /** A statement with its continuation lines, or a comment on its own line. */
 export interface LogicalLine {
   isComment: boolean;
+  definition: "function" | "class" | null;
+  isDecorator: boolean;
+  /** A one-line definition whose body is `...`. */
+  isStub: boolean;
   depth: number;
   blankBefore: number;
   lines: PhysicalLine[];
@@ -135,6 +139,15 @@ function columns(indent: string): [number, number] {
   return [wide, narrow];
 }
 
+function classify(item: LogicalLine): void {
+  const code = item.lines.flatMap((line) => line.tokens).filter((token) => token.type !== "comment");
+  const keyword = code[0]?.type === "async" ? code[1]?.type : code[0]?.type;
+  item.definition = keyword === "def" ? "function" : keyword === "class" ? "class" : null;
+  item.isDecorator = code[0]?.type === "@" && code[0].parent === "decorator";
+  item.isStub =
+    item.definition !== null && item.lines.length === 1 && code.at(-2)?.type === ":" && code.at(-1)?.type === "ellipsis";
+}
+
 function buildItems(source: string, tokens: readonly Leaf[]): { items: LogicalLine[]; blankAfter: number } {
   const items: LogicalLine[] = [];
   const treeDepth: number[] = [];
@@ -161,7 +174,15 @@ function buildItems(source: string, tokens: readonly Leaf[]): { items: LogicalLi
       if (previous !== undefined && (open > 0 || previous.type === "line_continuation")) {
         items.at(-1)!.lines.push({ indent, blankBefore, tokens: [token] });
       } else {
-        items.push({ isComment: token.type === "comment", depth: 0, blankBefore, lines: [{ indent, blankBefore: 0, tokens: [token] }] });
+        items.push({
+          isComment: token.type === "comment",
+          definition: null,
+          isDecorator: false,
+          isStub: false,
+          depth: 0,
+          blankBefore,
+          lines: [{ indent, blankBefore: 0, tokens: [token] }]
+        });
         treeDepth.push(token.blocks);
       }
     } else {
@@ -176,6 +197,7 @@ function buildItems(source: string, tokens: readonly Leaf[]): { items: LogicalLi
     end = token.end;
   }
 
+  items.forEach(classify);
   assignDepths(source, items, treeDepth);
   const tail = gapBefore(source.length).split("\n").length - 1;
   return { items, blankAfter: previous === undefined ? tail : Math.max(0, tail - 1) };
