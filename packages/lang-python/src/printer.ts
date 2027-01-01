@@ -1,5 +1,6 @@
 import { concat, verbatim, type Doc, type FormatContext } from "@the-zone-beautiful/core";
 import type { PythonAst } from "./parser.js";
+import { layoutStatement } from "./continuation.js";
 import { gapBetween } from "./spacing.js";
 
 export function printPythonToDoc(ast: PythonAst, ctx: FormatContext): { doc: Doc; printedCommentCount: number } {
@@ -14,19 +15,12 @@ export function printPythonToDoc(ast: PythonAst, ctx: FormatContext): { doc: Doc
   ast.items.forEach((item, index) => {
     out.push(...(index > 0 || preserveEdgeBlankLines ? blank(item.blankBefore) : []));
     const base = unit.repeat(item.depth);
-    const first = item.lines[0]!.indent;
+    const texts = layoutStatement(item, base, unit, (prev, next) =>
+      gapBetween(prev, next, source.slice(prev.end, next.start))
+    );
     item.lines.forEach((line, n) => {
-      // Continuation lines keep their place relative to the first line.
-      const indent = n > 0 && line.indent.startsWith(first) ? base + line.indent.slice(first.length) : base;
-      let text = indent;
-      line.tokens.forEach((token, t) => {
-        if (t > 0) {
-          const previous = line.tokens[t - 1]!;
-          text += gapBetween(previous, token, source.slice(previous.end, token.start));
-        }
-        text += token.text;
-        printedCommentCount += token.type === "comment" ? 1 : 0;
-      });
+      let text = texts[n]!;
+      printedCommentCount += line.tokens.filter((token) => token.type === "comment").length;
       if (!trimTrailingWhitespace) {
         text += /^[ \t]*/.exec(source.slice(line.tokens.at(-1)!.end))![0];
       }
