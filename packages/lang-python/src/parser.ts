@@ -120,6 +120,31 @@ function collectTokens(
   }
 }
 
+/** The grammar reads some backslash continuations as blank space, so they have no node. Adds them back. */
+function restoreContinuations(source: string, tokens: readonly Leaf[]): Leaf[] {
+  const out: Leaf[] = [];
+  let previous: Leaf | undefined;
+  for (const token of tokens) {
+    const from = previous?.end ?? 0;
+    for (const match of source.slice(from, token.start).matchAll(/\\(?=\r?\n)/g)) {
+      const start = from + match.index;
+      out.push({
+        type: "line_continuation",
+        text: "\\",
+        start,
+        end: start + 1,
+        parent: "",
+        field: null,
+        inSlice: previous?.inSlice === true && token.inSlice,
+        blocks: token.blocks
+      });
+    }
+    out.push(token);
+    previous = token;
+  }
+  return out;
+}
+
 /** The column of an indentation, with tabs every 8 and every 1: Python refuses files where the two disagree. */
 function columns(indent: string): [number, number] {
   let wide = 0;
@@ -246,10 +271,9 @@ function assignDepths(source: string, items: LogicalLine[], treeDepth: readonly 
     }
     const column = columns(item.lines[0]!.indent)[0];
     const nextColumn = next ? columns(next.lines[0]!.indent)[0] : 0;
-    item.depth =
-      column > nextColumn
-        ? levelsAt[index]!.filter((level) => level <= column).length - 1
-        : (next?.depth ?? 0);
+    // Right after a line that opens a block, the code after is the deeper of the two.
+    const above = column > nextColumn ? levelsAt[index]!.filter((level) => level <= column).length - 1 : 0;
+    item.depth = Math.max(above, next?.depth ?? 0);
   }
 }
 
@@ -257,6 +281,11 @@ function assignDepths(source: string, items: LogicalLine[], treeDepth: readonly 
 export function parsePython(text: string): PythonAst {
   const bom = text.startsWith("\ufeff") ? "\ufeff" : "";
   const source = text.slice(bom.length);
+  // What a lossy decoding leaves behind: writing it back would destroy the original bytes.
+  const undecoded = source.indexOf("\ufffd");
+  if (undecoded !== -1) {
+    fail("The file is not valid UTF-8.", source, undecoded);
+  }
   const lone = source.search(/\r(?!\n)/);
   if (lone !== -1) {
     fail("Unsupported line ending.", source, lone);
@@ -266,7 +295,7 @@ export function parsePython(text: string): PythonAst {
     collectTokens(tree.rootNode, "", null, 0, false, tokens);
     return {
       bom,
-      ...buildItems(source, tokens),
+      ...buildItems(source, restoreContinuations(source, tokens)),
       commentCount: tokens.filter((token) => token.type === "comment").length
     };
   });

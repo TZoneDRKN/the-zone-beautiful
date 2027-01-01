@@ -132,6 +132,18 @@ describe("Bundled CLI process-spawn integration tests", () => {
     expect(readFileSync(filePath, "utf8")).toBe("x = 1\n");
   }, 30_000);
 
+  it("leaves a Python file in another encoding byte for byte", () => {
+    const dir = makeTempDir();
+    const filePath = join(dir, "a.py");
+    const latin1 = Buffer.from('# -*- coding: latin-1 -*-\nnome="Jo\xe3o"\n', "latin1");
+    writeFileSync(filePath, latin1);
+
+    const write = runBin(["--write", "."], dir);
+    expect(write.status).toBe(2);
+    expect(write.stderr).toContain("UTF-8");
+    expect(readFileSync(filePath).equals(latin1)).toBe(true);
+  }, 30_000);
+
   it("fails on a missing path and still lists unformatted files next to a parse error", () => {
     const dir = makeTempDir();
     writeFileSync(join(dir, "dirty.js"), "const a=1\n", "utf8");
