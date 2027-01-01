@@ -14,6 +14,8 @@ export interface Token {
   parent: string;
   field: string | null;
   inSlice: boolean;
+  /** Number of indented blocks around the token. */
+  blocks: number;
 }
 
 export interface PhysicalLine {
@@ -79,9 +81,10 @@ function withTree<T>(source: string, read: (tree: Tree) => T): T {
 // Strings stay whole: nothing inside them is ever rewritten.
 const OPAQUE = new Set(["string", "comment", "line_continuation"]);
 
-interface Leaf extends Token {
-  /** Number of indented blocks around the token. */
-  blocks: number;
+/** Whether a `-` in a match pattern is the sign of a number, as patterns have no node for that. */
+function isPatternSign(node: Node, index: number): boolean {
+  const before = node.child(index - 1)?.type;
+  return node.type.endsWith("_pattern") && before !== "integer" && before !== "float";
 }
 
 function collectTokens(
@@ -90,7 +93,7 @@ function collectTokens(
   field: string | null,
   blocks: number,
   inSlice: boolean,
-  out: Leaf[]
+  out: Token[]
 ): void {
   if (node.childCount === 0 || OPAQUE.has(node.type)) {
     let text = node.text;
@@ -116,14 +119,16 @@ function collectTokens(
   const inner = node.type === "block" ? blocks + 1 : blocks;
   const sliced = inSlice || node.type === "slice";
   for (let i = 0; i < node.childCount; i++) {
-    collectTokens(node.child(i)!, node.type, node.fieldNameForChild(i), inner, sliced, out);
+    const child = node.child(i)!;
+    const parentType = child.type === "-" && isPatternSign(node, i) ? "unary_operator" : node.type;
+    collectTokens(child, parentType, node.fieldNameForChild(i), inner, sliced, out);
   }
 }
 
 /** The grammar reads some backslash continuations as blank space, so they have no node. Adds them back. */
-function restoreContinuations(source: string, tokens: readonly Leaf[]): Leaf[] {
-  const out: Leaf[] = [];
-  let previous: Leaf | undefined;
+function restoreContinuations(source: string, tokens: readonly Token[]): Token[] {
+  const out: Token[] = [];
+  let previous: Token | undefined;
   for (const token of tokens) {
     const from = previous?.end ?? 0;
     for (const match of source.slice(from, token.start).matchAll(/\\(?=\r?\n)/g)) {
@@ -173,7 +178,7 @@ function classify(item: LogicalLine): void {
     item.definition !== null && item.lines.length === 1 && code.at(-2)?.type === ":" && code.at(-1)?.type === "ellipsis";
 }
 
-function buildItems(source: string, tokens: readonly Leaf[]): { items: LogicalLine[]; blankAfter: number } {
+function buildItems(source: string, tokens: readonly Token[]): { items: LogicalLine[]; blankAfter: number } {
   const items: LogicalLine[] = [];
   const treeDepth: number[] = [];
   let open = 0;
@@ -196,7 +201,8 @@ function buildItems(source: string, tokens: readonly Leaf[]): { items: LogicalLi
     if (newLine) {
       const indent = parts.at(-1)!.replaceAll("\r", "");
       const blankBefore = previous === undefined ? parts.length - 1 : parts.length - 2;
-      if (previous !== undefined && (open > 0 || previous.type === "line_continuation")) {
+      // A backslash joins only the very next line: after a blank one, a new statement starts.
+      if (previous !== undefined && (open > 0 || (previous.type === "line_continuation" && parts.length === 2))) {
         items.at(-1)!.lines.push({ indent, blankBefore, tokens: [token] });
       } else {
         items.push({
@@ -224,6 +230,7 @@ function buildItems(source: string, tokens: readonly Leaf[]): { items: LogicalLi
 
   items.forEach(classify);
   assignDepths(source, items, treeDepth);
+  refuseUnfinished(source, items);
   const tail = gapBefore(source.length).split("\n").length - 1;
   return { items, blankAfter: previous === undefined ? tail : Math.max(0, tail - 1) };
 }
@@ -277,6 +284,32 @@ function assignDepths(source: string, items: LogicalLine[], treeDepth: readonly 
   }
 }
 
+// Nothing valid ends in one of these. `*` is absent because of `import *`.
+const NEEDS_MORE = new Set([
+  "=", "+=", "-=", "*=", "/=", "//=", "%=", "**=", ">>=", "<<=", "&=", "^=", "|=", "@=", ":=", "->",
+  "+", "-", "/", "//", "%", "@", "**", "<<", ">>", "&", "|", "^", "==", "!=", "<", ">", "<=", ">=",
+  ".", "and", "or", "not", "in", "is"
+]);
+
+/** The grammar accepts a block header without a body and a statement cut short. Python does not. */
+function refuseUnfinished(source: string, items: readonly LogicalLine[]): void {
+  let next: LogicalLine | undefined;
+  for (let index = items.length - 1; index >= 0; index--) {
+    const item = items[index]!;
+    if (item.isComment) {
+      continue;
+    }
+    const last = item.lines
+      .flatMap((line) => line.tokens)
+      .filter((t) => t.type !== "comment" && t.type !== "line_continuation")
+      .at(-1)!;
+    if ((last.type === ":" && (next?.depth ?? 0) <= item.depth) || NEEDS_MORE.has(last.type)) {
+      fail("Unfinished Python statement.", source, last.start);
+    }
+    next = item;
+  }
+}
+
 /** Reads a file into logical lines. Throws on anything it cannot read with certainty. */
 export function parsePython(text: string): PythonAst {
   const bom = text.startsWith("\ufeff") ? "\ufeff" : "";
@@ -291,7 +324,7 @@ export function parsePython(text: string): PythonAst {
     fail("Unsupported line ending.", source, lone);
   }
   return withTree(source, (tree) => {
-    const tokens: Leaf[] = [];
+    const tokens: Token[] = [];
     collectTokens(tree.rootNode, "", null, 0, false, tokens);
     return {
       bom,
@@ -306,7 +339,14 @@ export function pythonStructure(ast: PythonAst): string {
   return JSON.stringify(
     ast.items.map((item) => [
       item.depth,
-      item.lines.map((line) => line.tokens.map((t) => [t.type, t.text.replaceAll("\r\n", "\n")]))
+      item.lines.map((line) =>
+        line.tokens.map((t) => [
+          t.type,
+          t.text.replaceAll("\r\n", "\n"),
+          // Where a comment or a backslash hangs in the tree follows its indentation, not the program.
+          t.type === "comment" || t.type === "line_continuation" ? 0 : t.blocks
+        ])
+      )
     ])
   );
 }

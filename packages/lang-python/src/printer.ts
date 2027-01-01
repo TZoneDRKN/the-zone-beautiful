@@ -20,7 +20,10 @@ export function printPythonToDoc(ast: PythonAst, ctx: FormatContext): { doc: Doc
     if (index > 0 && ignored[index] && ignored[index - 1]) {
       out.push(...Array<string>(item.blankBefore).fill(""));
     } else if (index > 0) {
-      out.push(...Array<string>(blankLinesBefore(ast.items, index, options)).fill(""));
+      // Without the blank line a dangling backslash would join the next statement to this one.
+      const dangling = ast.items[index - 1]!.lines.at(-1)!.tokens.at(-1)!.type === "line_continuation";
+      const count = Math.max(blankLinesBefore(ast.items, index, options), dangling ? 1 : 0);
+      out.push(...Array<string>(count).fill(""));
     } else if (preserveEdgeBlankLines) {
       out.push(...blank(item.blankBefore));
     }

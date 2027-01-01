@@ -30,6 +30,10 @@ export function gapBetween(prev: Token, next: Token, written: string): string {
   if ((prev.type === "**" && prev.parent === "binary_operator") || (next.type === "**" && next.parent === "binary_operator")) {
     return written;
   }
+  // `x[0, :]`: the comma keeps its space even before a colon.
+  if (prev.type === "," && next.type === ":") {
+    return " ";
+  }
   if (OPENING.has(prev.type) || CLOSING.has(next.type) || next.type === "," || next.type === ";" || next.type === ":") {
     return "";
   }
