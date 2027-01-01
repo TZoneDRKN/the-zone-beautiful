@@ -1,5 +1,6 @@
 import { concat, verbatim, type Doc, type FormatContext } from "@the-zone-beautiful/core";
 import { blankLinesBefore } from "./blankLines.js";
+import { ignoredItems } from "./ignore.js";
 import type { PythonAst } from "./parser.js";
 import { layoutStatement } from "./continuation.js";
 import { gapBetween } from "./spacing.js";
@@ -12,25 +13,34 @@ export function printPythonToDoc(ast: PythonAst, ctx: FormatContext): { doc: Doc
   const blank = (count: number): string[] => Array<string>(Math.min(count, maxBlankLines)).fill("");
   const out: string[] = [];
   let printedCommentCount = 0;
+  const ignored = ignoredItems(ast.items);
   const options = { maxBlankLines, preserveEdgeBlankLines, isStubFile: /\.pyi$/i.test(ctx.filePath ?? "") };
 
   ast.items.forEach((item, index) => {
-    if (index > 0) {
+    if (index > 0 && ignored[index] && ignored[index - 1]) {
+      out.push(...Array<string>(item.blankBefore).fill(""));
+    } else if (index > 0) {
       out.push(...Array<string>(blankLinesBefore(ast.items, index, options)).fill(""));
     } else if (preserveEdgeBlankLines) {
       out.push(...blank(item.blankBefore));
     }
     const base = unit.repeat(item.depth);
-    const texts = layoutStatement(item, base, unit, (prev, next) =>
-      gapBetween(prev, next, source.slice(prev.end, next.start))
-    );
+    const kept = ignored[index]!;
+    const first = item.lines[0]!.indent;
+    const texts = kept
+      ? item.lines.map((line, n) => {
+          // As written, moved along with the first line.
+          const indent = n === 0 ? base : line.indent.startsWith(first) ? base + line.indent.slice(first.length) : line.indent;
+          return indent + source.slice(line.tokens[0]!.start, line.tokens.at(-1)!.end);
+        })
+      : layoutStatement(item, base, unit, (prev, next) => gapBetween(prev, next, source.slice(prev.end, next.start)));
     item.lines.forEach((line, n) => {
       let text = texts[n]!;
       printedCommentCount += line.tokens.filter((token) => token.type === "comment").length;
       if (!trimTrailingWhitespace) {
         text += /^[ \t]*/.exec(source.slice(line.tokens.at(-1)!.end))![0];
       }
-      out.push(...blank(line.blankBefore), text);
+      out.push(...(kept ? Array<string>(line.blankBefore).fill("") : blank(line.blankBefore)), text);
     });
   });
 
