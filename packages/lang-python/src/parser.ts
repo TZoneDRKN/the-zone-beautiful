@@ -5,6 +5,38 @@ export interface PythonWasm {
   readonly grammar: Uint8Array;
 }
 
+export interface Token {
+  type: string;
+  text: string;
+  /** Offsets in the source without its byte order mark. */
+  start: number;
+  end: number;
+  parent: string;
+  field: string | null;
+}
+
+export interface PhysicalLine {
+  indent: string;
+  /** Blank lines above this line, inside the same statement. */
+  blankBefore: number;
+  tokens: Token[];
+}
+
+/** A statement with its continuation lines, or a comment on its own line. */
+export interface LogicalLine {
+  isComment: boolean;
+  depth: number;
+  blankBefore: number;
+  lines: PhysicalLine[];
+}
+
+export interface PythonAst {
+  bom: string;
+  items: LogicalLine[];
+  blankAfter: number;
+  commentCount: number;
+}
+
 let parser: Parser | undefined;
 
 export async function initPythonParser(wasm: PythonWasm): Promise<void> {
@@ -14,25 +46,206 @@ export async function initPythonParser(wasm: PythonWasm): Promise<void> {
   parser.setLanguage(language);
 }
 
+const fail = (message: string, source: string, offset: number): never => {
+  const before = source.slice(0, offset).split("\n");
+  throw Object.assign(new Error(message), { line: before.length, column: before.at(-1)!.length + 1 });
+};
+
 function firstError(node: Node): Node {
   const child = node.children.find((c) => c.hasError || c.isMissing);
   return child ? firstError(child) : node;
 }
 
-/** Parses and hands the tree to `read`, freeing it afterwards. Throws on any syntax error. */
-export function withTree<T>(source: string, read: (tree: Tree) => T): T {
+function withTree<T>(source: string, read: (tree: Tree) => T): T {
   const tree = parser?.parse(source);
   if (!tree) {
     throw new Error("The Python parser is not ready.");
   }
   try {
-    const root = tree.rootNode;
-    if (root.hasError) {
-      const { row, column } = firstError(root).startPosition;
-      throw Object.assign(new Error("Python syntax error."), { line: row + 1, column: column + 1 });
+    if (tree.rootNode.hasError) {
+      fail("Python syntax error.", source, firstError(tree.rootNode).startIndex);
     }
     return read(tree);
   } finally {
     tree.delete();
   }
+}
+
+// Strings stay whole: nothing inside them is ever rewritten.
+const OPAQUE = new Set(["string", "comment", "line_continuation"]);
+
+interface Leaf extends Token {
+  /** Number of indented blocks around the token. */
+  blocks: number;
+}
+
+function collectTokens(node: Node, parent: string, field: string | null, blocks: number, out: Leaf[]): void {
+  if (node.childCount === 0 || OPAQUE.has(node.type)) {
+    let text = node.text;
+    if (node.type === "comment") {
+      text = text.trimEnd();
+    } else if (node.type === "line_continuation") {
+      text = "\\";
+    }
+    if (text.length > 0) {
+      out.push({
+        type: node.type,
+        text,
+        start: node.startIndex,
+        end: node.startIndex + text.length,
+        parent,
+        field,
+        blocks
+      });
+    }
+    return;
+  }
+  const inner = node.type === "block" ? blocks + 1 : blocks;
+  for (let i = 0; i < node.childCount; i++) {
+    collectTokens(node.child(i)!, node.type, node.fieldNameForChild(i), inner, out);
+  }
+}
+
+/** The column of an indentation, with tabs every 8 and every 1: Python refuses files where the two disagree. */
+function columns(indent: string): [number, number] {
+  let wide = 0;
+  let narrow = 0;
+  for (const ch of indent) {
+    if (ch === "\t") {
+      wide += 8 - (wide % 8);
+      narrow++;
+    } else if (ch === "\f") {
+      wide = 0;
+      narrow = 0;
+    } else {
+      wide++;
+      narrow++;
+    }
+  }
+  return [wide, narrow];
+}
+
+function buildItems(source: string, tokens: readonly Leaf[]): { items: LogicalLine[]; blankAfter: number } {
+  const items: LogicalLine[] = [];
+  const treeDepth: number[] = [];
+  let open = 0;
+  let previous: Token | undefined;
+  let end = 0;
+
+  const gapBefore = (offset: number): string => {
+    const gap = source.slice(end, offset);
+    // Every character outside a token must be plain whitespace, so nothing is dropped.
+    const stray = gap.search(/[^ \t\f\r\n]/);
+    if (stray !== -1) {
+      fail("Unsupported character in Python source.", source, end + stray);
+    }
+    return gap;
+  };
+
+  for (const token of tokens) {
+    const parts = gapBefore(token.start).split("\n");
+    const newLine = previous === undefined || parts.length > 1;
+    if (newLine) {
+      const indent = parts.at(-1)!.replaceAll("\r", "");
+      const blankBefore = previous === undefined ? parts.length - 1 : parts.length - 2;
+      if (previous !== undefined && (open > 0 || previous.type === "line_continuation")) {
+        items.at(-1)!.lines.push({ indent, blankBefore, tokens: [token] });
+      } else {
+        items.push({ isComment: token.type === "comment", depth: 0, blankBefore, lines: [{ indent, blankBefore: 0, tokens: [token] }] });
+        treeDepth.push(token.blocks);
+      }
+    } else {
+      items.at(-1)!.lines.at(-1)!.tokens.push(token);
+    }
+    if (token.type === "(" || token.type === "[" || token.type === "{") {
+      open++;
+    } else if (token.type === ")" || token.type === "]" || token.type === "}") {
+      open--;
+    }
+    previous = token;
+    end = token.end;
+  }
+
+  assignDepths(source, items, treeDepth);
+  const tail = gapBefore(source.length).split("\n").length - 1;
+  return { items, blankAfter: previous === undefined ? tail : Math.max(0, tail - 1) };
+}
+
+function assignDepths(source: string, items: LogicalLine[], treeDepth: readonly number[]): void {
+  // Columns of the open indentation levels, checked the way Python's tokenizer does it.
+  const stack: [number, number][] = [[0, 0]];
+  const levelsAt: number[][] = items.map(() => [0]);
+  items.forEach((item, index) => {
+    if (item.isComment) {
+      levelsAt[index] = stack.map(([wide]) => wide);
+      return;
+    }
+    const first = item.lines[0]!;
+    const [wide, narrow] = columns(first.indent);
+    const offset = first.tokens[0]!.start;
+    const mismatch = (): never => fail("Ambiguous Python indentation.", source, offset);
+    if (wide > stack.at(-1)![0]) {
+      if (narrow <= stack.at(-1)![1]) {
+        mismatch();
+      }
+      stack.push([wide, narrow]);
+    } else {
+      while (wide < stack.at(-1)![0]) {
+        stack.pop();
+      }
+      if (wide !== stack.at(-1)![0] || narrow !== stack.at(-1)![1]) {
+        mismatch();
+      }
+    }
+    item.depth = stack.length - 1;
+    if (item.depth !== treeDepth[index]) {
+      mismatch();
+    }
+    levelsAt[index] = stack.map(([w]) => w);
+  });
+
+  // A comment goes with the code after it, unless it was written deeper: then with the block above.
+  let next: LogicalLine | undefined;
+  for (let index = items.length - 1; index >= 0; index--) {
+    const item = items[index]!;
+    if (!item.isComment) {
+      next = item;
+      continue;
+    }
+    const column = columns(item.lines[0]!.indent)[0];
+    const nextColumn = next ? columns(next.lines[0]!.indent)[0] : 0;
+    item.depth =
+      column > nextColumn
+        ? levelsAt[index]!.filter((level) => level <= column).length - 1
+        : (next?.depth ?? 0);
+  }
+}
+
+/** Reads a file into logical lines. Throws on anything it cannot read with certainty. */
+export function parsePython(text: string): PythonAst {
+  const bom = text.startsWith("\ufeff") ? "\ufeff" : "";
+  const source = text.slice(bom.length);
+  const lone = source.search(/\r(?!\n)/);
+  if (lone !== -1) {
+    fail("Unsupported line ending.", source, lone);
+  }
+  return withTree(source, (tree) => {
+    const tokens: Leaf[] = [];
+    collectTokens(tree.rootNode, "", null, 0, tokens);
+    return {
+      bom,
+      ...buildItems(source, tokens),
+      commentCount: tokens.filter((token) => token.type === "comment").length
+    };
+  });
+}
+
+/** What formatting must not change: the tokens, how they are split into lines, and the nesting. */
+export function pythonStructure(ast: PythonAst): string {
+  return JSON.stringify(
+    ast.items.map((item) => [
+      item.depth,
+      item.lines.map((line) => line.tokens.map((t) => [t.type, t.text.replaceAll("\r\n", "\n")]))
+    ])
+  );
 }

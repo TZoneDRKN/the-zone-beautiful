@@ -1,13 +1,11 @@
-import { concat, verbatim, type LanguagePlugin } from "@the-zone-beautiful/core";
-import { initPythonParser, withTree, type PythonWasm } from "./parser.js";
+import type { LanguagePlugin } from "@the-zone-beautiful/core";
+import { initPythonParser, parsePython, pythonStructure, type PythonAst, type PythonWasm } from "./parser.js";
+import { printPythonToDoc } from "./printer.js";
 
 export const LANG_PYTHON_VERSION = "0.5.0";
 
 export * from "./parser.js";
-
-export interface PythonAst {
-  readonly source: string;
-}
+export * from "./printer.js";
 
 export function createPythonPlugin(loadWasm: () => Promise<PythonWasm>): LanguagePlugin<PythonAst> {
   return {
@@ -20,15 +18,20 @@ export function createPythonPlugin(loadWasm: () => Promise<PythonWasm>): Languag
     },
 
     parse(source) {
-      return withTree(source, () => ({ ast: { source }, commentCount: 0 }));
+      const ast = parsePython(source);
+      return { ast, commentCount: ast.commentCount };
     },
 
-    async printToDoc(parsed) {
-      return { doc: concat([verbatim(parsed.ast.source.replace(/\n$/, ""))]), printedCommentCount: 0 };
+    async printToDoc(parsed, ctx) {
+      return printPythonToDoc(parsed.ast, ctx);
     },
 
-    verifyReparse(formatted) {
-      return withTree(formatted, () => ({ commentCount: 0 }));
+    verifyReparse(formatted, ctx) {
+      const after = parsePython(formatted);
+      if (pythonStructure(after) !== pythonStructure(parsePython(ctx.source))) {
+        throw new Error("Formatting would change the program.");
+      }
+      return { commentCount: after.commentCount };
     }
   };
 }
