@@ -873,7 +873,9 @@ export function printCssToDoc(
 
     parts.push(printContainerChildren(root));
 
-    if (config.preserveEdgeBlankLines && root.raws.after) {
+    // A file without a final newline cannot hold a blank last line: the next format would not see it.
+    // Inside <style> the closing tag follows, so there it can.
+    if (config.preserveEdgeBlankLines && root.raws.after && (config.insertFinalNewline || ctx.embedded)) {
       const trailingBlanks = Math.min(countBlankLines(root.raws.after), config.maxBlankLines);
       for (let b = 0; b < trailingBlanks; b++) {
         parts.push(verbatim("\n"));

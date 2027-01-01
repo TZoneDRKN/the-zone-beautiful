@@ -151,7 +151,7 @@ export function run(): Promise<void> {
       const singleHelp = typeof single?.documentation === "string" ? single.documentation : single?.documentation?.value;
       assert.ok(singleHelp?.includes("Single quotes"), `Expected the value explained on completion, got: ${singleHelp}`);
 
-      // 5. All 9 languages & module extensions (.mjs, .cjs, .js, .jsx, .ts, .mts, .cts, .d.ts, .tsx, .html, .htm, .css, .scss)
+      // 5. Languages & module extensions (.mjs, .cjs, .js, .jsx, .ts, .mts, .cts, .d.ts, .tsx, .html, .htm, .css, .scss, .sass)
       const langSuiteDir = path.join(rootDir, "langs");
 
       // 5a. ESM (.mjs): top-level await, import attributes, import.meta
@@ -313,6 +313,14 @@ export function run(): Promise<void> {
       );
       assert.ok(scssDoc.getText().includes("/// @param $w"));
       assert.ok(scssDoc.getText().includes('$m: ("primary": #fff);'));
+
+      // Indented Sass (.sass), a language the extension itself registers
+      const sassDoc = await formatAndAssertIdempotent(
+        path.join(langSuiteDir, "theme.sass"),
+        ".a\n      color:   red\n      .b\n            c : d\n",
+        ["sass"]
+      );
+      assert.strictEqual(sassDoc.getText(), ".a\n    color: red\n    .b\n        c: d\n");
 
       // 5j. JSON (.json) and JSONC, including a .json file VS Code treats as JSONC
       const jsonDoc = await formatAndAssertIdempotent(

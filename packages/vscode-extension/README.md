@@ -42,6 +42,7 @@ const config = {
 | TypeScript & TSX | `.ts`, `.mts`, `.cts`, `.d.ts`, `.tsx` | `@babel/parser` |
 | HTML (with embedded `<script>` & `<style>`) | `.html`, `.htm` | `parse5` + delegated JS/CSS |
 | CSS & SCSS | `.css`, `.scss` | `postcss` & `postcss-scss` |
+| Indented Sass | `.sass` | Own structural reader |
 | JSON & JSONC | `.json`, `.jsonc` | `jsonc-parser` |
 
 ## Key Capabilities

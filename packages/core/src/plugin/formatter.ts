@@ -21,6 +21,7 @@ export interface FormatDocumentInput {
   readonly autoQuoteHints?: AutoQuoteHints | undefined;
   readonly baseIndentLevel?: number | undefined;
   readonly baseIndent?: string | undefined;
+  readonly embedded?: boolean | undefined;
 }
 
 function offsetToLineColumn(source: string, offset: number): { line: number; column: number } {
@@ -148,6 +149,7 @@ export async function formatDocument(
     languageId,
     config: input.config,
     warnings,
+    embedded: input.embedded,
     ...(input.autoQuoteHints !== undefined ? { autoQuoteHints: input.autoQuoteHints } : {}),
     async formatEmbedded(
       embeddedLang: LanguageId,
@@ -173,6 +175,7 @@ export async function formatDocument(
         languageId: embeddedLang,
         ...(filePath !== undefined ? { filePath } : {}),
         config: embeddedConfig,
+        embedded: true,
         ...(mergedHints !== undefined ? { autoQuoteHints: mergedHints } : {}),
         // Output indented here must also carry the indentation of the document around it.
         ...(indentOutput

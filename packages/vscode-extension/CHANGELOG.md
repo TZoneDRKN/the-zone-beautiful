@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.5.0
+
+- **Indented Sass (`.sass`)**: formats indentation, the space after `:`, blank lines and trailing spaces without changing the compiled CSS. A colon with no space after it is left as written, because Sass reads `display:none` as a selector. Format Selection is not available for `.sass`.
+- **CSS and SCSS** with `preserveEdgeBlankLines` on and `insertFinalNewline` off no longer change on the second format.
+
 ## 0.4.0
 
 - **`sortImportsPastStyles`** (off by default): with `sortImports`, packages are sorted past style imports such as `import "./x.css"`. Your own files never cross them, and styles keep their order.

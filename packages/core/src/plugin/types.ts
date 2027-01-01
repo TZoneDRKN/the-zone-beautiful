@@ -9,6 +9,7 @@ export type LanguageId =
   | "html"
   | "css"
   | "scss"
+  | "sass"
   | "json"
   | "jsonc"
   // Plugins may add languages; the names above keep their autocomplete.
@@ -69,6 +70,8 @@ export interface FormatContext {
   readonly config: ResolvedConfig;
   readonly warnings: FormatWarning[];
   readonly autoQuoteHints?: AutoQuoteHints | undefined;
+  /** The source is a block inside another document, so its end is not the end of a file. */
+  readonly embedded?: boolean | undefined;
   formatEmbedded(
     languageId: LanguageId,
     code: string,

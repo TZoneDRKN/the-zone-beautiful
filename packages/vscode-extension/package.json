@@ -2,7 +2,7 @@
   "name": "the-zone-beautiful",
   "displayName": "The Zone Beautiful",
   "description": "Independent, Prettier-free multi-language code formatter preserving intentional manual line breaks.",
-  "version": "0.4.0",
+  "version": "0.5.0",
   "publisher": "TZoneDRKN",
   "license": "MIT",
   "repository": {
@@ -34,6 +34,7 @@
     "html",
     "css",
     "scss",
+    "sass",
     "json",
     "jsonc"
   ],
@@ -47,6 +48,7 @@
     "onLanguage:html",
     "onLanguage:css",
     "onLanguage:scss",
+    "onLanguage:sass",
     "onLanguage:json",
     "onLanguage:jsonc",
     "onCommand:theZoneBeautiful.formatDocument",
@@ -56,6 +58,17 @@
     "onCommand:theZoneBeautiful.resetQuotePreferences"
   ],
   "contributes": {
+    "languages": [
+      {
+        "id": "sass",
+        "aliases": [
+          "Sass"
+        ],
+        "extensions": [
+          ".sass"
+        ]
+      }
+    ],
     "commands": [
       {
         "command": "theZoneBeautiful.formatDocument",

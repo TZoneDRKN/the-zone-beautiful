@@ -1,6 +1,6 @@
 # Roadmap: `the-zone-beautiful`
 
-This document tracks planned features and multi-language expansion waves beyond the current `0.4.0` release. All releases follow synchronized SemVer (`MAJOR.MINOR.PATCH` / `x.x.x`) across the monorepo packages, CLI, and VS Code extension.
+This document tracks planned features and multi-language expansion waves beyond the current `0.5.0` release. All releases follow synchronized SemVer (`MAJOR.MINOR.PATCH` / `x.x.x`) across the monorepo packages, CLI, and VS Code extension.
 
 ## Near-Term Formatting Enhancements
 
@@ -9,9 +9,6 @@ This document tracks planned features and multi-language expansion waves beyond 
 ## Multi-Language Expansion (V2+ Waves)
 
 Each additional language plugin will integrate directly against `@the-zone-beautiful/core`'s `LanguagePlugin` contract without requiring external compiler or runtime binaries on end-user machines:
-
-### Wave 1 — Preprocessor Formats
-- **Indented Sass (`.sass`):** Indentation-sensitive Sass syntax alongside existing `.css` and `.scss`.
 
 ### Wave 2 — Zero-Runtime Polyglot Plugins (`web-tree-sitter` WASM / Pure JS)
 - **Python (`.py`, `.pyi`):** CST/token-safe formatter bundled with `web-tree-sitter` WASM (zero local `python` installation required) honoring `"preserve"` on collections (`pythonCollections`), function calls (`pythonCalls`), and PEP 8 blank lines.

@@ -24,15 +24,16 @@ afterEach(() => {
 });
 
 describe("VS Code extension commands", () => {
-  it("sets editor.defaultFormatter to TZoneDRKN.the-zone-beautiful for all 9 supported languages", async () => {
+  it("sets editor.defaultFormatter to TZoneDRKN.the-zone-beautiful for every supported language", async () => {
     const updates: Array<{ section: string; value: unknown; isGlobal: boolean }> = [];
     await applyDefaultFormatterSettings("workspace", async (section, value, isGlobal) => {
       updates.push({ section, value, isGlobal });
     });
 
-    expect(V1_FORMATTER_LANGUAGES).toHaveLength(9);
+    expect(V1_FORMATTER_LANGUAGES).toHaveLength(10);
     expect(V1_FORMATTER_LANGUAGES).toContain("json");
     expect(V1_FORMATTER_LANGUAGES).toContain("jsonc");
+    expect(V1_FORMATTER_LANGUAGES).toContain("sass");
     for (const lang of V1_FORMATTER_LANGUAGES) {
       expect(updates).toContainEqual({
         section: `[${lang}]`,

@@ -205,3 +205,20 @@ describe("lines that overflow after multi-line content", () => {
     expect(await format(source)).toBe(source);
   });
 });
+
+describe("preserveEdgeBlankLines without a final newline", () => {
+  const overrides = { preserveEdgeBlankLines: true, insertFinalNewline: false };
+
+  it.each(["a.css", "a.scss"])("drops the blank last line of %s, which could not be read back", async (filePath) => {
+    const run = (source: string) =>
+      formatDocument(registry, { source, filePath, config: { ...BUILT_IN_DEFAULTS, ...overrides } });
+    const first = await run("\n\na {}\n\n\n");
+    expect(first.formatted).toBe("\na {}");
+    expect((await run(first.formatted)).formatted).toBe(first.formatted);
+  });
+
+  it("keeps it inside <style>, where the closing tag follows", async () => {
+    const source = "<style>\n\na {}\n\n</style>";
+    expect(await format(source, overrides)).toBe(source);
+  });
+});

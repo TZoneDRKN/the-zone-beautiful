@@ -5,8 +5,10 @@ import { findHtmlEnclosingRange } from "./html/range.js";
 import { parseCssSource, type CssParsedAst } from "./css/parser.js";
 import { printCssToDoc } from "./css/printer.js";
 import { findCssEnclosingRange } from "./css/range.js";
+import { parseSassSource, sassStructure, type SassAst } from "./sass/parser.js";
+import { printSassToDoc } from "./sass/printer.js";
 
-export const LANG_WEB_VERSION = "0.4.0";
+export const LANG_WEB_VERSION = "0.5.0";
 
 export * from "./html/parser.js";
 export * from "./html/entities.js";
@@ -18,6 +20,8 @@ export * from "./css/tokenizer.js";
 export * from "./css/ignore.js";
 export * from "./css/printer.js";
 export * from "./css/range.js";
+export * from "./sass/parser.js";
+export * from "./sass/printer.js";
 
 export const htmlLanguagePlugin: LanguagePlugin<HtmlParsedAst> = {
   id: "lang-web-html",
@@ -71,7 +75,31 @@ export const cssLanguagePlugin: LanguagePlugin<CssParsedAst> = {
   }
 };
 
+export const sassLanguagePlugin: LanguagePlugin<SassAst> = {
+  id: "lang-web-sass",
+  languages: ["sass"],
+  extensions: { ".sass": "sass" },
+
+  parse(source) {
+    const ast = parseSassSource(source);
+    return { ast, commentCount: ast.commentCount };
+  },
+
+  async printToDoc(parsed, ctx) {
+    return printSassToDoc(parsed.ast, ctx);
+  },
+
+  verifyReparse(formatted, ctx) {
+    const reparsed = parseSassSource(formatted);
+    if (sassStructure(reparsed) !== sassStructure(parseSassSource(ctx.source))) {
+      throw new Error("The nesting or the lines of the file would change.");
+    }
+    return { commentCount: reparsed.commentCount };
+  }
+};
+
 export const webLanguagePlugins: readonly LanguagePlugin[] = [
   htmlLanguagePlugin as LanguagePlugin,
-  cssLanguagePlugin as LanguagePlugin
+  cssLanguagePlugin as LanguagePlugin,
+  sassLanguagePlugin as LanguagePlugin
 ];

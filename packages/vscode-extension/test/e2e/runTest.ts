@@ -38,6 +38,7 @@ async function main(): Promise<void> {
         "[html]": { "editor.defaultFormatter": "TZoneDRKN.the-zone-beautiful" },
         "[css]": { "editor.defaultFormatter": "TZoneDRKN.the-zone-beautiful" },
         "[scss]": { "editor.defaultFormatter": "TZoneDRKN.the-zone-beautiful" },
+        "[sass]": { "editor.defaultFormatter": "TZoneDRKN.the-zone-beautiful" },
         "[json]": { "editor.defaultFormatter": "TZoneDRKN.the-zone-beautiful" },
         "[jsonc]": { "editor.defaultFormatter": "TZoneDRKN.the-zone-beautiful" }
       },
