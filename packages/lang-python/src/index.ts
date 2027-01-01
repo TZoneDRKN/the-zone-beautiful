@@ -2,7 +2,7 @@ import type { FormatContext, LanguagePlugin } from "@the-zone-beautiful/core";
 import { initPythonParser, parsePython, pythonStructure, type PythonAst, type PythonWasm } from "./parser.js";
 import { printPythonToDoc } from "./printer.js";
 
-export const LANG_PYTHON_VERSION = "0.5.0";
+export const LANG_PYTHON_VERSION = "0.6.0";
 
 export * from "./parser.js";
 export * from "./printer.js";

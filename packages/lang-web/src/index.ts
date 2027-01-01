@@ -8,7 +8,7 @@ import { findCssEnclosingRange } from "./css/range.js";
 import { parseSassSource, sassStructure, type SassAst } from "./sass/parser.js";
 import { printSassToDoc } from "./sass/printer.js";
 
-export const LANG_WEB_VERSION = "0.5.0";
+export const LANG_WEB_VERSION = "0.6.0";
 
 export * from "./html/parser.js";
 export * from "./html/entities.js";

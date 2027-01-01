@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.6.0
+
+- **Python (`.py`, `.pyi`, `.pyw`)**: formats indentation, spacing and blank lines following PEP 8, without needing Python installed. Line breaks, quotes, commas and the inside of strings stay as written, and a file that cannot be read with certainty is left as it is. Format Selection is not available for Python.
+- **Command line**: `.venv` and `site-packages` folders are skipped.
+
 ## 0.5.0
 
 - **Indented Sass (`.sass`)**: formats indentation, the space after `:`, blank lines and trailing spaces without changing the compiled CSS. A colon with no space after it is left as written, because Sass reads `display:none` as a selector. Format Selection is not available for `.sass`.

@@ -43,6 +43,7 @@ const config = {
 | HTML (with embedded `<script>` & `<style>`) | `.html`, `.htm` | `parse5` + delegated JS/CSS |
 | CSS & SCSS | `.css`, `.scss` | `postcss` & `postcss-scss` |
 | Indented Sass | `.sass` | Own structural reader |
+| Python | `.py`, `.pyi`, `.pyw` | `tree-sitter` (WASM), no Python installation needed |
 | JSON & JSONC | `.json`, `.jsonc` | `jsonc-parser` |
 
 ## Key Capabilities
@@ -57,6 +58,10 @@ const config = {
 - **Shared Config & Ignore Parity**: Reads `.tzonebeautiful.json` / `.tzonebeautiful.jsonc` (with glob `overrides`) and `.tzonebeautifulignore` identically to the companion `tzone-beautiful` (`tzb`) CLI available in the source repository. When no `.tzonebeautiful.json` is found, `.editorconfig` (`indent_style`, `indent_size`, `tab_width`, `end_of_line`, `max_line_length`, `trim_trailing_whitespace`, `insert_final_newline`) is used as the base, and your VS Code settings still take priority.
 
 - **Configuration Help in English and Portuguese (Brazil)**: Hover or complete any option in `.tzonebeautiful.json` / `.tzonebeautiful.jsonc`, or open Settings, to see what it does and what each value means, in your VS Code display language. A `$schema` line in the file takes precedence over this: remove it, or point it to `tzonebeautiful.schema.pt-br.json` for Portuguese.
+
+## Python
+
+Python is formatted following PEP 8: indentation, spacing and blank lines. Line breaks, quotes, commas and the inside of strings stay as written. `quotes`, `semicolons`, `trailingComma`, `printWidth`, `bracketSpacing`, `lineBreaks` and `alignObjectProperties` do not apply, and Format Selection is not available yet.
 
 ## Quick Start
 

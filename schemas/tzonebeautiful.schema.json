@@ -36,7 +36,7 @@
           "type": "string",
           "enum": ["preserve", "collapse", "expand"],
           "default": "preserve",
-          "description": "Line breaks in objects. Default: preserve.",
+          "description": "Line breaks in objects. Default: preserve. Not used for Python.",
           "enumDescriptions": [
             "Keep your line breaks",
             "Join on one line when it fits within printWidth",
@@ -47,7 +47,7 @@
           "type": "string",
           "enum": ["preserve", "collapse", "expand"],
           "default": "preserve",
-          "description": "Line breaks in arrays. Default: preserve.",
+          "description": "Line breaks in arrays. Default: preserve. Not used for Python.",
           "enumDescriptions": [
             "Keep your line breaks",
             "Join on one line when it fits within printWidth",
@@ -58,7 +58,7 @@
           "type": "string",
           "enum": ["preserve", "collapse", "expand"],
           "default": "preserve",
-          "description": "Line breaks in function parameters. Default: preserve.",
+          "description": "Line breaks in function parameters. Default: preserve. Not used for Python.",
           "enumDescriptions": [
             "Keep your line breaks",
             "Join on one line when it fits within printWidth",
@@ -69,7 +69,7 @@
           "type": "string",
           "enum": ["preserve", "collapse", "expand"],
           "default": "preserve",
-          "description": "Line breaks in function call arguments. Default: preserve.",
+          "description": "Line breaks in function call arguments. Default: preserve. Not used for Python.",
           "enumDescriptions": [
             "Keep your line breaks",
             "Join on one line when it fits within printWidth",
@@ -80,7 +80,7 @@
           "type": "string",
           "enum": ["preserve", "collapse", "expand"],
           "default": "preserve",
-          "description": "Line breaks in method chains such as a.b().c(). Default: preserve.",
+          "description": "Line breaks in method chains such as a.b().c(). Default: preserve. Not used for Python.",
           "enumDescriptions": [
             "Keep your line breaks",
             "Join on one line when it fits within printWidth",
@@ -91,7 +91,7 @@
           "type": "string",
           "enum": ["preserve", "collapse", "expand"],
           "default": "preserve",
-          "description": "Line breaks in import and export lists. Default: preserve.",
+          "description": "Line breaks in import and export lists. Default: preserve. Not used for Python.",
           "enumDescriptions": [
             "Keep your line breaks",
             "Join on one line when it fits within printWidth",
@@ -102,7 +102,7 @@
           "type": "string",
           "enum": ["preserve", "collapse", "expand"],
           "default": "preserve",
-          "description": "Line breaks in ternary expressions (a ? b : c). Default: preserve.",
+          "description": "Line breaks in ternary expressions (a ? b : c). Default: preserve. Not used for Python.",
           "enumDescriptions": [
             "Keep your line breaks",
             "Join on one line when it fits within printWidth",
@@ -143,7 +143,7 @@
           ]
         }
       },
-      "description": "Line break behavior for each kind of construct."
+      "description": "Line break behavior for each kind of construct. Not used for Python."
     },
     "formattingOptions": {
       "type": "object",
@@ -176,7 +176,7 @@
           "minimum": 40,
           "maximum": 300,
           "default": 100,
-          "description": "Preferred maximum line length. Longer code is broken into several lines. Default: 100."
+          "description": "Preferred maximum line length. Longer code is broken into several lines. Default: 100. Not used for Python."
         },
         "endOfLine": {
           "type": "string",
@@ -193,7 +193,7 @@
           "type": "string",
           "enum": ["double", "single", "preserve", "auto"],
           "default": "double",
-          "description": "Quotes used in JavaScript, TypeScript, CSS and SCSS strings. Default: double.",
+          "description": "Quotes used in JavaScript, TypeScript, CSS and SCSS strings. Default: double. Not used for Python.",
           "enumDescriptions": [
             "Double quotes: \"text\"",
             "Single quotes: 'text'",
@@ -261,7 +261,7 @@
           "type": "string",
           "enum": ["insert", "remove", "preserve"],
           "default": "insert",
-          "description": "Semicolons at the end of JavaScript and TypeScript statements. Default: insert.",
+          "description": "Semicolons at the end of JavaScript and TypeScript statements. Default: insert. Not used for Python.",
           "enumDescriptions": [
             "Always add them",
             "Remove them, keeping the ones needed for safety",
@@ -272,7 +272,7 @@
           "type": "string",
           "enum": ["all", "es5", "none", "preserve"],
           "default": "es5",
-          "description": "Comma after the last item of a multi-line list. Default: es5.",
+          "description": "Comma after the last item of a multi-line list. Default: es5. Not used for Python.",
           "enumDescriptions": [
             "Everywhere possible, including function arguments and parameters",
             "In objects, arrays, imports and exports",
@@ -283,7 +283,7 @@
         "bracketSpacing": {
           "type": "boolean",
           "default": true,
-          "description": "true writes { a: 1 }; false writes {a: 1}. Default: true."
+          "description": "true writes { a: 1 }; false writes {a: 1}. Default: true. Not used for Python."
         },
         "bracketSameLine": {
           "type": "boolean",
@@ -315,7 +315,7 @@
           "type": "string",
           "enum": ["none", "colon", "value"],
           "default": "none",
-          "description": "Aligns neighboring one-line object properties. Default: none.",
+          "description": "Aligns neighboring one-line object properties. Default: none. Not used for Python.",
           "enumDescriptions": [
             "No alignment",
             "Align the colons",
@@ -457,7 +457,7 @@
     },
     "lineBreaks": {
       "$ref": "#/definitions/lineBreaks",
-      "description": "Line break behavior for each kind of construct."
+      "description": "Line break behavior for each kind of construct. Not used for Python."
     },
     "overrides": {
       "type": "array",
