@@ -1,4 +1,5 @@
 import { existsSync } from "node:fs";
+import { isUtf8 } from "node:buffer";
 import { access, readFile, writeFile } from "node:fs/promises";
 import { createRequire } from "node:module";
 import { dirname, isAbsolute, relative, resolve } from "node:path";
@@ -67,12 +68,20 @@ export function createCliRegistry(): FormatterRegistry {
   return registry;
 }
 
+// Reading another encoding as UTF-8 and writing it back would destroy the original bytes.
+function decodeUtf8(bytes: Buffer): string {
+  if (!isUtf8(bytes)) {
+    throw new Error("The file is not valid UTF-8, so it was left unchanged.");
+  }
+  return bytes.toString("utf8");
+}
+
 async function readAllStdin(stream: AsyncIterable<Buffer | string>): Promise<string> {
   const chunks: Buffer[] = [];
   for await (const chunk of stream) {
     chunks.push(typeof chunk === "string" ? Buffer.from(chunk, "utf8") : chunk);
   }
-  return Buffer.concat(chunks).toString("utf8");
+  return decodeUtf8(Buffer.concat(chunks));
 }
 
 function formatLocation(
@@ -240,7 +249,13 @@ export async function runCli(argv: readonly string[], io: CliIO): Promise<0 | 1 
   if (args.mode === "stdin") {
     const absTarget = resolve(io.cwd, args.stdinFilepath!);
     const wsRoot = effectiveWorkspaceRoot(absTarget, io.cwd);
-    const source = await readAllStdin(io.stdin);
+    let source: string;
+    try {
+      source = await readAllStdin(io.stdin);
+    } catch (error) {
+      io.stderr(`[ERROR] ${args.stdinFilepath} IO_ERROR: ${(error as Error).message}\n`);
+      return 2;
+    }
     const ignored = await ignoreResolver.isIgnored(absTarget, {
       workspaceRoot: wsRoot,
       includeGitIgnore: false
@@ -346,7 +361,7 @@ export async function runCli(argv: readonly string[], io: CliIO): Promise<0 | 1 
     );
     let source: string;
     try {
-      source = await readFile(filePath, "utf8");
+      source = decodeUtf8(await readFile(filePath));
     } catch (error) {
       io.stderr(`[ERROR] ${rel} IO_ERROR: ${(error as Error).message}\n`);
       return 2;
@@ -424,7 +439,7 @@ export async function runCli(argv: readonly string[], io: CliIO): Promise<0 | 1 
       );
       let source: string;
       try {
-        source = await readFile(filePath, "utf8");
+        source = decodeUtf8(await readFile(filePath));
       } catch (error) {
         cache?.invalidate(filePath);
         return {

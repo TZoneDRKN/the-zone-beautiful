@@ -34,6 +34,8 @@ export interface LogicalLine {
   isStub: boolean;
   depth: number;
   blankBefore: number;
+  /** A page break among the blank lines above. */
+  formFeed: boolean;
   lines: PhysicalLine[];
 }
 
@@ -41,6 +43,7 @@ export interface PythonAst {
   bom: string;
   items: LogicalLine[];
   blankAfter: number;
+  formFeedAfter: boolean;
   commentCount: number;
 }
 
@@ -98,7 +101,8 @@ function collectTokens(
   if (node.childCount === 0 || OPAQUE.has(node.type)) {
     let text = node.text;
     if (node.type === "comment") {
-      text = text.trimEnd();
+      // Only Python's own whitespace: other characters at the end of a comment are part of it.
+      text = text.replace(/[ \t\f\r]+$/, "");
     } else if (node.type === "line_continuation") {
       text = "\\";
     }
@@ -178,7 +182,10 @@ function classify(item: LogicalLine): void {
     item.definition !== null && item.lines.length === 1 && code.at(-2)?.type === ":" && code.at(-1)?.type === "ellipsis";
 }
 
-function buildItems(source: string, tokens: readonly Token[]): { items: LogicalLine[]; blankAfter: number } {
+function buildItems(
+  source: string,
+  tokens: readonly Token[]
+): { items: LogicalLine[]; blankAfter: number; formFeedAfter: boolean } {
   const items: LogicalLine[] = [];
   const treeDepth: number[] = [];
   let open = 0;
@@ -194,6 +201,9 @@ function buildItems(source: string, tokens: readonly Token[]): { items: LogicalL
     }
     return gap;
   };
+
+  // The first part of a gap ends the line before, except at the start of the file.
+  const hasFormFeed = (parts: string[]): boolean => parts.slice(previous === undefined ? 0 : 1).join("").includes("\f");
 
   for (const token of tokens) {
     const parts = gapBefore(token.start).split("\n");
@@ -212,6 +222,7 @@ function buildItems(source: string, tokens: readonly Token[]): { items: LogicalL
           isStub: false,
           depth: 0,
           blankBefore,
+          formFeed: hasFormFeed(parts),
           lines: [{ indent, blankBefore: 0, tokens: [token] }]
         });
         treeDepth.push(token.blocks);
@@ -231,8 +242,10 @@ function buildItems(source: string, tokens: readonly Token[]): { items: LogicalL
   items.forEach(classify);
   assignDepths(source, items, treeDepth);
   refuseUnfinished(source, items);
-  const tail = gapBefore(source.length).split("\n").length - 1;
-  return { items, blankAfter: previous === undefined ? tail : Math.max(0, tail - 1) };
+  const parts = gapBefore(source.length).split("\n");
+  const tail = parts.length - 1;
+  const blankAfter = previous === undefined ? tail : Math.max(0, tail - 1);
+  return { items, blankAfter, formFeedAfter: hasFormFeed(parts) };
 }
 
 function assignDepths(source: string, items: LogicalLine[], treeDepth: readonly number[]): void {
@@ -314,11 +327,6 @@ function refuseUnfinished(source: string, items: readonly LogicalLine[]): void {
 export function parsePython(text: string): PythonAst {
   const bom = text.startsWith("\ufeff") ? "\ufeff" : "";
   const source = text.slice(bom.length);
-  // What a lossy decoding leaves behind: writing it back would destroy the original bytes.
-  const undecoded = source.indexOf("\ufffd");
-  if (undecoded !== -1) {
-    fail("The file is not valid UTF-8.", source, undecoded);
-  }
   const lone = source.search(/\r(?!\n)/);
   if (lone !== -1) {
     fail("Unsupported line ending.", source, lone);

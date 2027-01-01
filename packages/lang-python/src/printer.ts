@@ -11,22 +11,31 @@ export function printPythonToDoc(ast: PythonAst, ctx: FormatContext): { doc: Doc
   const unit = useTabs ? "\t" : " ".repeat(tabWidth);
   const source = ctx.source.slice(ast.bom.length);
   const blank = (count: number): string[] => Array<string>(Math.min(count, maxBlankLines)).fill("");
+  // A form feed marks a page break, so the last blank line of the gap keeps it.
+  const gap = (count: number, formFeed: boolean): string[] => {
+    const lines = Array<string>(formFeed ? Math.max(count, 1) : count).fill("");
+    if (formFeed) {
+      lines[lines.length - 1] = "\f";
+    }
+    return lines;
+  };
   const out: string[] = [];
   let printedCommentCount = 0;
   const ignored = ignoredItems(ast.items);
   const options = { maxBlankLines, preserveEdgeBlankLines, isStubFile: /\.pyi$/i.test(ctx.filePath ?? "") };
 
   ast.items.forEach((item, index) => {
+    let count = 0;
     if (index > 0 && ignored[index] && ignored[index - 1]) {
-      out.push(...Array<string>(item.blankBefore).fill(""));
+      count = item.blankBefore;
     } else if (index > 0) {
       // Without the blank line a dangling backslash would join the next statement to this one.
       const dangling = ast.items[index - 1]!.lines.at(-1)!.tokens.at(-1)!.type === "line_continuation";
-      const count = Math.max(blankLinesBefore(ast.items, index, options), dangling ? 1 : 0);
-      out.push(...Array<string>(count).fill(""));
+      count = Math.max(blankLinesBefore(ast.items, index, options), dangling ? 1 : 0);
     } else if (preserveEdgeBlankLines) {
-      out.push(...blank(item.blankBefore));
+      count = blank(item.blankBefore).length;
     }
+    out.push(...gap(count, item.formFeed));
     const base = unit.repeat(item.depth);
     const kept = ignored[index]!;
     const first = item.lines[0]!.indent;
@@ -48,9 +57,8 @@ export function printPythonToDoc(ast: PythonAst, ctx: FormatContext): { doc: Doc
   });
 
   // Without a final newline a blank last line would read as none on the next format.
-  if (preserveEdgeBlankLines && insertFinalNewline) {
-    out.push(...blank(ast.blankAfter));
-  }
+  const trailing = preserveEdgeBlankLines && insertFinalNewline ? blank(ast.blankAfter).length : 0;
+  out.push(...gap(trailing, ast.formFeedAfter));
   // One verbatim block: blank lines and trailing spaces are settled here, and strings stay as written.
   const doc = out.length > 0 ? concat([verbatim(ast.bom + out.join("\n"))]) : concat([ast.bom]);
   return { doc, printedCommentCount };

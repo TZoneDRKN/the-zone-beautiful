@@ -144,6 +144,34 @@ describe("Bundled CLI process-spawn integration tests", () => {
     expect(readFileSync(filePath).equals(latin1)).toBe(true);
   }, 30_000);
 
+  it.each([
+    ["a.js", 'const nome="Jo\xe3o"\n'],
+    ["a.css", 'a{content:"Jo\xe3o"}\n'],
+    ["a.json", '{"nome":"Jo\xe3o"}\n']
+  ])("leaves %s in another encoding byte for byte", (name, text) => {
+    const dir = makeTempDir();
+    const filePath = join(dir, name);
+    const latin1 = Buffer.from(text, "latin1");
+    writeFileSync(filePath, latin1);
+
+    for (const args of [["--write", "."], ["--check", "."], [name]]) {
+      const result = runBin(args, dir);
+      expect(result.status).toBe(2);
+      expect(result.stderr).toContain("not valid UTF-8");
+      expect(result.stdout).not.toContain("\ufffd");
+    }
+    expect(readFileSync(filePath).equals(latin1)).toBe(true);
+
+    const piped = spawnSync(process.execPath, [CLI_BIN, "--stdin", "--stdin-filepath", name], {
+      cwd: dir,
+      input: latin1,
+      encoding: "utf8"
+    });
+    expect(piped.status).toBe(2);
+    expect(piped.stderr).toContain("not valid UTF-8");
+    expect(piped.stdout).toBe("");
+  }, 60_000);
+
   it("fails on a missing path and still lists unformatted files next to a parse error", () => {
     const dir = makeTempDir();
     writeFileSync(join(dir, "dirty.js"), "const a=1\n", "utf8");

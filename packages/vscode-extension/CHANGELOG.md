@@ -4,6 +4,7 @@
 
 - **Python (`.py`, `.pyi`, `.pyw`)**: formats indentation, spacing and blank lines following PEP 8, without needing Python installed. Line breaks, quotes, commas and the inside of strings stay as written, and a file that cannot be read with certainty is left as it is. Format Selection is not available for Python.
 - **Command line**: `.venv` and `site-packages` folders are skipped.
+- **Command line**: a file that is not valid UTF-8, in any language, is now left untouched and reported with exit code 2. Before, it could be rewritten with damaged characters. List such files in `.tzonebeautifulignore` to skip them.
 
 ## 0.5.0
 

@@ -42,7 +42,7 @@ function astDump(source: string): string {
   if (!python) {
     return "";
   }
-  const result = spawnSync(python, ["-I", "-c", DUMP], { input: source, encoding: "utf8" });
+  const result = spawnSync(python, ["-I", "-X", "utf8", "-c", DUMP], { input: source, encoding: "utf8" });
   if (result.status !== 0) {
     throw new Error(`Python rejects this source:\n${result.stderr}`);
   }

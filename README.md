@@ -79,6 +79,10 @@ The repository is structured as a strict TypeScript monorepo with a parser-free 
 - **Minimal-Diff Editor Edits:** Myers line diff (`computeLineEdits`) preserves cursors, code folds, breakpoints, and blame history.
 - **Verified Performance Targets:** Benchmarked at `<= 50 ms` p95 on 1,000-line files across TSX, TS, HTML, SCSS, JSONC, and Python, and `<= 100 ms` extension cold load.
 
+## Encoding
+
+The command line reads UTF-8 only. A file in another encoding is left byte for byte and reported with exit code 2; list it in `.tzonebeautifulignore` to skip it.
+
 ## Python
 
 Python files use `tabWidth`, `useTabs`, `endOfLine`, `maxBlankLines`, `preserveEdgeBlankLines`, `trimTrailingWhitespace`, `insertFinalNewline`, `overrides`, `.editorconfig` and ignore files. `quotes`, `semicolons`, `trailingComma`, `printWidth`, `bracketSpacing`, `lineBreaks` and `alignObjectProperties` do not apply. Functions and classes get the blank lines PEP 8 asks for, even though `maxBlankLines` defaults to 1. `# tzone-ignore` keeps the next statement as written. Comparing programs in the test suite needs a local Python; `node scripts/check-python-corpus.mjs` runs the same comparison over its standard library.

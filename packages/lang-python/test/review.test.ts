@@ -53,3 +53,26 @@ describe("python half-typed code", () => {
     await format("from os import *\nx = 1,\ny = ...\n");
   });
 });
+
+describe("python characters that must survive", () => {
+  it("formats a valid file holding the replacement character", async () => {
+    expect(await format('x="\ufffd"\n')).toBe('x = "\ufffd"\n');
+  });
+
+  it.each([["\u00a0"], ["\u000b"]])("keeps %j at the end of a comment", async (ch) => {
+    expect(await format(`x=1  # a${ch}\n`)).toBe(`x = 1  # a${ch}\n`);
+  });
+
+  it.each([
+    ["before a definition", "x=1\n\f\ndef f():\n    pass\n", "x = 1\n\n\f\ndef f():\n    pass\n"],
+    ["between methods", "class A:\n    x = 1\n\f\n    def f(self):\n        pass\n", null],
+    ["before a definition on its own line", "x = 1\n\n\n\fclass A:\n    pass\n", "x = 1\n\n\f\nclass A:\n    pass\n"],
+    ["at the start of the file", "\f\nx = 1\n", null],
+    ["at the end of the file", "x = 1\n\f\n", null],
+    ["inside an ignored range", "# tzone-ignore-start\na=1\n\f\nb=2\n# tzone-ignore-end\n", null]
+  ])("keeps a form feed %s", async (_name, source, expected) => {
+    const once = await format(source);
+    expect(once).toBe(expected ?? source);
+    expect(await format(once)).toBe(once);
+  });
+});

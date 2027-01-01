@@ -670,11 +670,12 @@ Options:
 - **No action flag:** If neither `--write`, `--check`, `--stdin`, nor `--init` is passed:
   - For a **single explicit file**, print the formatted result to `stdout` without modifying the file on disk (safe for preview/piping).
   - For **multiple files or globs**, print usage guidance directing the user to `--write` or `--check` (exiting `2` to prevent accidental silent overwrites).
+- **Encoding:** Only valid UTF-8 is read. Anything else, from a file or from stdin, is reported as `IO_ERROR` and left byte for byte.
 - **Concurrency:** Process files in bounded async batches (`Promise.all` with concurrency 16) skipping unchanged writes (`result.changed === false`) to preserve file mtimes.
 - **Exit Codes:**
   - `0`: Success (all files formatted or already compliant, 0 matching glob files with warning, or `--init` succeeded). Embedded HTML fallback warnings emit `[WARN] <file>:<line>:<col> ...` to `stderr` while still exiting `0` when the surrounding HTML is compliant/formatted.
   - `1`: `--check` found one or more files needing formatting (lists offending relative paths to `stdout`).
-  - `2`: Invalid/conflicting CLI flags, `--init` target already exists without `--force`, missing `--stdin-filepath` with `--stdin`, multiple files without action flag, `CONFIG_ERROR`, or `PARSE_ERROR` (details printed cleanly to `stderr`).
+  - `2`: Invalid/conflicting CLI flags, `--init` target already exists without `--force`, missing `--stdin-filepath` with `--stdin`, multiple files without action flag, `CONFIG_ERROR`, `IO_ERROR`, or `PARSE_ERROR` (details printed cleanly to `stderr`).
 
 ---
 
