@@ -13,6 +13,7 @@ export interface Token {
   end: number;
   parent: string;
   field: string | null;
+  inSlice: boolean;
 }
 
 export interface PhysicalLine {
@@ -79,7 +80,14 @@ interface Leaf extends Token {
   blocks: number;
 }
 
-function collectTokens(node: Node, parent: string, field: string | null, blocks: number, out: Leaf[]): void {
+function collectTokens(
+  node: Node,
+  parent: string,
+  field: string | null,
+  blocks: number,
+  inSlice: boolean,
+  out: Leaf[]
+): void {
   if (node.childCount === 0 || OPAQUE.has(node.type)) {
     let text = node.text;
     if (node.type === "comment") {
@@ -95,14 +103,16 @@ function collectTokens(node: Node, parent: string, field: string | null, blocks:
         end: node.startIndex + text.length,
         parent,
         field,
+        inSlice,
         blocks
       });
     }
     return;
   }
   const inner = node.type === "block" ? blocks + 1 : blocks;
+  const sliced = inSlice || node.type === "slice";
   for (let i = 0; i < node.childCount; i++) {
-    collectTokens(node.child(i)!, node.type, node.fieldNameForChild(i), inner, out);
+    collectTokens(node.child(i)!, node.type, node.fieldNameForChild(i), inner, sliced, out);
   }
 }
 
@@ -231,7 +241,7 @@ export function parsePython(text: string): PythonAst {
   }
   return withTree(source, (tree) => {
     const tokens: Leaf[] = [];
-    collectTokens(tree.rootNode, "", null, 0, tokens);
+    collectTokens(tree.rootNode, "", null, 0, false, tokens);
     return {
       bom,
       ...buildItems(source, tokens),

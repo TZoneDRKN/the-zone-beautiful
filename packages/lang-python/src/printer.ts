@@ -1,5 +1,6 @@
 import { concat, verbatim, type Doc, type FormatContext } from "@the-zone-beautiful/core";
 import type { PythonAst } from "./parser.js";
+import { gapBetween } from "./spacing.js";
 
 export function printPythonToDoc(ast: PythonAst, ctx: FormatContext): { doc: Doc; printedCommentCount: number } {
   const { useTabs, tabWidth, maxBlankLines, preserveEdgeBlankLines, trimTrailingWhitespace, insertFinalNewline } =
@@ -20,7 +21,8 @@ export function printPythonToDoc(ast: PythonAst, ctx: FormatContext): { doc: Doc
       let text = indent;
       line.tokens.forEach((token, t) => {
         if (t > 0) {
-          text += source.slice(line.tokens[t - 1]!.end, token.start);
+          const previous = line.tokens[t - 1]!;
+          text += gapBetween(previous, token, source.slice(previous.end, token.start));
         }
         text += token.text;
         printedCommentCount += token.type === "comment" ? 1 : 0;
