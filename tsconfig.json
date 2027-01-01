@@ -14,6 +14,9 @@
       "path": "packages/lang-json"
     },
     {
+      "path": "packages/lang-python"
+    },
+    {
       "path": "packages/cli"
     }
   ]
