@@ -35,6 +35,7 @@
     "css",
     "scss",
     "sass",
+    "python",
     "json",
     "jsonc"
   ],
@@ -49,6 +50,7 @@
     "onLanguage:css",
     "onLanguage:scss",
     "onLanguage:sass",
+    "onLanguage:python",
     "onLanguage:json",
     "onLanguage:jsonc",
     "onCommand:theZoneBeautiful.formatDocument",
@@ -483,7 +485,8 @@
     "@the-zone-beautiful/core": "*",
     "@the-zone-beautiful/lang-js": "*",
     "@the-zone-beautiful/lang-web": "*",
-    "@the-zone-beautiful/lang-json": "*"
+    "@the-zone-beautiful/lang-json": "*",
+    "@the-zone-beautiful/lang-python": "*"
   },
   "devDependencies": {
     "@types/mocha": "^10.0.10",

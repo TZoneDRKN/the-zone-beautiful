@@ -1,9 +1,11 @@
 import { copyFileSync, existsSync, mkdirSync, readdirSync, readFileSync, writeFileSync } from "node:fs";
+import { createRequire } from "node:module";
 import { dirname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import { build } from "esbuild";
 
 const here = dirname(fileURLToPath(import.meta.url));
+const require = createRequire(import.meta.url);
 const pkg = JSON.parse(readFileSync(resolve(here, "package.json"), "utf8"));
 
 function normalizeHttpsUrl(raw) {
@@ -26,8 +28,9 @@ function normalizeHttpsUrl(raw) {
   return candidate.startsWith("https://") ? candidate : undefined;
 }
 
-function generateThirdPartyNotices(metafile, outPath) {
-  const pkgDirs = new Map();
+// `copied` names packages whose files ship in the extension without going through the bundler.
+function generateThirdPartyNotices(metafile, outPath, copied) {
+  const pkgDirs = new Map(copied.map((name) => [dirname(require.resolve(`${name}/package.json`)).replaceAll("\\", "/"), name]));
   for (const input of Object.keys(metafile?.inputs ?? {})) {
     const absInput = resolve(process.cwd(), input).replaceAll("\\", "/");
     const marker = "/node_modules/";
@@ -103,6 +106,8 @@ const extBuild = await build({
   target: "node20",
   format: "cjs",
   mainFields: ["module", "main"],
+  // The ES module build of the parser reads `import.meta.url`, which a CommonJS bundle lacks.
+  alias: { "web-tree-sitter": require.resolve("web-tree-sitter") },
   external: ["vscode"],
   sourcemap: false,
   minify: true,
@@ -111,7 +116,15 @@ const extBuild = await build({
   }
 });
 
-generateThirdPartyNotices(extBuild.metafile, resolve(here, "THIRD_PARTY_NOTICES.txt"));
+// The parser and its Python grammar are loaded from `.wasm` files shipped beside the bundle.
+for (const [packageName, file] of [
+  ["web-tree-sitter", "web-tree-sitter.wasm"],
+  ["tree-sitter-python", "tree-sitter-python.wasm"]
+]) {
+  copyFileSync(require.resolve(`${packageName}/${file}`), resolve(here, "dist", file));
+}
+
+generateThirdPartyNotices(extBuild.metafile, resolve(here, "THIRD_PARTY_NOTICES.txt"), ["tree-sitter-python"]);
 
 // Stage JSON schema inside extension directory so contributes.jsonValidation resolves in .vsix
 const schemaDir = resolve(here, "schemas");

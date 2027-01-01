@@ -1,3 +1,5 @@
+import { readFile } from "node:fs/promises";
+import { join } from "node:path";
 import * as vscode from "vscode";
 import {
   ConfigLoader,
@@ -77,13 +79,22 @@ export async function activate(context: vscode.ExtensionContext): Promise<void> 
   const ensurePluginsRegistered = async (): Promise<void> => {
     if (!pluginsPromise) {
       pluginsPromise = (async () => {
-        const [{ jsLanguagePlugin }, { webLanguagePlugins }, { jsonLanguagePlugins }] =
+        const [{ jsLanguagePlugin }, { webLanguagePlugins }, { jsonLanguagePlugins }, { createPythonPlugin }] =
           await Promise.all([
             import("@the-zone-beautiful/lang-js"),
             import("@the-zone-beautiful/lang-web"),
-            import("@the-zone-beautiful/lang-json")
+            import("@the-zone-beautiful/lang-json"),
+            import("@the-zone-beautiful/lang-python")
           ]);
         registry.register(jsLanguagePlugin);
+        // The build copies the parser files beside the bundle; they are read on the first Python file.
+        const readWasm = (file: string) => readFile(join(context.extensionPath, "dist", file));
+        registry.register(
+          createPythonPlugin(async () => ({
+            runtime: await readWasm("web-tree-sitter.wasm"),
+            grammar: await readWasm("tree-sitter-python.wasm")
+          }))
+        );
         for (const plugin of webLanguagePlugins) {
           registry.register(plugin);
         }

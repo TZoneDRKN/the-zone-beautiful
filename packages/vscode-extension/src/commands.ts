@@ -13,6 +13,7 @@ export const V1_FORMATTER_LANGUAGES: readonly LanguageId[] = [
   "css",
   "scss",
   "sass",
+  "python",
   "json",
   "jsonc"
 ];

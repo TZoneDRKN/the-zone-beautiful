@@ -102,7 +102,9 @@ const expectedFiles = [
   "package.nls.json",
   "package.nls.pt-br.json",
   "schemas/tzonebeautiful.schema.json",
-  "schemas/tzonebeautiful.schema.pt-br.json"
+  "schemas/tzonebeautiful.schema.pt-br.json",
+  "dist/web-tree-sitter.wasm",
+  "dist/tree-sitter-python.wasm"
 ].sort();
 
 assert.deepEqual(
@@ -116,7 +118,7 @@ assert.ok(existsSync(noticesPath), "Missing generated THIRD_PARTY_NOTICES.txt");
 const noticesStats = statSync(noticesPath);
 assert.ok(noticesStats.size > 500, `THIRD_PARTY_NOTICES.txt unexpectedly small (${noticesStats.size} bytes)`);
 const noticesContent = readFileSync(noticesPath, "utf8");
-for (const dep of ["@babel/parser", "parse5", "postcss", "jsonc-parser", "ignore", "diff"]) {
+for (const dep of ["@babel/parser", "parse5", "postcss", "jsonc-parser", "ignore", "diff", "web-tree-sitter", "tree-sitter-python"]) {
   assert.ok(
     noticesContent.includes(`Component: ${dep}@`),
     `Missing bundled dependency notice for ${dep} in THIRD_PARTY_NOTICES.txt`
@@ -146,7 +148,8 @@ for (const [label, fileRel, exportName] of [
   ["core", "packages/core/src/index.ts", "CORE_VERSION"],
   ["lang-js", "packages/lang-js/src/index.ts", "LANG_JS_VERSION"],
   ["lang-web", "packages/lang-web/src/index.ts", "LANG_WEB_VERSION"],
-  ["lang-json", "packages/lang-json/src/index.ts", "LANG_JSON_VERSION"]
+  ["lang-json", "packages/lang-json/src/index.ts", "LANG_JSON_VERSION"],
+  ["lang-python", "packages/lang-python/src/index.ts", "LANG_PYTHON_VERSION"]
 ]) {
   const src = readFileSync(resolve(root, fileRel), "utf8");
   const match = src.match(new RegExp(`export const ${exportName}\\s*=\\s*"([^"]+)"`));

@@ -1,4 +1,5 @@
 import assert from "node:assert/strict";
+import { readFileSync } from "node:fs";
 import { createRequire } from "node:module";
 import { dirname, resolve } from "node:path";
 import { performance } from "node:perf_hooks";
@@ -12,6 +13,7 @@ import {
 import { jsLanguagePlugin } from "@the-zone-beautiful/lang-js";
 import { webLanguagePlugins } from "@the-zone-beautiful/lang-web";
 import { jsonLanguagePlugins } from "@the-zone-beautiful/lang-json";
+import { createPythonPlugin } from "@the-zone-beautiful/lang-python";
 
 const require = createRequire(import.meta.url);
 const here = dirname(fileURLToPath(import.meta.url));
@@ -149,6 +151,30 @@ function generateJsoncLines(targetLines: number): string {
   return `${lines.join("\n")}\n`;
 }
 
+function generatePythonLines(targetLines: number): string {
+  const lines: string[] = ["import os", ""];
+  let idx = 0;
+  while (lines.length + 10 <= targetLines) {
+    lines.push(
+      "",
+      `class Item${idx}:`,
+      `    def __init__(self, name: str = "entry ${idx}") -> None:`,
+      "        self.name = name",
+      `        self.tags = {"a": [1, 2, 3], "b": ${idx}}`,
+      "",
+      "    def label(self, prefix=None):",
+      "        # keep the prefix optional",
+      '        return f"{prefix or os.sep}{self.name}"',
+      ""
+    );
+    idx++;
+  }
+  while (lines.length < targetLines) {
+    lines.push(`PAD_${lines.length} = ${lines.length}`);
+  }
+  return `${lines.join("\n")}\n`;
+}
+
 function computePercentile(samples: number[], pct: number): number {
   const sorted = [...samples].sort((a, b) => a - b);
   const index = Math.min(sorted.length - 1, Math.ceil(sorted.length * pct) - 1);
@@ -164,12 +190,21 @@ for (const plugin of jsonLanguagePlugins) {
   registry.register(plugin);
 }
 
+const readWasm = (packageName: string, file: string) => readFileSync(require.resolve(`${packageName}/${file}`));
+registry.register(
+  createPythonPlugin(async () => ({
+    runtime: readWasm("web-tree-sitter", "web-tree-sitter.wasm"),
+    grammar: readWasm("tree-sitter-python", "tree-sitter-python.wasm")
+  }))
+);
+
 const cases: Array<{ lang: LanguageId; file: string; source: string }> = [
   { lang: "typescriptreact", file: "bench.tsx", source: generateTsxLines(1000) },
   { lang: "typescript", file: "bench.ts", source: generateTsLines(1000) },
   { lang: "html", file: "bench.html", source: generateHtmlLines(1000) },
   { lang: "scss", file: "bench.scss", source: generateScssLines(1000) },
-  { lang: "jsonc", file: "bench.jsonc", source: generateJsoncLines(1000) }
+  { lang: "jsonc", file: "bench.jsonc", source: generateJsoncLines(1000) },
+  { lang: "python", file: "bench.py", source: generatePythonLines(1000) }
 ];
 
 // Shared CI runners pause unpredictably, so one noisy round must not fail the gate. A case passes when any

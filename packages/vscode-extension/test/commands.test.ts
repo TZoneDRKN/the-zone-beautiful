@@ -30,7 +30,7 @@ describe("VS Code extension commands", () => {
       updates.push({ section, value, isGlobal });
     });
 
-    expect(V1_FORMATTER_LANGUAGES).toHaveLength(10);
+    expect(V1_FORMATTER_LANGUAGES).toHaveLength(11);
     expect(V1_FORMATTER_LANGUAGES).toContain("json");
     expect(V1_FORMATTER_LANGUAGES).toContain("jsonc");
     expect(V1_FORMATTER_LANGUAGES).toContain("sass");

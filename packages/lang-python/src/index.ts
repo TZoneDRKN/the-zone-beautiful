@@ -1,4 +1,4 @@
-import type { LanguagePlugin } from "@the-zone-beautiful/core";
+import type { FormatContext, LanguagePlugin } from "@the-zone-beautiful/core";
 import { initPythonParser, parsePython, pythonStructure, type PythonAst, type PythonWasm } from "./parser.js";
 import { printPythonToDoc } from "./printer.js";
 
@@ -8,6 +8,9 @@ export * from "./parser.js";
 export * from "./printer.js";
 
 export function createPythonPlugin(loadWasm: () => Promise<PythonWasm>): LanguagePlugin<PythonAst> {
+  // What each run read, so the check after printing does not parse the source a second time.
+  const structures = new WeakMap<FormatContext, string>();
+
   return {
     id: "lang-python",
     languages: ["python"],
@@ -17,8 +20,9 @@ export function createPythonPlugin(loadWasm: () => Promise<PythonWasm>): Languag
       await initPythonParser(await loadWasm());
     },
 
-    parse(source) {
+    parse(source, ctx) {
       const ast = parsePython(source);
+      structures.set(ctx, pythonStructure(ast));
       return { ast, commentCount: ast.commentCount };
     },
 
@@ -28,7 +32,7 @@ export function createPythonPlugin(loadWasm: () => Promise<PythonWasm>): Languag
 
     verifyReparse(formatted, ctx) {
       const after = parsePython(formatted);
-      if (pythonStructure(after) !== pythonStructure(parsePython(ctx.source))) {
+      if (pythonStructure(after) !== structures.get(ctx)) {
         throw new Error("Formatting would change the program.");
       }
       return { commentCount: after.commentCount };

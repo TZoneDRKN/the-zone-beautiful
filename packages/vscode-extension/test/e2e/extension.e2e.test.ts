@@ -322,6 +322,14 @@ export function run(): Promise<void> {
       );
       assert.strictEqual(sassDoc.getText(), ".a\n    color: red\n    .b\n        c: d\n");
 
+      // Python, read by the bundled WASM parser
+      const pythonDoc = await formatAndAssertIdempotent(
+        path.join(langSuiteDir, "app.py"),
+        "def f( a ):\n  return(a)\n",
+        ["python"]
+      );
+      assert.strictEqual(pythonDoc.getText(), "def f(a):\n    return (a)\n");
+
       // 5j. JSON (.json) and JSONC, including a .json file VS Code treats as JSONC
       const jsonDoc = await formatAndAssertIdempotent(
         path.join(langSuiteDir, "data.json"),
